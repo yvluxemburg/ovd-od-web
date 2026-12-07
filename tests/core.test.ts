@@ -3,6 +3,7 @@ import {defaults,updateCatalog,validateConfig,safeUrl} from '../src/config'
 import {csv} from '../src/features/reports'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {isStale} from '../src/services/sources'
+import {airFreshness,latestAirMeasurement} from '../src/services/air'
 describe('coördinaten en indicatieve gebieden',()=>{
   it('leest WGS84 met punten of decimale komma’s en ondersteunt RD',()=>{
     expect(parseCoordinate('52.09, 5.12')).toEqual([5.12,52.09])
@@ -22,6 +23,14 @@ describe('coördinaten en indicatieve gebieden',()=>{
   })
 })
 describe('configuratie en uitwisseling',()=>{
+  it('onderscheidt een nulmeting, ontbrekende meetgegevens en verouderde waarden',()=>{
+    const end='2026-03-01T10:00:00+01:00'
+    const rows=[{formula:'PM25',value:0,timestamp_measured_end:end},{formula:'PM25',value:99,timestamp_measured:'2026-03-01T11:00:00'}]
+    expect(latestAirMeasurement(rows,'PM25')).toEqual({value:0,end,start:null})
+    expect(latestAirMeasurement(rows,'PM10')).toBeNull()
+    expect(airFreshness(end,Date.parse('2026-03-01T12:01:00Z'))).toBe('stale')
+    expect(airFreshness(end,Date.parse('2026-03-01T08:30:00Z'))).toBe('invalid')
+  })
   it('voegt provinciale lagen eenmaal toe aan bestaande configuraties',()=>{
     const existing={...defaults,catalogRevision:undefined,layers:defaults.layers.filter(l=>!l.id.startsWith('utrecht-')&&!['waterboards','hydro','hydro-works','bro-decisions','ahn'].includes(l.id)&&!l.id.startsWith('rev-area-'))}
     const next=updateCatalog(existing)

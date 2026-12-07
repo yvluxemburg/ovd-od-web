@@ -12,6 +12,7 @@ De publieke PWA gebruikt openbare bronnen. Kaartprofielen en demonstratiegegeven
 | 1 | Kaartprofielen | Twaalf operationele keuzes en eigen profielen die lokaal worden opgeslagen en meekomen in de configuratie-export. Toepassen vervangt de actieve informatielagen. |
 | 1 | Landelijke bronlagen | Waterschapsgrenzen, waterlopen en waterlichamen, waterbouwkundige objecten, geregistreerde BRO-bodemlocaties en drie geregistreerde REV-aandachtslagen. |
 | 2 | Terrein | Landelijk maaiveld uit AHN/DTM als kaartlaag. |
+| 1 | Luchtmeetnet | Landelijke stationslijst met zoekfunctie. De gekozen locatie is op de kaart te tonen. Vraag per ondersteunde stof de laatste stationmeting op. |
 
 De windsector is een vlakke, indicatieve zoekselectie met een vaste straal, openingshoek en modelwindrichting. Er wordt geen concentratie, aankomsttijd, verspreidingssnelheid of veiligheidsafstand berekend. Een snijresultaat zegt alleen dat de geometrie de zoeksector raakt. De getoonde afstand en marker gebruiken het objectpunt dat het dichtst bij de incidentlocatie ligt. Open-Meteo levert modelgegevens. De registratie van brand-, explosie- en gifwolkaandachtsgebieden komt afzonderlijk uit REV en heeft een andere betekenis.
 
@@ -31,12 +32,16 @@ Alle onderstaande WMS-lagen gaven een PNG-respons met HTTP 200 en browser-CORS b
 
 PDOK-paden in de tabel beginnen met `https://service.pdok.nl`.
 
+### Luchtmeetnet
+
+De openbare API `https://api.luchtmeetnet.nl/open_api` geeft HTTP 200 en browser-CORS voor de stationslijst, details en stationmetingen. De app vraagt de lijst op na een gebruikersactie, haalt alleen gegevens op voor het geselecteerde station en filtert per stof. Er is geen achtergrondpolling. De app toont de meetperiode, het ophaaltijdstip, het stationstype en de beheerder. Vanaf drie uur na het einde van een meting markeert de app de waarde als verouderd. Metingen kunnen nog worden bijgesteld. Stationsmetingen geven geen uitsluitsel over een plaatselijke gevaarlijke-stoffenwolk. [API en fair-usebeleid](https://api-docs.luchtmeetnet.nl/)
+
 ## Resterende ontwikkelfasen
 
 | Thema | Kandidaten en nog benodigde verificatie |
 | --- | --- |
 | P1 Meteorologie | KNMI-waarnemingen, radar, historische wind en waarschuwingen. Toegang, actualiteit en de mogelijkheden van een publieke frontend per dienst vaststellen. |
-| P1 Lucht, geluid en emissies | Luchtmeetnet meetwaarden, Emissieregistratie/E-PRTR, Atlas Leefomgeving en CVGG. Historische, gemodelleerde en actuele gegevens labelen; representativiteit en bronbereik documenteren. |
+| P1 Lucht, geluid en emissies | Landsdekkende kaart met alle stationpunten, Emissieregistratie/E-PRTR, Atlas Leefomgeving en CVGG. Historische, gemodelleerde en actuele gegevens labelen; representativiteit en bronbereik documenteren. |
 | P1 Kwetsbaarheid | DUO, LRK, CBS, BAG-gebruiksfuncties en aanvullende openbare registerselecties. Valideer classificatie en volledigheid vóór tellingen. |
 | P1 Water | Meetwaarden van Waterinfo, openbare lozingsbronnen en beheergrenzen. Stroomafwaartse modellering vereist een gevalideerd netwerk inclusief kunstwerken en actuele afvoer. |
 | P1 Juridisch | DSO en KOOP, officiële geometrieën en documenten. Uitzoeken welke zoekfuncties zonder sleutel in de publieke frontend kunnen draaien. |

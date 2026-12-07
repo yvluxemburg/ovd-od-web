@@ -28,6 +28,7 @@ export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{pos
   clear:()=>void; exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
   areas:Area[]; searchRing:{center:Coordinate;radius:number;direction?:number;angle?:number}|null; results:Coordinate[]; weather:{position:Coordinate;direction:number;speed:string}[];
+  stationMarker?:{position:Coordinate;label:string}|null;
   status:(s:string)=>void; onHealth:(id:string,status:string)=>void; onPanel:()=>void; panelOpen:boolean; reload:number;
   onGps:(p:Coordinate)=>void; onView:(p:Coordinate)=>void}
 const style=(color:string,fill:string)=>new Style({stroke:new Stroke({color,width:2}),fill:new Fill({color:fill}),image:new Dot({radius:6,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:2})})})
@@ -255,6 +256,12 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     })
     if(props.searchRing){const {center,radius,direction=0,angle=360}=props.searchRing;const f=shape(center,radius,direction,angle);f.setStyle(resultStyle);source.addFeature(f)}
     props.results.forEach(p=>{const f=new Feature(new Point(fromLonLat(p)));f.setStyle(resultStyle);source.addFeature(f)})
+    if(props.stationMarker){
+      const marker=new Feature(new Point(fromLonLat(props.stationMarker.position)))
+      marker.setStyle(new Style({image:new Dot({radius:8,fill:new Fill({color:'#6645a0'}),stroke:new Stroke({color:'#fff',width:3})}),
+        text:new Text({text:props.stationMarker.label,offsetY:-19,font:'bold 12px system-ui',fill:new Fill({color:'#392565'}),stroke:new Stroke({color:'#fff',width:3})})}))
+      source.addFeature(marker)
+    }
     props.weather.forEach(({position,direction,speed})=>{
       const f=new Feature(new Point(fromLonLat(position)))
       f.setStyle([
@@ -263,7 +270,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       ])
       source.addFeature(f)
     })
-  },[props.selected,props.areas,props.searchRing,props.results,props.weather])
+  },[props.selected,props.areas,props.searchRing,props.results,props.weather,props.stationMarker])
   const zoomBy=(step:number)=>{const v=mapRef.current?.getView();if(v)v.setZoom((v.getZoom()??10)+step)}
   return <div className="map-shell">
     <div ref={node} className="map" aria-label="Interactieve kaart" tabIndex={0}/>

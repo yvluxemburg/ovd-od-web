@@ -99,3 +99,23 @@ test('bovenwindse REV-inschatting en eigen kaartprofiel',async({page})=>{
   await page.getByRole('button',{name:'Bewaar actieve lagen als profiel'}).click()
   await expect(page.getByRole('option',{name:'Mijn waterprofiel'})).toHaveCount(1)
 })
+test('Luchtmeetnet toont een verouderde nulmeting met meetperiode',async({page})=>{
+  await page.route(/api\.luchtmeetnet\.nl\/open_api\/stations(?:\?.*|\/NL10643(?:\/measurements.*)?)$/,route=>{
+    const path=new URL(route.request().url()).pathname
+    if(path.endsWith('/measurements'))return route.fulfill({json:{data:[{
+      value:0,formula:'PM25',timestamp_measured_start:'2026-01-01T10:00:00+01:00',timestamp_measured_end:'2026-01-01T11:00:00+01:00',
+    }]}})
+    if(path.endsWith('/NL10643'))return route.fulfill({json:{data:{type:'Municipal',organisation:'RIVM',components:['PM25'],
+      geometry:{type:'point',coordinates:[5.128183,52.101308]}}}})
+    return route.fulfill({json:{data:[{number:'NL10643',location:'Utrecht-Griftpark'}],pagination:{last_page:1}}})
+  })
+  await page.getByRole('button',{name:'Luchtkwaliteit',exact:true}).click()
+  await page.getByRole('button',{name:'Stationsoverzicht ophalen'}).click()
+  await page.getByLabel('Meetstation',{exact:true}).selectOption('NL10643')
+  await page.getByRole('button',{name:'Laatste meting ophalen'}).click()
+  await expect(page.getByText('PM2,5 · 0 µg/m³')).toBeVisible()
+  await expect(page.getByText(/Verouderde meetwaarde/)).toBeVisible()
+  await expect(page.getByText(/Meetperiode/)).toBeVisible()
+  await page.getByRole('button',{name:/Toon meetstation op kaart/}).click()
+  await expect(page.getByRole('status')).toContainText('Meetstation op kaart · Utrecht-Griftpark')
+})

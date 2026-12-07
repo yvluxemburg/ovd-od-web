@@ -9,6 +9,7 @@ import {IncidentPanel} from './features/incidents/IncidentPanel'
 import {ComplaintPanel} from './features/complaints/ComplaintPanel'
 import {SettingsPanel} from './features/settings/SettingsPanel'
 import {WeatherPanel,windSpeed} from './features/weather/WeatherPanel'
+import {AirPanel} from './features/AirPanel'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
 import {analyze,type Analysis,type WindSector} from './features/environment'
 import {coordinateLabel,downwind} from './features/geometry'
@@ -19,7 +20,7 @@ import {readLocal,storeLocal,type Complaint,type Incident,type LocalData} from '
 const nav=[
   ['layers','Kaartlagen',Layers3],['tools','Kaarttools',Compass],['weather','Meteorologie',CloudSun],
   ['incidents','Incidenten',ClipboardList],['complaints','Milieuklachten',Activity],['environment','Omgevingsanalyse',ScanLine],
-  ['areas','Aandachtsgebieden',Radio],['reports','Rapportage',FileText],['sources','Informatiebronnen',Globe2],['settings','Beheer',Settings2],
+  ['areas','Aandachtsgebieden',Radio],['air','Luchtkwaliteit',Wind],['reports','Rapportage',FileText],['sources','Informatiebronnen',Globe2],['settings','Beheer',Settings2],
 ] as const
 type Tab=typeof nav[number][0]
 const initial:LocalData={config:defaults,incidents:[],complaints:[]}
@@ -46,6 +47,7 @@ export default function App(){
   const [measurement,setMeasurement]=useState('')
   const [areas,setAreas]=useState<Area[]>([])
   const [weather,setWeather]=useState<Weather|null>(null)
+  const [stationMarker,setStationMarker]=useState<{position:Coordinate;label:string}|null>(null)
   const [weatherError,setWeatherError]=useState('')
   const [weatherLoading,setWeatherLoading]=useState(false)
   const [weatherIndex,setWeatherIndex]=useState(0)
@@ -181,7 +183,7 @@ export default function App(){
       <main className="map-region" aria-label="Operationele kaart">
         {ready&&<MapPanel ref={setMapApi} config={cfg} selected={selected} onSelect={select} tool={tool}
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
-          results={analysisOverlay.results} weather={vectors} status={setStatus}
+          results={analysisOverlay.results} weather={vectors} stationMarker={stationMarker} status={setStatus}
           onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open} onPanel={()=>setOpen(true)} reload={retry}
           onGps={setGps} onView={setCenter}/>}
         <SearchBox onPlace={p=>go(p.coordinate,p.label)} offline={offline}/>
@@ -200,6 +202,10 @@ export default function App(){
           {tab==='layers'&&<LayerPanel config={cfg} update={update} health={health} offline={offline}/>}
           {tab==='tools'&&<ToolsPanel location={selected} address={address} tool={tool} setTool={drawing} measurement={measurement} map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}/>}
           {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={weatherLoading} error={weatherError} units={cfg.units}/>}
+          {tab==='air'&&<AirPanel offline={offline} clock={clock} locate={(position,label)=>{
+            setStationMarker({position,label});mapApi?.go(position,15);setStatus('Meetstation op kaart · '+label)
+            if(matchMedia('(max-width: 929px)').matches)setOpen(false)
+          }}/>}
           {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={selected} address={address} onSave={saveIncident} onFocus={focusIncident} onProfile={applyProfile}
             onWeather={()=>{if(active){go(active.location,active.address);showWeather(active.location)}}} onReport={()=>openTab('reports')}
             onGps={()=>{if(gps)go(gps);else mapApi?.gps()}}/>}
