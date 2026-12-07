@@ -27,6 +27,21 @@ Bronproeven op 7 december 2026 gebruikten een representatieve `Origin`-header, v
 
 ## Aanvullende bronnen en ontbrekende dekking
 
+### Provincie Utrecht en ODU
+
+De categorie **Provincie Utrecht** bevat onderstaande WMS-lagen. Voor alle vier is een GetMap in EPSG:3857 met PNG-uitvoer en CORS bevestigd. De bronmetadata vermeldt publiek domein.
+
+| Kaartlaag | WMS-pad op `services.geodata-utrecht.nl/geoserver/` | Laag-ID |
+| --- | --- | --- |
+| [Grondwaterbeschermingszones](https://data.overheid.nl/dataset/82249-grondwaterbeschermingszones) | `w01_2_grondwater/wms` | `Grondwaterbeschermingszones` |
+| [Bodemopbouw 2024](https://data.overheid.nl/dataset/83720-bodemkaart-2024) | `m01_2_bodem/wms` | `Bodemkaart_2024` |
+| [Loodverwachtingskaart](https://data.overheid.nl/en/dataset/66452-loodverwachtingskaart) | `m01_2_bodem/wms` | `Loodverwachtingskaart` |
+| [Risicogebieden grondwateroverlast](https://data.overheid.nl/dataset/75451-blauwe-agenda-risicogebieden-grondwateroverlast-huidig) | `w01_2_grondwater/wms` | `Blauwe_Agenda_Risicogebieden_grondwateroverlast_huidig` |
+
+Onder **Informatiebronnen** staan de officiële ODU-viewers voor bodemlocaties en dossiers, geluid, luchtkwaliteit, asbestverdachte daken en omgevingsveiligheid. Voor deze publicaties is de viewer de bevestigde openbare route. Een afzonderlijke, voor hergebruik gedocumenteerde browserkoppeling is nog niet bevestigd. [ODU-kaartenoverzicht](https://www.odu.nl/informatie-over/milieu-en-bedrijven/kaarten-over-milieu-en-leefomgeving/)
+
+### Landelijke dekking
+
 - **Luchtkwaliteit en geluid.** Het openbare [Luchtmeetnet](https://api-docs.luchtmeetnet.nl/) stationendpoint gaf HTTP 200 en CORS *. Er is een externe link naar de live viewer. Kaarten voor geluidbelasting zijn via [RIVM](https://www.rivm.nl/cvgg/richtlijn-omgevingslawaai) en [Atlas Leefomgeving](https://www.atlasleefomgeving.nl/kaarten) bereikbaar. De kaartcatalogus bevat hoofdspoorwegen uit de richtlijn, zonder dB-contourlaag.
 - **Veiligheidsregio’s.** De gecontroleerde 2026-WMS publiceerde op de testdatum geen laag voor veiligheidsregio’s. De kaart vermeldt daarom expliciet de gebruikte publicatie 2025.
 - **Bodemkwaliteit, industrieterreinen en bedrijven.** Gebruik Atlas Leefomgeving, provinciale kaarten of [Omgevingsloket Regels op de kaart](https://omgevingswet.overheid.nl/regels-op-de-kaart/). Er is geen gevalideerde directe import voor deze categorieën. Een bron voor externe veiligheid dekt slechts geregistreerde risicoactiviteiten en kwetsbare locaties.

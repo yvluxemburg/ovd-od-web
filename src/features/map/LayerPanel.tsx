@@ -50,6 +50,8 @@ export function LayerPanel({config,update,health,offline}:Props){
         </div>
         {selected===l.id&&<div className="layer-details">
           <p className="help">{l.protocol} · {l.credit||'Onbekende bron'} · {l.license||'Licentie onbekend'}</p>
+          {l.sourceNote&&<p className="help">{l.sourceNote}</p>}
+          {l.sourcePage&&<a href={l.sourcePage} rel="noreferrer" target="_blank">Bronmetadata bekijken</a>}
           <Field label={'Dekking '+Math.round(l.opacity*100)+'%'}><input type="range" min="0" max="1" step=".05" value={l.opacity} onChange={e=>alter(l.id,{opacity:Number(e.target.value)})}/></Field>
           <Field label="Categorie"><input value={l.category} maxLength={150} onChange={e=>alter(l.id,{category:e.target.value})}/></Field>
           <ActionRow>

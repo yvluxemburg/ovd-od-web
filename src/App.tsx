@@ -1,6 +1,6 @@
 import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe2,Layers3,MapPin,Radio,ScanLine,Settings2,ShieldCheck,Wind,X} from 'lucide-react'
 import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
-import {defaults,validateConfig,type Config,type Coordinate,type Profile} from './config'
+import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type Profile} from './config'
 import {Field,Empty,Notice,ActionRow} from './components/common'
 import {MapPanel,type Area,type MapApi,type Tool} from './features/map/MapPanel'
 import {SearchBox} from './features/map/SearchBox'
@@ -64,8 +64,11 @@ export default function App(){
     let mounted=true
     void readLocal().then(saved=>{
       if(!mounted||!saved)return
-      const valid={...saved,config:validateConfig(saved.config)}
-      skipSave.current=valid;setData(valid);setCenter(valid.config.center)
+      const validated=validateConfig(saved.config)
+      const config=updateCatalog(validated)
+      const valid={...saved,config}
+      if(config===validated)skipSave.current=valid
+      setData(valid);setCenter(config.center)
     }).catch(()=>{if(mounted)setStorageFailed(true)}).finally(()=>{if(mounted)setReady(true)})
     const check=()=>setOffline(!navigator.onLine)
     const media=matchMedia('(prefers-color-scheme: dark)')
@@ -222,7 +225,7 @@ export default function App(){
             <p className="help">P2000, AIS en ADS-B hebben geen directe koppeling in deze demonstratie.</p></>}
           {tab==='settings'&&<SettingsPanel config={cfg} map={mapApi} offlineReady={offlineReady} save={config=>{
             if(!equal(config.center,cfg.center)||config.zoom!==cfg.zoom)mapApi?.go(config.center,config.zoom)
-            update(config)
+            update({...config,catalogRevision:1})
           }} erase={clearLocal}/>}
         </div>
         {tab==='layers'&&<div className="panel-foot"><Database size={15}/><span>Openbare databronnen</span><button className="plain link" onClick={()=>openTab('sources')}>Bekijk bronnen</button></div>}

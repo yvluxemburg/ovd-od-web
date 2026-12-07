@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest'
-import {defaults,validateConfig,safeUrl} from '../src/config'
+import {defaults,updateCatalog,validateConfig,safeUrl} from '../src/config'
 import {csv} from '../src/features/reports'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {isStale} from '../src/services/sources'
@@ -22,6 +22,15 @@ describe('coördinaten en indicatieve gebieden',()=>{
   })
 })
 describe('configuratie en uitwisseling',()=>{
+  it('voegt provinciale lagen eenmaal toe aan bestaande configuraties',()=>{
+    const existing={...defaults,catalogRevision:undefined,layers:defaults.layers.filter(l=>!l.id.startsWith('utrecht-'))}
+    const next=updateCatalog(existing)
+    expect(next.layers.slice(0,existing.layers.length)).toEqual(existing.layers)
+    expect(next.layers.slice(existing.layers.length)).toHaveLength(4)
+    expect(validateConfig(next)).toEqual(next)
+    const edited={...next,layers:next.layers.filter(l=>l.id!=='utrecht-lead')}
+    expect(updateCatalog(edited)).toBe(edited)
+  })
   it('accepteert de meegeleverde configuratie',()=>expect(validateConfig(structuredClone(defaults))).toEqual(defaults))
   it('weigert scripts, referenties naar onbestaande lagen en ongeldige merkkleuren',()=>{
     expect(safeUrl('javascript:alert(1)')).toBe(false)

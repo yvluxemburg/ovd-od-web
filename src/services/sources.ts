@@ -29,6 +29,12 @@ export async function getWeather(position:Coordinate,signal:AbortSignal):Promise
 }
 export const isStale=(p:WeatherPoint,now=Date.now())=>Math.abs(now-Date.parse(p.at))>90*60*1000
 export const resources=[
+  ['ODU · bodemlocaties en dossiers','https://www.bodeminformatieutrecht.nl/'],
+  ['ODU · geluidskaart','https://geo.odu.nl/portal/apps/experiencebuilder/experience/?id=036b2a03ebb24b898dd01c016ac612ec'],
+  ['ODU · luchtkwaliteitskaart','https://geo.odu.nl/portal/apps/experiencebuilder/experience/?id=0d766ce6e3b0443bba004071cd2e2e46'],
+  ['ODU · asbestverdachte daken','https://geo.odu.nl/portal/apps/experiencebuilder/experience/?id=804f3afcc85c4f138b2a59b7c945230f'],
+  ['ODU · omgevingsveiligheid','https://geo.odu.nl/portal/apps/experiencebuilder/experience/?id=d117f34c6f234c8abb129f091a64dcbc'],
+  ['Provincie Utrecht · Geo-Point','https://geo-point.provincie-utrecht.nl/'],
   ['KNMI · waarschuwingen','https://www.knmi.nl/nederland-nu/weer/waarschuwingen'],
   ['Rijkswaterstaat · verkeer','https://www.rijkswaterstaat.nl/wegen/verkeersinformatie-en-werkzaamheden'],
   ['Rijkswaterstaat · waterstanden en afvoeren','https://waterinfo.rws.nl/'],
