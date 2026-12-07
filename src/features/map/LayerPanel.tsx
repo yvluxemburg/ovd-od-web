@@ -34,7 +34,7 @@ export function LayerPanel({config,update,health,offline}:Props){
   return <>
     <section className="card form-stack">
       <h3>Operationele kaartprofielen</h3>
-      <Field label="Kaartprofiel"><select value={profileId} onChange={e=>setProfileId(e.target.value)}>
+      <Field label="Kaartprofiel"><select aria-label="Kaartprofiel" value={profileId} onChange={e=>setProfileId(e.target.value)}>
         <option value="">Kies een profiel</option>
         {[...operationalProfiles,...saved].map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
       </select></Field>
