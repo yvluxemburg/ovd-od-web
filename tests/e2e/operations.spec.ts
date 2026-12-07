@@ -73,3 +73,29 @@ test('adresresultaat, klacht, meteorologie en incidentrapport',async({page})=>{
   await expect(report.getByText('Testlocatie Utrecht',{exact:true})).toBeVisible()
   await expect(report.getByText('14 km/u uit 270°',{exact:true})).toBeVisible()
 })
+test('bovenwindse REV-inschatting en eigen kaartprofiel',async({page})=>{
+  const now=new Date().toISOString().slice(0,16)
+  await page.route('https://api.open-meteo.com/**',route=>route.fulfill({json:{
+    current:{time:now,wind_speed_10m:14,wind_gusts_10m:21,wind_direction_10m:270,temperature_2m:10,precipitation:0,relative_humidity_2m:75},
+    hourly:{time:[]},
+  }}))
+  await page.route('https://rev-portaal.nl/geoserver/wfs?**',route=>route.fulfill({json:{type:'FeatureCollection',features:[
+    {type:'Feature',properties:{naam:'Testlocatie west'},geometry:{type:'Point',coordinates:[5.118,52.092]}},
+    {type:'Feature',properties:{naam:'Testlocatie oost'},geometry:{type:'Point',coordinates:[5.124,52.092]}},
+  ]}}))
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.092, 5.121')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await page.getByRole('button',{name:'Omgevingsanalyse',exact:true}).click()
+  await page.getByLabel('Analysevorm').selectOption('upwind')
+  await page.getByRole('button',{name:'Windmodel op locatie ophalen'}).click()
+  await page.getByRole('button',{name:'Omgeving analyseren'}).click()
+  await expect(page.getByText('Testlocatie west',{exact:true})).toBeVisible()
+  await expect(page.getByText('Testlocatie oost',{exact:true})).toHaveCount(0)
+  await page.getByRole('button',{name:'Kaartlagen',exact:true}).click()
+  await page.getByLabel('Kaartprofiel',{exact:true}).selectOption('kaart-water')
+  await page.getByRole('button',{name:'Activeer profiel',exact:true}).click()
+  await expect(page.getByRole('switch',{name:'Waterschapsgrenzen',exact:true})).toBeChecked()
+  await page.getByLabel('Naam eigen kaartprofiel').fill('Mijn waterprofiel')
+  await page.getByRole('button',{name:'Bewaar actieve lagen als profiel'}).click()
+  await expect(page.getByRole('option',{name:'Mijn waterprofiel'})).toHaveCount(1)
+})

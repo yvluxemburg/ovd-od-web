@@ -1,6 +1,6 @@
 import {ArrowDown,ArrowUp,Layers3,Search,Star,Trash2} from 'lucide-react'
 import {useState} from 'react'
-import {protocols,safeUrl,type Config,type Layer} from '../../config'
+import {operationalProfiles,protocols,safeUrl,type Config,type Layer} from '../../config'
 import {query} from '../../services/network'
 import {ActionRow,Empty,Field,Notice} from '../../components/common'
 type Props={config:Config;update:(config:Config)=>void;health:Record<string,string>;offline:boolean}
@@ -10,11 +10,13 @@ export function LayerPanel({config,update,health,offline}:Props){
   const [selected,setSelected]=useState('')
   const [add,setAdd]=useState(false)
   const [error,setError]=useState('')
+  const [profileId,setProfileId]=useState('')
+  const [profileName,setProfileName]=useState('')
   const layers=config.layers
   const alter=(id:string,patch:Partial<Layer>)=>update({...config,layers:layers.map(l=>l.id===id?{...l,...patch}:l)})
   const remove=(id:string)=>{
     const prune=(p:Config['incidentTypes'])=>p.map(profile=>({...profile,layers:profile.layers.filter(l=>l!==id)}))
-    update({...config,layers:layers.filter(l=>l.id!==id),incidentTypes:prune(config.incidentTypes),complaintTypes:prune(config.complaintTypes)})
+    update({...config,layers:layers.filter(l=>l.id!==id),incidentTypes:prune(config.incidentTypes),complaintTypes:prune(config.complaintTypes),mapProfiles:prune(config.mapProfiles??[])})
     setSelected('')
   }
   const move=(id:string,offset:number)=>{
@@ -27,7 +29,33 @@ export function LayerPanel({config,update,health,offline}:Props){
   const visible=layers.filter(l=>!l.base&&(!favorites||l.favorite)&&[l.name,l.category,l.credit].join(' ').toLowerCase().includes(filter.toLowerCase()))
   const active=layers.filter(l=>!l.base&&l.active).length
   const base=layers.find(l=>l.id===config.baseline)
+  const saved=config.mapProfiles??[]
+  const profile=[...operationalProfiles,...saved].find(item=>item.id===profileId)
   return <>
+    <section className="card form-stack">
+      <h3>Operationele kaartprofielen</h3>
+      <Field label="Kaartprofiel"><select value={profileId} onChange={e=>setProfileId(e.target.value)}>
+        <option value="">Kies een profiel</option>
+        {[...operationalProfiles,...saved].map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+      </select></Field>
+      {profile&&<p className="help">{profile.layers.map(id=>layers.find(layer=>layer.id===id)?.name).filter(Boolean).join(' · ')||'Geen beschikbare lagen in dit profiel.'}</p>}
+      <ActionRow><button disabled={!profile} onClick={()=>{
+        const ids=profile?.layers.filter(id=>layers.some(l=>l.id===id&&!l.base)).slice(0,8)??[]
+        update({...config,layers:layers.map(l=>l.base?l:{...l,active:ids.includes(l.id)})})
+      }}>Activeer profiel</button>
+      {saved.some(p=>p.id===profileId)&&<button onClick={()=>{update({...config,mapProfiles:saved.filter(p=>p.id!==profileId)});setProfileId('')}}>Eigen profiel verwijderen</button>}</ActionRow>
+      <form className="form-stack" onSubmit={e=>{
+        e.preventDefault()
+        const name=profileName.trim()
+        if(!name||!active||saved.length>=50)return
+        const id=crypto.randomUUID()
+        update({...config,mapProfiles:[...saved,{id,name,steps:[],layers:layers.filter(l=>!l.base&&l.active).slice(0,8).map(l=>l.id)}]})
+        setProfileName('');setProfileId(id)
+      }}>
+        <Field label="Naam eigen kaartprofiel"><input maxLength={100} value={profileName} onChange={e=>setProfileName(e.target.value)}/></Field>
+        <button disabled={!profileName.trim()||!active||saved.length>=50}>Bewaar actieve lagen als profiel</button>
+      </form>
+    </section>
     <section className="card"><div className="card-heading"><Layers3 size={17}/><h3>Achtergrondkaart</h3></div>
       <select aria-label="Achtergrondkaart" value={config.baseline} onChange={e=>update({...config,baseline:e.target.value})}>
         {layers.filter(l=>l.base).map(l=><option key={l.id} value={l.id}>{l.name}</option>)}
@@ -57,7 +85,7 @@ export function LayerPanel({config,update,health,offline}:Props){
           <ActionRow>
             <button aria-label="Laag omlaag" onClick={()=>move(l.id,-1)}><ArrowDown size={16}/></button>
             <button aria-label="Laag omhoog" onClick={()=>move(l.id,1)}><ArrowUp size={16}/></button>
-            {l.protocol==='WMS'&&<a className="button" rel="noreferrer" target="_blank" href={query(l.url,{SERVICE:'WMS',REQUEST:'GetLegendGraphic',VERSION:'1.3.0',FORMAT:'image/png',LAYER:l.layer})}>Legenda</a>}
+            {l.protocol==='WMS'&&l.layer.split(',').map((name,index,items)=><a key={name} className="button" rel="noreferrer" target="_blank" href={query(l.url,{SERVICE:'WMS',REQUEST:'GetLegendGraphic',VERSION:'1.3.0',FORMAT:'image/png',LAYER:name})}>Legenda{items.length>1?' '+(index+1):''}</a>)}
             <button aria-label="Kaartlaag verwijderen" className="danger-text" onClick={()=>remove(l.id)}><Trash2 size={16}/></button>
           </ActionRow>
           {l.protocol!=='WMS'&&<p className="help">Legenda via de bron indien beschikbaar.</p>}

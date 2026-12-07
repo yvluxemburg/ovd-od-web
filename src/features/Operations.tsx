@@ -3,10 +3,11 @@ import {useState} from 'react'
 import {ActionRow,Empty,Field,Notice} from '../components/common'
 import type {Config,Coordinate} from '../config'
 import type {Area,MapApi,Tool} from './map/MapPanel'
-import type {Analysis} from './environment'
+import type {Analysis,WindSector} from './environment'
 import {coordinateLabel,displayDistance,downwind,toRD} from './geometry'
 import {analysisFeatures,asCsv,asJson,clickDownload,dateTime,resultRows} from './reports'
 import {isStale,type Weather} from '../services/sources'
+import {LocationContext} from './LocationContext'
 export function ToolsPanel({location,address,tool,setTool,measurement,map,status,areas,openAreas}:{location:Coordinate|null;address:string;tool:Tool;
   setTool:(t:Tool)=>void;measurement:string;map:MapApi|null;status:(s:string)=>void;areas:Area[];openAreas:()=>void}){
   const [info,setInfo]=useState<string[]>([])
@@ -26,6 +27,7 @@ export function ToolsPanel({location,address,tool,setTool,measurement,map,status
         {infoAt===location&&info.map((r,i)=><p key={i} className="info-response">{r}</p>)}
       </>:<p className="help">Klik op de kaart of zoek een adres, postcode of coördinaat.</p>}
     </section>
+    {location&&<LocationContext key={location.join(',')} position={location}/>}
     <div className="section-line"><h3>Tekenen en meten</h3></div>
     <div className="tool-grid">{selections.map(([id,label,Icon])=><button key={id} aria-pressed={tool===id} onClick={()=>setTool(tool===id?null:id)}><Icon size={20}/>{label}</button>)}</div>
     {tool&&<Notice>{['line','polygon','distance','area'].includes(tool)?'Tik op ieder punt en dubbeltik op het eindpunt.':'Tik op de kaart om te tekenen.'} <button onClick={()=>setTool(null)}>Stoppen</button></Notice>}
@@ -36,26 +38,44 @@ export function ToolsPanel({location,address,tool,setTool,measurement,map,status
     <button className="outline-wide" onClick={openAreas}>Indicatieve aandachtsgebieden ({areas.length})</button>
   </>
 }
-export function AnalysisPanel({location,config,analysis,busy,error,run,cancel,focus}:{location:Coordinate|null;config:Config;analysis:Analysis|null;
-  busy:boolean;error:string;run:(m:number)=>void;cancel:()=>void;focus:(p:Coordinate)=>void}){
+export function AnalysisPanel({location,config,analysis,busy,error,run,cancel,focus,weather,refreshWeather,weatherLoading,weatherError}:{location:Coordinate|null;config:Config;analysis:Analysis|null;
+  busy:boolean;error:string;run:(m:number,sector?:WindSector)=>void;cancel:()=>void;focus:(p:Coordinate)=>void;
+  weather:Weather|null;refreshWeather:()=>void;weatherLoading:boolean;weatherError:string}){
   const [preset,setPreset]=useState(String(config.distances.includes(500)?500:config.distances[0]))
   const [custom,setCustom]=useState('500')
+  const [mode,setMode]=useState('circle')
+  const [angle,setAngle]=useState(60)
+  const wind=weather&&!isStale(weather.current)?weather.current:null
   return <>
     <Notice>Resultaten hangen af van de dekking en beschikbaarheid van de bronnen. Ontbrekende gegevens geven geen uitsluitsel over de aanwezigheid van objecten.</Notice>
-    <form className="card form-stack" onSubmit={e=>{e.preventDefault();run(Number(preset==='other'?custom:preset))}}>
+    <form className="card form-stack" onSubmit={e=>{
+      e.preventDefault()
+      const radius=Number(preset==='other'?custom:preset)
+      if(mode==='circle')run(radius)
+      else if(wind)run(radius,{mode:mode==='upwind'?'upwind':'downwind',direction:mode==='upwind'?wind.direction:downwind(wind.direction),angle,weatherAt:wind.at})
+    }}>
       <div className="location-mini"><MapPin size={16}/>{location?coordinateLabel(location):'Selecteer een onderzoekslocatie'}</div>
       <Field label="Onderzoeksafstand"><select value={preset} onChange={e=>setPreset(e.target.value)}>
         {config.distances.map((m,i)=><option key={i} value={m}>{displayDistance(m,config.units)}</option>)}<option value="other">Eigen afstand</option>
       </select></Field>
       {preset==='other'&&<Field label="Afstand in meter"><input type="number" min="10" max="20000" required value={custom} onChange={e=>setCustom(e.target.value)}/></Field>}
-      <button className="primary" disabled={!location||busy}>{busy?'Bronnen onderzoeken…':'Omgeving analyseren'}</button>
+      <Field label="Analysevorm"><select value={mode} onChange={e=>setMode(e.target.value)}><option value="circle">Rondom de locatie</option><option value="upwind">Herkomstsector · bovenwinds</option><option value="downwind">Verspreidingssector · benedenwinds</option></select></Field>
+      {mode!=='circle'&&<>
+        <Notice>Indicatieve selectie voor eerste beeldvorming. Geen gevalideerde verspreidingsberekening of vaststelling van de emissiebron. De herkomstsector zoekt geregistreerde REV-activiteiten. De verspreidingssector zoekt objecten in de aangesloten vectorbronnen.</Notice>
+        <Field label="Openingshoek in graden"><input required type="number" min="1" max="180" value={angle} onChange={e=>setAngle(Number(e.target.value))}/></Field>
+        <button type="button" disabled={!location||weatherLoading} onClick={refreshWeather}>{weatherLoading?'Wind ophalen…':'Windmodel op locatie ophalen'}</button>
+        {weatherError&&<Notice>{weatherError}</Notice>}
+        {wind&&<p className="help">Open-Meteo · {dateTime(wind.at)} · uit {wind.direction}° · naar {downwind(wind.direction)}°</p>}
+      </>}
+      <button className="primary" disabled={!location||busy||(mode!=='circle'&&!wind)}>{busy?'Bronnen onderzoeken…':'Omgeving analyseren'}</button>
       {busy&&<button type="button" onClick={cancel}>Analyse annuleren</button>}
     </form>
     {error&&<Notice>{error}</Notice>}
     {analysis&&<>
       <div className="section-line"><h3>{analysis.results.length} ontvangen objecten</h3></div>
       <p className="help">{coordinateLabel(analysis.center)} · {displayDistance(analysis.radius,config.units)} · {dateTime(analysis.at)}</p>
-      <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage})}>GeoJSON</button></ActionRow>
+      {analysis.sector&&<Notice>Indicatieve {analysis.sector.mode==='upwind'?'herkomstsector':'verspreidingssector'} naar {analysis.sector.direction}° · {analysis.sector.angle}° openingshoek · modeltijd {dateTime(analysis.sector.weatherAt)}.</Notice>}
+      <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage,sector:analysis.sector})}>GeoJSON</button></ActionRow>
       <section className="card"><h3>Brondekking</h3>
         {analysis.coverage.map(c=><p key={c.source}>{c.source} <small>{c.status}</small></p>)}
         <p className="help">Scholen, kinderopvang, zorglocaties, woningen per gebruiksfunctie, kwetsbare gebouwen, bedrijven en milieuregisters worden alleen meegenomen als hiervoor een geconfigureerde analysetypebron beschikbaar is.</p>

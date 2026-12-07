@@ -8,7 +8,8 @@ export type Layer = {
 }
 export type Profile = {id:string; name:string; steps:string[]; layers:string[]}
 export type Config = {
-  version:1; catalogRevision?:1; name:string; organization:string; logo:string; primary:string; secondary:string;
+  version:1; catalogRevision?:1|2; name:string; organization:string; logo:string; primary:string; secondary:string;
+  mapProfiles?:Profile[];
   center:Coordinate; zoom:number; baseline:string; theme:'light'|'dark'|'system'; units:'metric'|'imperial';
   distances:number[]; layers:Layer[]; incidentTypes:Profile[]; complaintTypes:Profile[]; reportTitle:string; reportMap:boolean; weather:boolean;
 }
@@ -35,8 +36,33 @@ const provincialLayers=[
   provincial('utrecht-groundwater-nuisance','Risicogebieden grondwateroverlast','w01_2_grondwater','Blauwe_Agenda_Risicogebieden_grondwateroverlast_huidig',
     'https://data.overheid.nl/dataset/75451-blauwe-agenda-risicogebieden-grondwateroverlast-huidig','Blauwe Agenda, modelperiode 2012–2019. Geeft een kansgebied en geen actuele waterstand.'),
 ]
+const registered={license:'Zie REV-bronvoorwaarden',opacity:.65,sourcePage:'https://www.registerexterneveiligheid.nl/kaartbeelden',sourceNote:'Geregistreerd aandachtsgebied volgens het REV. Raadpleeg de actuele incidentinformatie voor verspreiding en maatregelen.'}
+const hydro={license:'CC BY-NC-ND 4.0 (brondata)',sourcePage:'https://api.pdok.nl/hwh/waterschappen-hydrografie/ogc/v1'}
+const operationalLayers=[
+  layer('waterboards','Waterschapsgrenzen','Grenzen','WMS',service+'hwh/waterschappen-waterschapsgrenzen-imso/wms/v2_0','waterschap','Waterschappen · PDOK',{...pdok,opacity:.6,sourcePage:'https://www.pdok.nl/ogc-webservices/-/article/waterschappen-waterschapsgrenzen-imso'}),
+  layer('hydro','Waterlopen en waterlichamen','Water','WMS',service+'hwh/waterschappen-hydrografie/wms/v2_0','HY.PhysicalWaters.Waterbodies','Waterschappen · PDOK',{...hydro,sourceNote:'Hydrografische geometrie. Stromingsrichting en hydrologische verbindingen vereisen aanvullende gegevens.'}),
+  layer('hydro-works','Waterbouwkundige objecten','Water','WMS',service+'hwh/waterschappen-hydrografie/wms/v2_0','HY.PhysicalWaters.ManMadeObject','Waterschappen · PDOK',hydro),
+  layer('bro-decisions','Bodemverontreiniging · geregistreerde BRO-locaties','Bodem','WMS',service+'tno/bro-overheidsbesluit-bodemverontreiniging/wms/v1_0','sld_soil_location','BRO · PDOK',{...pdok,opacity:.65,sourcePage:'https://www.pdok.nl/-/nieuwe-bro-dataset-overheidsbesluit-bodemverontreiniging-sld-bij-pdok-beschikbaar',sourceNote:'Historische besluiten worden nog aangeleverd. Een lege kaart sluit verontreiniging niet uit.'}),
+  layer('ahn','Maaiveldhoogte (AHN/DTM)','Terrein','WMS',service+'rws/hoogte/dtm/wms/v1_0','EL.GridCoverage','Rijkswaterstaat · PDOK',{license:'CC0 1.0',opacity:.65,sourcePage:'https://data.overheid.nl/dataset/47b9ba38-d47c-44da-b4f0-f2b850039239'}),
+  ...(['brand','explosie','gifwolk'] as const).map(kind=>layer('rev-area-'+kind,'REV · geregistreerd '+kind+'aandachtsgebied','Externe veiligheid','WMS','https://rev-portaal.nl/geoserver/wms',
+    ['ev','bl','bn'].map(group=>'rev_public:'+group+'_'+kind+'aandachtsgebieden').join(','),'Register Externe Veiligheidsrisico’s',registered)),
+]
+export const operationalProfiles:Profile[]=[
+  ['brand','Brand en rook',['rev','vulnerable','water','groundwater','bag']],
+  ['geur','Geur',['rev','bgt','bag']],
+  ['dumping','Afval en dumping',['parcel','bro-decisions','hydro','bag']],
+  ['water','Waterverontreiniging',['hydro','hydro-works','waterboards','rws','groundwater']],
+  ['geluid','Geluid',['quiet','rail','bgt','bag']],
+  ['licht','Licht',['bag','nature','nnn']],
+  ['trillingen','Trillingen',['rail','bgt','bag']],
+  ['stof','Stof en asbest',['bag','vulnerable','bgt']],
+  ['natuur','Natuurincident',['nature','nnn','hydro','groundwater']],
+  ['natuurbrand','Natuurbrand',['nature','nnn','bgt','water','vulnerable']],
+  ['stoffen','Gevaarlijke stoffen',['rev','vulnerable','rev-area-brand','rev-area-explosie','rev-area-gifwolk','water','groundwater']],
+  ['bodem','Bodemverontreiniging',['bro-decisions','groundwater','parcel','hydro']],
+].map(([id,name,layers])=>({id:'kaart-'+id,name:name as string,steps:[],layers:layers as string[]}))
 export const defaults:Config = {
-  version:1,catalogRevision:1,name:'OvD-OD',organization:'Omgevingsdienst',logo:'',primary:'#087f70',secondary:'#12283a',
+  version:1,catalogRevision:2,name:'OvD-OD',organization:'Omgevingsdienst',logo:'',primary:'#087f70',secondary:'#12283a',
   center:[5.20,52.09],zoom:10,baseline:'brt',theme:'system',units:'metric',distances:[100,250,500,1000,2000,5000,10000],
   weather:true,reportTitle:'Incidentrapport',reportMap:true,
   layers:[
@@ -64,6 +90,7 @@ export const defaults:Config = {
     layer('buildings','BAG-panden (vector)','Gebouwen','OGC API Features','https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items','','Kadaster · PDOK',{license:'Public Domain Mark 1.0',analysisType:'BAG-pand'}),
     layer('brt-vector','BRT-vectorobjecten','Infrastructuur','Vector tiles','https://api.pdok.nl/kadaster/brt-achtergrondkaart/ogc/v1/tiles/WebMercatorQuad/{z}/{y}/{x}?f=mvt','','Kadaster · PDOK',{license:'CC BY 4.0',maxZoom:19}),
     ...provincialLayers,
+    ...operationalLayers,
   ],
   incidentTypes:['Bedrijfsbrand','Natuurbrand','Bodemverontreiniging','Oppervlaktewaterverontreiniging','Drugsdumping','Asbestincident','Ongeval met gevaarlijke stoffen','Lekkage','Emissie naar de lucht','Geurincident','Illegale afvaldumping','Milieucriminaliteit','Overige incidenten'].map((name,i)=>({
     id:'incident-'+i,name,steps:['Bevestig locatie en aanvangstijd','Leg zichtbare waarnemingen vast','Noteer afspraken en vervolgacties'],
@@ -79,9 +106,10 @@ export const defaults:Config = {
   ].map(([name,step,id],i)=>({id:'complaint-'+i,name,steps:['Leg de klachtlocatie vast',step],layers:[id]})),
 }
 export function updateCatalog(config:Config):Config{
-  if(config.catalogRevision===1)return config
-  const extras=provincialLayers.filter(layer=>!config.layers.some(existing=>existing.id===layer.id))
-  return {...config,catalogRevision:1,layers:[...config.layers,...extras.slice(0,100-config.layers.length)]}
+  if(config.catalogRevision===2)return config
+  const additions=config.catalogRevision===1?operationalLayers:[...provincialLayers,...operationalLayers]
+  const extras=additions.filter(layer=>!config.layers.some(existing=>existing.id===layer.id))
+  return {...config,catalogRevision:2,layers:[...config.layers,...extras.slice(0,100-config.layers.length)]}
 }
 const obj = (x:unknown): x is Record<string,unknown> => !!x && typeof x==='object' && !Array.isArray(x)
 const str = (x:unknown,max=200):x is string => typeof x==='string' && x.length<=max
@@ -93,7 +121,7 @@ export function safeUrl(s:unknown) {
   try { const u=new URL(s); return u.protocol==='https:' && !u.username && !u.password && !u.hash } catch { return false }
 }
 export function validateConfig(x:unknown):Config {
-  if(!obj(x) || x.version!==1 || (x.catalogRevision!==undefined&&x.catalogRevision!==1) || !str(x.name) || !x.name.trim() || !str(x.organization) || !str(x.reportTitle)
+  if(!obj(x) || x.version!==1 || (x.catalogRevision!==undefined&&x.catalogRevision!==1&&x.catalogRevision!==2) || !str(x.name) || !x.name.trim() || !str(x.organization) || !str(x.reportTitle)
     || !str(x.logo,1_400_000) || (x.logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x.logo))
     || ![x.primary,x.secondary].every(v=>str(v,7) && /^#[\da-f]{6}$/i.test(v))
     || !Array.isArray(x.center) || x.center.length!==2 || !num(x.center[0],-180,180) || !num(x.center[1],-85,85)
@@ -112,8 +140,8 @@ export function validateConfig(x:unknown):Config {
     ids.add(l.id)
   }
   if (!x.layers.some(l=>l.id===x.baseline && l.base)) throw Error('Kies een bestaande standaardachtergrond.')
-  for(const profiles of [x.incidentTypes,x.complaintTypes]){
-    if(!Array.isArray(profiles) || !profiles.length || profiles.length>50) throw Error('Ongeldige typen of thema’s.')
+  for(const profiles of [x.incidentTypes,x.complaintTypes,x.mapProfiles??[]]){
+    if(!Array.isArray(profiles) || profiles.length>50 || (!profiles.length&&(profiles===x.incidentTypes||profiles===x.complaintTypes))) throw Error('Ongeldige typen of thema’s.')
     const keys=new Set<string>()
     for(const p of profiles) {
       if(!obj(p) || !str(p.id,80) || !idPattern.test(p.id) || keys.has(p.id) || !str(p.name) || !p.name.trim()

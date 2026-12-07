@@ -27,7 +27,7 @@ export type Area={id:string;center:Coordinate;radius:number;direction:number;ang
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number}; gps:()=>void;
   clear:()=>void; exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
-  areas:Area[]; searchRing:{center:Coordinate;radius:number}|null; results:Coordinate[]; weather:{position:Coordinate;direction:number;speed:string}[];
+  areas:Area[]; searchRing:{center:Coordinate;radius:number;direction?:number;angle?:number}|null; results:Coordinate[]; weather:{position:Coordinate;direction:number;speed:string}[];
   status:(s:string)=>void; onHealth:(id:string,status:string)=>void; onPanel:()=>void; panelOpen:boolean; reload:number;
   onGps:(p:Coordinate)=>void; onView:(p:Coordinate)=>void}
 const style=(color:string,fill:string)=>new Style({stroke:new Stroke({color,width:2}),fill:new Fill({color:fill}),image:new Dot({radius:6,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:2})})})
@@ -117,7 +117,15 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       const combined=[...drawings.current.getFeatures(),...overlays.current.getFeatures().filter(f=>f.get('kind')==='aandachtsgebied')]
       return geojson.writeFeaturesObject(areasOnly?combined.filter(f=>f.get('kind')==='aandachtsgebied'):combined,{featureProjection:'EPSG:3857'})
     },
-    screenshot:()=>mapRef.current?exportImage(mapRef.current,values.current.config.layers.filter(l=>l.id===values.current.config.baseline||l.active).map(l=>[l.credit,l.license].filter(Boolean).join(' · ')).join(' | ')):Promise.reject(Error('Kaart niet beschikbaar.')),
+    screenshot:()=>{
+      if(!mapRef.current)return Promise.reject(Error('Kaart niet beschikbaar.'))
+      const {baseline,layers}=values.current.config
+      const displayed=layers.filter(l=>l.base?l.id===baseline:l.active)
+      if(displayed.some(l=>l.url.startsWith('https://service.pdok.nl/hwh/waterschappen-hydrografie/'))) {
+        return Promise.reject(Error('Zet de twee hydrografielagen uit voor kaartbeeldexport. De bron stelt beperkingen aan hergebruik.'))
+      }
+      return exportImage(mapRef.current,displayed.map(l=>[l.credit,l.license].filter(Boolean).join(' · ')).join(' | '))
+    },
     async inspect(){
       inspector.current?.abort()
       const control=new AbortController()
@@ -245,7 +253,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       feature.setStyle(style(...areaColors[i%areaColors.length] as [string,string]))
       source.addFeature(feature)
     })
-    if(props.searchRing){const {center,radius}=props.searchRing;const f=shape(center,radius,0,360);f.setStyle(resultStyle);source.addFeature(f)}
+    if(props.searchRing){const {center,radius,direction=0,angle=360}=props.searchRing;const f=shape(center,radius,direction,angle);f.setStyle(resultStyle);source.addFeature(f)}
     props.results.forEach(p=>{const f=new Feature(new Point(fromLonLat(p)));f.setStyle(resultStyle);source.addFeature(f)})
     props.weather.forEach(({position,direction,speed})=>{
       const f=new Feature(new Point(fromLonLat(position)))

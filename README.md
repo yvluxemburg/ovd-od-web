@@ -39,6 +39,7 @@ De [Pages-handleiding](docs/github-pages.md) bevat de instelstappen. Deze werkma
 - [Gebruikershandleiding en functies](docs/gebruik.md)
 - [Beheer en architectuur](docs/beheer.md)
 - [Databronnen, endpoints, licenties en dekking](docs/bronnen.md)
+- [Operationele analyse, nieuwe kaartlagen en ontwikkelfasen](docs/operationele-uitbreiding.md)
 - [Android-migratie en uitbreidingen](docs/migratie.md)
 - [Acceptatie en beperkingen](docs/acceptatie.md)
 - [Privacy en beveiliging](SECURITY.md)

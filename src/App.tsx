@@ -10,7 +10,7 @@ import {ComplaintPanel} from './features/complaints/ComplaintPanel'
 import {SettingsPanel} from './features/settings/SettingsPanel'
 import {WeatherPanel,windSpeed} from './features/weather/WeatherPanel'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
-import {analyze,type Analysis} from './features/environment'
+import {analyze,type Analysis,type WindSector} from './features/environment'
 import {coordinateLabel,downwind} from './features/geometry'
 import {asCsv,asJson,printReport,reportGeo,reportRows,reserveReport} from './features/reports'
 import {getWeather,isStale,resources,type Weather} from './services/sources'
@@ -125,12 +125,12 @@ export default function App(){
   function showWeather(position:Coordinate){
     openTab('weather');void fetchWeather(position)
   }
-  async function runAnalysis(radius:number){
+  async function runAnalysis(radius:number,sector?:WindSector){
     if(!selected||!Number.isFinite(radius)||radius<10||radius>20000)return
     analysisJob.current?.abort();setAnalysisError('')
     if(offline){setAnalysisError('Externe analysebronnen vereisen verbinding.');return}
     const request=new AbortController();analysisJob.current=request;setAnalysisBusy(true)
-    try{const results=await analyze(selected,radius,cfg.layers,request.signal);if(!request.signal.aborted)setAnalysis(results)}
+    try{const results=await analyze(selected,radius,cfg.layers,request.signal,sector);if(!request.signal.aborted)setAnalysis(results)}
     catch(e){if(!request.signal.aborted)setAnalysisError(message(e))}
     finally{if(!request.signal.aborted)setAnalysisBusy(false)}
   }
@@ -138,7 +138,7 @@ export default function App(){
   const sample=currentWeather?[currentWeather.current,...currentWeather.hours][weatherIndex]:null
   const vectors=useMemo(()=>currentWeather&&sample&&!isStale(currentWeather.current,clock)?[{position:currentWeather.position,direction:downwind(sample.direction),speed:windSpeed(sample.speed,cfg.units)}]:[],[currentWeather,sample,clock,cfg.units])
   const analysisOverlay=useMemo(()=>({
-    ring:analysis?{center:analysis.center,radius:analysis.radius}:null,
+    ring:analysis?{center:analysis.center,radius:analysis.radius,direction:analysis.sector?.direction,angle:analysis.sector?.angle}:null,
     results:analysis?.results.map(r=>r.position)??[],
   }),[analysis])
   const activeLayers=cfg.layers.filter(l=>l.active&&!l.base)
@@ -208,6 +208,7 @@ export default function App(){
             weather={()=>showWeather(selected??center)} environment={()=>openTab('environment')} weatherData={selected?currentWeather:null}
             weatherStatus={weatherLoading?'Weerbron wordt opgehaald…':weatherError} analysisCount={analysis&&equal(analysis.center,selected)?analysis.results.length:undefined}/>}
           {tab==='environment'&&<AnalysisPanel location={selected} config={cfg} analysis={analysis} busy={analysisBusy} error={analysisError} run={runAnalysis}
+            weather={selected?currentWeather:null} refreshWeather={()=>{if(selected)void fetchWeather(selected)}} weatherLoading={weatherLoading} weatherError={weatherError}
             cancel={()=>{analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('Analyse geannuleerd.')}} focus={p=>mapApi?.go(p,17)}/>}
           {tab==='areas'&&<AreaPanel location={selected} weather={currentWeather} areas={areas} save={setAreas} map={mapApi} draw={()=>drawing('effect-polygon')}/>}
           {tab==='reports'&&<>
@@ -225,7 +226,7 @@ export default function App(){
             <p className="help">P2000, AIS en ADS-B hebben geen directe koppeling in deze demonstratie.</p></>}
           {tab==='settings'&&<SettingsPanel config={cfg} map={mapApi} offlineReady={offlineReady} save={config=>{
             if(!equal(config.center,cfg.center)||config.zoom!==cfg.zoom)mapApi?.go(config.center,config.zoom)
-            update({...config,catalogRevision:1})
+            update({...config,catalogRevision:2})
           }} erase={clearLocal}/>}
         </div>
         {tab==='layers'&&<div className="panel-foot"><Database size={15}/><span>Openbare databronnen</span><button className="plain link" onClick={()=>openTab('sources')}>Bekijk bronnen</button></div>}
