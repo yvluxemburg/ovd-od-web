@@ -1,0 +1,49 @@
+import type {Coordinate, Layer} from '../config'
+import {distance,ring} from './geometry'
+import {geojson,vectorRequest} from './map/layers'
+import {fetchBounded,message,ResponseTooLarge} from '../services/network'
+export type Result={type:string;name:string;position:Coordinate;meters:number;source:string;updated:string;geometry:unknown}
+export type Coverage={source:string;status:string}
+export type Analysis={center:Coordinate;radius:number;at:string;results:Result[];coverage:Coverage[]}
+export async function analyze(center:Coordinate,radius:number,layers:Layer[],signal:AbortSignal):Promise<Analysis>{
+  const polygon=ring(center,radius)
+  const xs=polygon.map(p=>p[0]),ys=polygon.map(p=>p[1])
+  const bounds=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]
+  const sources=layers.filter(l=>l.analysisType&&['OGC API Features','WFS','GeoJSON'].includes(l.protocol))
+  const results:Result[]=[],coverage:Coverage[]=[]
+  for(const layer of sources.slice(0,8)){
+    signal.throwIfAborted()
+    const source=layer.name+' · '+layer.credit
+    try{
+      let limit=250
+      let raw:string
+      try{raw=await fetchBounded(vectorRequest(layer,bounds,limit),signal,2_000_000)}
+      catch(error){
+        if(!(error instanceof ResponseTooLarge)||layer.protocol==='GeoJSON')throw error
+        limit=35
+        raw=await fetchBounded(vectorRequest(layer,bounds,limit),signal,2_000_000,0)
+      }
+      const data=JSON.parse(raw)
+      if(!Array.isArray(data.features)) throw Error('Onverwacht antwoordformaat.')
+      const features=geojson.readFeatures(data,{featureProjection:'EPSG:4326'})
+      let ungeocoded=0
+      for(const f of features.slice(0,250)){
+        const geometry=f.getGeometry()
+        if(!geometry){ungeocoded++;continue}
+        const p=geometry.intersectsCoordinate(center)?center:geometry.getClosestPoint(center) as Coordinate
+        const meters=distance(center,p)
+        if(!Number.isFinite(meters)||meters>radius)continue
+        const name=String(f.get('naam')??f.get('name')??f.get('sitenameGeographicalnameSpellingSpellingofnameText')??f.get('identificatie')??f.getId()??'').slice(0,180)
+        const modified=f.get('tijdstipRegistratie')??f.get('datum_laatste_mutatie')??f.get('latestChange')
+        const updated=typeof modified==='string'&&Number.isFinite(Date.parse(modified))?modified:'Onbekend'
+        const usage=f.get('gebruiksdoelen')
+        const type=layer.id==='buildings'&&Array.isArray(usage)&&usage.includes('woonfunctie')?'BAG-pand met woonfunctie':layer.analysisType!
+        results.push({type,name,position:p,meters,source,updated,geometry:geojson.writeGeometryObject(geometry)})
+      }
+      const truncated=limit<250 || data.features.length>=limit || Number(data.numberMatched??data.totalFeatures)>features.length || (Array.isArray(data.links) && data.links.some((v:{rel?:string})=>v?.rel==='next'))
+      coverage.push({source,status:(truncated?'Deelresultaat (bron- of opvraaglimiet).':'Bevraagde selectie ontvangen.')+(ungeocoded?' Zonder geometrie: '+ungeocoded+'.':'')})
+    }catch(error){signal.throwIfAborted();coverage.push({source,status:'Onbeschikbaar · '+message(error)})}
+  }
+  for(const layer of sources.slice(8))coverage.push({source:layer.name,status:'Niet bevraagd vanwege de limiet van acht bronnen.'})
+  return {center,radius,at:new Date().toISOString(),results:results.sort((a,b)=>a.meters-b.meters),coverage}
+}

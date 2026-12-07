@@ -1,0 +1,91 @@
+import {Circle,Download,MapPin,MoveUpRight,PenLine,Ruler,ScanLine,SquareDashed,Trash2} from 'lucide-react'
+import {useState} from 'react'
+import {ActionRow,Empty,Field,Notice} from '../components/common'
+import type {Config,Coordinate} from '../config'
+import type {Area,MapApi,Tool} from './map/MapPanel'
+import type {Analysis} from './environment'
+import {coordinateLabel,displayDistance,downwind,toRD} from './geometry'
+import {analysisFeatures,asCsv,asJson,clickDownload,dateTime,resultRows} from './reports'
+import {isStale,type Weather} from '../services/sources'
+export function ToolsPanel({location,address,tool,setTool,measurement,map,status,areas,openAreas}:{location:Coordinate|null;address:string;tool:Tool;
+  setTool:(t:Tool)=>void;measurement:string;map:MapApi|null;status:(s:string)=>void;areas:Area[];openAreas:()=>void}){
+  const [info,setInfo]=useState<string[]>([])
+  const [pending,setPending]=useState(false)
+  const [infoAt,setInfoAt]=useState<Coordinate|null>(null)
+  const selections=[['point','Markering',MapPin],['line','Lijn',PenLine],['polygon','Polygoon',SquareDashed],['circle','Cirkel',Circle],['distance','Afstand',Ruler],['area','Oppervlakte',ScanLine]] as const
+  const coordinates=location?coordinateLabel(location):''
+  const rdText=location?toRD(location).map(v=>Math.round(v)).join(', '):''
+  const copy=(value:string)=>void navigator.clipboard.writeText(value).then(()=>status('Coördinaten gekopieerd')).catch(()=>status('Kopiëren geweigerd. Selecteer de tekst handmatig.'))
+  return <>
+    <section className="card">
+      <div className="card-heading"><MapPin size={17}/><h3>Geselecteerde locatie</h3></div>
+      {location?<><p>{address||'Kaartlocatie'}</p><dl className="coordinate-list"><div><dt>WGS84</dt><dd>{coordinates}</dd><button aria-label="WGS84 kopiëren" onClick={()=>copy(coordinates)}>Kopieer</button></div>
+        <div><dt>RD</dt><dd>{rdText}</dd><button aria-label="RD kopiëren" onClick={()=>copy(rdText)}>Kopieer</button></div></dl>
+        <ActionRow><a className="button" rel="noreferrer" target="_blank" href={'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(coordinates)}>Navigatie <MoveUpRight size={14}/></a>
+          <button disabled={pending} onClick={async()=>{setInfoAt(location);setInfo([]);setPending(true);try{const results=await map?.inspect();setInfo(results?.length?results:['Geen bevraagbare objecten gevonden in de actieve lagen.'])}finally{setPending(false)}}}>{pending?'Bevragen…':'Objectinformatie'}</button></ActionRow>
+        {infoAt===location&&info.map((r,i)=><p key={i} className="info-response">{r}</p>)}
+      </>:<p className="help">Klik op de kaart of zoek een adres, postcode of coördinaat.</p>}
+    </section>
+    <div className="section-line"><h3>Tekenen en meten</h3></div>
+    <div className="tool-grid">{selections.map(([id,label,Icon])=><button key={id} aria-pressed={tool===id} onClick={()=>setTool(tool===id?null:id)}><Icon size={20}/>{label}</button>)}</div>
+    {tool&&<Notice>{['line','polygon','distance','area'].includes(tool)?'Tik op ieder punt en dubbeltik op het eindpunt.':'Tik op de kaart om te tekenen.'} <button onClick={()=>setTool(null)}>Stoppen</button></Notice>}
+    {measurement&&<div className="measurement">{measurement}</div>}
+    <ActionRow><button onClick={()=>{map?.clear();status('Tekeningen van de kaart gewist')}}><Trash2 size={16}/> Wis tekeningen</button>
+      <button onClick={()=>asJson('ovd-od-kaart.geojson',map?.exportFeatures()??{type:'FeatureCollection',features:[]})}><Download size={16}/> GeoJSON</button></ActionRow>
+    <button className="outline-wide" onClick={()=>void map?.screenshot().then(url=>clickDownload('ovd-od-kaart.png',url)).catch(e=>status(e.message))}>Kaartbeeld downloaden</button>
+    <button className="outline-wide" onClick={openAreas}>Indicatieve aandachtsgebieden ({areas.length})</button>
+  </>
+}
+export function AnalysisPanel({location,config,analysis,busy,error,run,cancel,focus}:{location:Coordinate|null;config:Config;analysis:Analysis|null;
+  busy:boolean;error:string;run:(m:number)=>void;cancel:()=>void;focus:(p:Coordinate)=>void}){
+  const [preset,setPreset]=useState(String(config.distances.includes(500)?500:config.distances[0]))
+  const [custom,setCustom]=useState('500')
+  return <>
+    <Notice>Resultaten hangen af van de dekking en beschikbaarheid van de bronnen. Ontbrekende gegevens geven geen uitsluitsel over de aanwezigheid van objecten.</Notice>
+    <form className="card form-stack" onSubmit={e=>{e.preventDefault();run(Number(preset==='other'?custom:preset))}}>
+      <div className="location-mini"><MapPin size={16}/>{location?coordinateLabel(location):'Selecteer een onderzoekslocatie'}</div>
+      <Field label="Onderzoeksafstand"><select value={preset} onChange={e=>setPreset(e.target.value)}>
+        {config.distances.map((m,i)=><option key={i} value={m}>{displayDistance(m,config.units)}</option>)}<option value="other">Eigen afstand</option>
+      </select></Field>
+      {preset==='other'&&<Field label="Afstand in meter"><input type="number" min="10" max="20000" required value={custom} onChange={e=>setCustom(e.target.value)}/></Field>}
+      <button className="primary" disabled={!location||busy}>{busy?'Bronnen onderzoeken…':'Omgeving analyseren'}</button>
+      {busy&&<button type="button" onClick={cancel}>Analyse annuleren</button>}
+    </form>
+    {error&&<Notice>{error}</Notice>}
+    {analysis&&<>
+      <div className="section-line"><h3>{analysis.results.length} ontvangen objecten</h3></div>
+      <p className="help">{coordinateLabel(analysis.center)} · {displayDistance(analysis.radius,config.units)} · {dateTime(analysis.at)}</p>
+      <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage})}>GeoJSON</button></ActionRow>
+      <section className="card"><h3>Brondekking</h3>
+        {analysis.coverage.map(c=><p key={c.source}>{c.source} <small>{c.status}</small></p>)}
+        <p className="help">Scholen, kinderopvang, zorglocaties, woningen per gebruiksfunctie, kwetsbare gebouwen, bedrijven en milieuregisters worden alleen meegenomen als hiervoor een geconfigureerde analysetypebron beschikbaar is.</p>
+      </section>
+      {analysis.results.length===0&&<Empty>Geen objecten ontvangen binnen de ingestelde afstand.</Empty>}
+      {analysis.results.map((r,i)=><button className="result-row" key={i} onClick={()=>focus(r.position)}>
+        <MapPin size={16}/><span><strong>{r.type} · {displayDistance(r.meters,config.units)}</strong><small>{r.name||'Naam onbekend'}</small><small>{coordinateLabel(r.position)}</small><small>{r.source} · actualiteit {r.updated.toLowerCase()}</small></span>
+      </button>)}
+    </>}
+  </>
+}
+export function AreaPanel({location,weather,areas,save,map,draw}:{location:Coordinate|null;weather:Weather|null;areas:Area[];save:(v:Area[])=>void;map:MapApi|null;draw:()=>void}){
+  const [mode,setMode]=useState('circle')
+  const [radius,setRadius]=useState(500)
+  const [direction,setDirection]=useState(0)
+  const [angle,setAngle]=useState(60)
+  const validWind=!!location&&!!weather&&weather.position[0]===location[0]&&weather.position[1]===location[1]&&!isStale(weather.current)
+  return <>
+    <Notice>Uitsluitend bedoeld voor eerste beeldvorming. Geen gevalideerde verspreidingsberekening, veiligheidsafstand of formele effectgebiedbepaling.</Notice>
+    <form className="card form-stack" onSubmit={e=>{e.preventDefault();if(!location)return
+      save([...areas,{id:crypto.randomUUID(),center:location,radius,direction:mode==='wind'&&validWind?downwind(weather.current.direction):direction,angle:mode==='circle'?360:angle}])}}>
+      <div className="location-mini"><MapPin size={16}/>{location?coordinateLabel(location):'Selecteer het middelpunt op de kaart'}</div>
+      <Field label="Vorm"><select value={mode} onChange={e=>setMode(e.target.value)}><option value="circle">Cirkel</option><option value="sector">Sector</option><option value="wind">Sector met windrichting</option></select></Field>
+      <Field label="Straal in meter"><input required type="number" min="10" max="20000" value={radius} onChange={e=>setRadius(Number(e.target.value))}/></Field>
+      {mode!=='circle'&&<Field label="Openingshoek in graden"><input required type="number" min="1" max="359" value={angle} onChange={e=>setAngle(Number(e.target.value))}/></Field>}
+      {mode==='sector'&&<Field label="Richting naar in graden (0 = noord)"><input required type="number" min="0" max="359" value={direction} onChange={e=>setDirection(Number(e.target.value))}/></Field>}
+      {mode==='wind'&&<p className="help">{validWind?'Wind beweegt naar '+downwind(weather.current.direction)+'°.':'Haal eerst het huidige weer op voor deze locatie.'}</p>}
+      <button className="primary" disabled={!location||(mode==='wind'&&!validWind)||areas.length>=20}>Aandachtsgebied toevoegen</button>
+    </form>
+    <ActionRow><button onClick={draw}>Vrij gebied tekenen</button><button onClick={()=>asJson('ovd-od-gebieden.geojson',map?.exportFeatures(true)??{type:'FeatureCollection',features:[]})}>GeoJSON</button></ActionRow>
+    {areas.map((a,i)=><div className="area-row" key={a.id}><span>Gebied {i+1} · {a.radius} m · {a.angle}°</span><button aria-label={'Gebied '+(i+1)+' verwijderen'} onClick={()=>save(areas.filter(v=>v.id!==a.id))}><Trash2 size={16}/></button></div>)}
+  </>
+}

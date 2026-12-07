@@ -1,0 +1,236 @@
+import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe2,Layers3,MapPin,Radio,ScanLine,Settings2,ShieldCheck,Wind,X} from 'lucide-react'
+import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
+import {defaults,validateConfig,type Config,type Coordinate,type Profile} from './config'
+import {Field,Empty,Notice,ActionRow} from './components/common'
+import {MapPanel,type Area,type MapApi,type Tool} from './features/map/MapPanel'
+import {SearchBox} from './features/map/SearchBox'
+import {LayerPanel} from './features/map/LayerPanel'
+import {IncidentPanel} from './features/incidents/IncidentPanel'
+import {ComplaintPanel} from './features/complaints/ComplaintPanel'
+import {SettingsPanel} from './features/settings/SettingsPanel'
+import {WeatherPanel,windSpeed} from './features/weather/WeatherPanel'
+import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
+import {analyze,type Analysis} from './features/environment'
+import {coordinateLabel,downwind} from './features/geometry'
+import {asCsv,asJson,printReport,reportGeo,reportRows,reserveReport} from './features/reports'
+import {getWeather,isStale,resources,type Weather} from './services/sources'
+import {message} from './services/network'
+import {readLocal,storeLocal,type Complaint,type Incident,type LocalData} from './storage'
+const nav=[
+  ['layers','Kaartlagen',Layers3],['tools','Kaarttools',Compass],['weather','Meteorologie',CloudSun],
+  ['incidents','Incidenten',ClipboardList],['complaints','Milieuklachten',Activity],['environment','Omgevingsanalyse',ScanLine],
+  ['areas','Aandachtsgebieden',Radio],['reports','Rapportage',FileText],['sources','Informatiebronnen',Globe2],['settings','Beheer',Settings2],
+] as const
+type Tab=typeof nav[number][0]
+const initial:LocalData={config:defaults,incidents:[],complaints:[]}
+const equal=(a:Coordinate|null|undefined,b:Coordinate|null|undefined)=>!!a&&!!b&&a[0]===b[0]&&a[1]===b[1]
+export default function App(){
+  const [data,setData]=useState(initial)
+  const [ready,setReady]=useState(false)
+  const [storageFailed,setStorageFailed]=useState(false)
+  const [offlineReady,setOfflineReady]=useState(false)
+  const [offline,setOffline]=useState(!navigator.onLine)
+  const [systemDark,setSystemDark]=useState(matchMedia('(prefers-color-scheme: dark)').matches)
+  const [tab,setTab]=useState<Tab>('layers')
+  const [open,setOpen]=useState(matchMedia('(min-width: 930px)').matches)
+  const [health,setHealth]=useState<Record<string,string>>({})
+  const [retry,setRetry]=useState(0)
+  const [mapApi,setMapApi]=useState<MapApi|null>(null)
+  const [selected,setSelected]=useState<Coordinate|null>(null)
+  const [address,setAddress]=useState('')
+  const [center,setCenter]=useState(defaults.center)
+  const [gps,setGps]=useState<Coordinate|null>(null)
+  const [focused,setFocused]=useState('')
+  const [status,setStatus]=useState('')
+  const [tool,setTool]=useState<Tool>(null)
+  const [measurement,setMeasurement]=useState('')
+  const [areas,setAreas]=useState<Area[]>([])
+  const [weather,setWeather]=useState<Weather|null>(null)
+  const [weatherError,setWeatherError]=useState('')
+  const [weatherLoading,setWeatherLoading]=useState(false)
+  const [weatherIndex,setWeatherIndex]=useState(0)
+  const [clock,setClock]=useState(Date.now())
+  const [analysis,setAnalysis]=useState<Analysis|null>(null)
+  const [analysisError,setAnalysisError]=useState('')
+  const [analysisBusy,setAnalysisBusy]=useState(false)
+  const weatherJob=useRef<AbortController|null>(null)
+  const analysisJob=useRef<AbortController|null>(null)
+  const persist=useRef(Promise.resolve())
+  const skipSave=useRef<LocalData|null>(null)
+  const cfg=data.config
+  const dark=cfg.theme==='dark'||(cfg.theme==='system'&&systemDark)
+  const active=data.incidents.find(i=>i.id===focused)??null
+  useEffect(()=>{
+    let mounted=true
+    void readLocal().then(saved=>{
+      if(!mounted||!saved)return
+      const valid={...saved,config:validateConfig(saved.config)}
+      skipSave.current=valid;setData(valid);setCenter(valid.config.center)
+    }).catch(()=>{if(mounted)setStorageFailed(true)}).finally(()=>{if(mounted)setReady(true)})
+    const check=()=>setOffline(!navigator.onLine)
+    const media=matchMedia('(prefers-color-scheme: dark)')
+    const theme=()=>setSystemDark(media.matches)
+    window.addEventListener('online',check);window.addEventListener('offline',check);media.addEventListener('change',theme)
+    if(import.meta.env.PROD&&'serviceWorker' in navigator){
+      void navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready)
+        .then(()=>{if(mounted)setOfflineReady(true)}).catch(()=>{if(mounted)setStatus('Offline-installatie is mislukt.')})
+    }
+    const timer=setInterval(()=>setClock(Date.now()),30_000)
+    return ()=>{mounted=false;clearInterval(timer);window.removeEventListener('online',check);window.removeEventListener('offline',check);media.removeEventListener('change',theme);weatherJob.current?.abort();analysisJob.current?.abort()}
+  },[])
+  useEffect(()=>{
+    if(!ready||data===initial||skipSave.current===data)return
+    persist.current=persist.current.catch(()=>{}).then(()=>storeLocal(data)).then(()=>setStorageFailed(false)).catch(()=>setStorageFailed(true))
+  },[ready,data])
+  useEffect(()=>{
+    if(!status)return
+    const id=setTimeout(()=>setStatus(''),5500)
+    return ()=>clearTimeout(id)
+  },[status])
+  const openTab=(next:Tab)=>{setTab(next);setOpen(true);if(next!=='tools')setTool(null)}
+  const select=(position:Coordinate,label='')=>{
+    setSelected(position);setAddress(label)
+    weatherJob.current?.abort();setWeatherLoading(false);setWeatherError('')
+  }
+  const go=(position:Coordinate,label='',zoom=15)=>{select(position,label);mapApi?.go(position,zoom)}
+  const update=(config:Config)=>setData(prev=>({...prev,config}))
+  const applyProfile=(profile:Profile)=>{
+    setData(prev=>{
+      let count=prev.config.layers.filter(l=>!l.base&&l.active).length
+      return {...prev,config:{...prev.config,layers:prev.config.layers.map(l=>{
+        if(l.base||l.active||!profile.layers.includes(l.id)||count>=8)return l
+        count++;return {...l,active:true}
+      })}}
+    })
+  }
+  const saveIncident=(incident:Incident)=>{
+    setFocused(incident.id)
+    setData(prev=>({...prev,incidents:prev.incidents.some(i=>i.id===incident.id)?prev.incidents.map(i=>i.id===incident.id?incident:i):[incident,...prev.incidents]}))
+  }
+  const focusIncident=(i:Incident|null)=>{setFocused(i?.id??'');if(i)go(i.location,i.address)}
+  const saveComplaint=(complaint:Complaint)=>{setData(prev=>({...prev,complaints:[complaint,...prev.complaints]}));setStatus('Testklacht lokaal opgeslagen')}
+  async function fetchWeather(position:Coordinate){
+    weatherJob.current?.abort();setWeatherError('')
+    if(!cfg.weather||offline){setWeatherError(offline?'Open-Meteo is offline.':'Open-Meteo is uitgeschakeld in Beheer.');return}
+    const request=new AbortController();weatherJob.current=request;setWeatherLoading(true);setWeatherIndex(0)
+    try{
+      const data=await getWeather(position,request.signal)
+      if(!request.signal.aborted)setWeather(data)
+    }catch(error){if(!request.signal.aborted)setWeatherError('Weerbron niet beschikbaar. '+message(error))}
+    finally{if(!request.signal.aborted)setWeatherLoading(false)}
+  }
+  function showWeather(position:Coordinate){
+    openTab('weather');void fetchWeather(position)
+  }
+  async function runAnalysis(radius:number){
+    if(!selected||!Number.isFinite(radius)||radius<10||radius>20000)return
+    analysisJob.current?.abort();setAnalysisError('')
+    if(offline){setAnalysisError('Externe analysebronnen vereisen verbinding.');return}
+    const request=new AbortController();analysisJob.current=request;setAnalysisBusy(true)
+    try{const results=await analyze(selected,radius,cfg.layers,request.signal);if(!request.signal.aborted)setAnalysis(results)}
+    catch(e){if(!request.signal.aborted)setAnalysisError(message(e))}
+    finally{if(!request.signal.aborted)setAnalysisBusy(false)}
+  }
+  const currentWeather=cfg.weather&&weather&&equal(weather.position,selected??center)?weather:null
+  const sample=currentWeather?[currentWeather.current,...currentWeather.hours][weatherIndex]:null
+  const vectors=useMemo(()=>currentWeather&&sample&&!isStale(currentWeather.current,clock)?[{position:currentWeather.position,direction:downwind(sample.direction),speed:windSpeed(sample.speed,cfg.units)}]:[],[currentWeather,sample,clock,cfg.units])
+  const analysisOverlay=useMemo(()=>({
+    ring:analysis?{center:analysis.center,radius:analysis.radius}:null,
+    results:analysis?.results.map(r=>r.position)??[],
+  }),[analysis])
+  const activeLayers=cfg.layers.filter(l=>l.active&&!l.base)
+  const baseLayer=cfg.layers.find(l=>l.id===cfg.baseline)
+  const baseStatus=health[cfg.baseline]
+  const [,,PanelIcon]=nav.find(([id])=>id===tab)!
+  const clearLocal=async()=>{
+    await persist.current
+    await storeLocal(undefined)
+    setData(initial);setFocused('');setAreas([]);setAnalysis(null);setSelected(null);setAddress('');setWeather(null);mapApi?.clear();mapApi?.go(defaults.center,defaults.zoom)
+  }
+  const reportWeather=active&&weather&&equal(weather.position,active.location)&&!isStale(weather.current,clock)?weather:null
+  const reportAnalysis=active&&analysis&&equal(analysis.center,active.location)?analysis:null
+  const pdf=async()=>{
+    if(!active)return
+    let report:Window
+    try{report=reserveReport()}catch(e){setStatus(message(e));return}
+    let image:string|undefined
+    if(cfg.reportMap&&mapApi){
+      try{image=await mapApi.screenshot()}catch(e){setStatus(message(e))}
+    }
+    printReport(report,cfg,active,image,reportWeather,reportAnalysis)
+  }
+  const drawing=(t:Tool)=>{setTool(t);setMeasurement('');if(t&&matchMedia('(max-width: 929px)').matches)setOpen(false)}
+  return <div className={'app '+(dark?'dark':'')} style={{'--accent':cfg.primary,'--header':cfg.secondary} as CSSProperties}>
+    <header className="topbar">
+      <button className="brand" onClick={()=>{setOpen(false);mapApi?.go(cfg.center,cfg.zoom)}} aria-label="Naar de overzichtskaart">
+        {cfg.logo?<img src={cfg.logo} alt=""/>:<span className="brandmark"><Compass size={24}/></span>}
+        <span><strong>{cfg.name}</strong><small>Operationele omgevingskaart</small></span>
+      </button>
+      <div className="top-meta"><span className="demo"><ShieldCheck size={15}/> Demonstratie</span>
+        <span className={'connection '+(offline?'offline':'')}><i/>{offline?'Offline':'Online'}</span>
+      </div>
+    </header>
+    <div className="workspace">
+      <nav className="rail" aria-label="Hoofdnavigatie">
+        {nav.map(([id,label,Icon])=><button key={id} title={label} aria-label={label} aria-pressed={open&&id===tab}
+          className={open&&id===tab?'active':''} onClick={()=>openTab(id)}><Icon size={20}/><span>{id==='environment'?'Omgeving':id==='areas'?'Gebieden':id==='weather'?'Weer':id==='complaints'?'Klachten':id==='sources'?'Bronnen':label}</span></button>)}
+      </nav>
+      <main className="map-region" aria-label="Operationele kaart">
+        {ready&&<MapPanel ref={setMapApi} config={cfg} selected={selected} onSelect={select} tool={tool}
+          onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
+          results={analysisOverlay.results} weather={vectors} status={setStatus}
+          onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open} onPanel={()=>setOpen(true)} reload={retry}
+          onGps={setGps} onView={setCenter}/>}
+        <SearchBox onPlace={p=>go(p.coordinate,p.label)} offline={offline}/>
+        {offline&&<div className="map-notice">Offline · kaartdiensten niet beschikbaar</div>}
+        {!offline&&baseStatus&&baseStatus!=='Laden…'&&baseStatus!=='Beschikbaar'&&<div className="map-notice">Achtergrondkaart onbereikbaar <button onClick={()=>{setHealth({});setRetry(v=>v+1)}}>Opnieuw laden</button>{cfg.layers.some(l=>l.id==='osm')&&cfg.baseline!=='osm'&&<button onClick={()=>update({...cfg,baseline:'osm'})}>OpenStreetMap</button>}</div>}
+        <div className="map-breadcrumb"><MapPin size={14}/>{selected?(address||coordinateLabel(selected)):'Nederland · Utrecht'}</div>
+        {tool&&<div className="drawing-banner"><span>{['line','polygon','distance','area','effect-polygon'].includes(tool)?'Tik op ieder punt en dubbeltik om af te ronden.':'Tik op de kaart om te tekenen.'}</span><button onClick={()=>setTool(null)}>Stoppen</button></div>}
+        {selected&&!open&&!tool&&<button className="selection-quick" onClick={()=>openTab('tools')}><MapPin size={16}/> Locatiegegevens</button>}
+      </main>
+      {open&&<aside className="panel" aria-label={nav.find(([id])=>id===tab)?.[1]}>
+        <div className="panel-head"><span className="panel-icon"><PanelIcon size={22}/></span>
+          <div><h1>{nav.find(([id])=>id===tab)?.[1]}</h1><p>{tab==='layers'?'Achtergrond en informatie':tab==='incidents'?'Lokale incidentregistratie':tab==='settings'?'Organisatie en configuratie':tab==='weather'?'Modelgegevens en verwachting':'Operationele omgevingskaart'}</p></div>
+          <button className="plain icon-btn close-panel" aria-label="Paneel sluiten" onClick={()=>setOpen(false)}><X size={21}/></button>
+        </div>
+        <div className="panel-body" key={tab}>
+          {tab==='layers'&&<LayerPanel config={cfg} update={update} health={health} offline={offline}/>}
+          {tab==='tools'&&<ToolsPanel location={selected} address={address} tool={tool} setTool={drawing} measurement={measurement} map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}/>}
+          {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={weatherLoading} error={weatherError} units={cfg.units}/>}
+          {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={selected} address={address} onSave={saveIncident} onFocus={focusIncident} onProfile={applyProfile}
+            onWeather={()=>{if(active){go(active.location,active.address);showWeather(active.location)}}} onReport={()=>openTab('reports')}
+            onGps={()=>{if(gps)go(gps);else mapApi?.gps()}}/>}
+          {tab==='complaints'&&<ComplaintPanel config={cfg} location={selected} address={address} items={data.complaints} save={saveComplaint} focus={c=>go(c.location,c.address)}
+            profile={profile=>{applyProfile(profile);if(selected&&cfg.weather&&!offline&&(!currentWeather||isStale(currentWeather.current,clock)))void fetchWeather(selected)}}
+            weather={()=>showWeather(selected??center)} environment={()=>openTab('environment')} weatherData={selected?currentWeather:null}
+            weatherStatus={weatherLoading?'Weerbron wordt opgehaald…':weatherError} analysisCount={analysis&&equal(analysis.center,selected)?analysis.results.length:undefined}/>}
+          {tab==='environment'&&<AnalysisPanel location={selected} config={cfg} analysis={analysis} busy={analysisBusy} error={analysisError} run={runAnalysis}
+            cancel={()=>{analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('Analyse geannuleerd.')}} focus={p=>mapApi?.go(p,17)}/>}
+          {tab==='areas'&&<AreaPanel location={selected} weather={currentWeather} areas={areas} save={setAreas} map={mapApi} draw={()=>drawing('effect-polygon')}/>}
+          {tab==='reports'&&<>
+            <Field label="Incident"><select value={focused} onChange={e=>focusIncident(data.incidents.find(i=>i.id===e.target.value)??null)}><option value="">Selecteer een incident</option>{data.incidents.map(i=><option key={i.id} value={i.id}>{i.number} · {cfg.incidentTypes.find(t=>t.id===i.type)?.name??i.type}</option>)}</select></Field>
+            {!active?<Empty>Registreer of selecteer een testincident om te exporteren.</Empty>:<section className="card form-stack"><h3>{cfg.reportTitle}</h3>
+              <p>{active.number} · {active.status}</p><p className="help">Rapport met incidentgegevens en tijdlijn. Bijpassende actuele weergegevens en een uitgevoerde analyse worden toegevoegd wanneer beschikbaar.</p>
+              <button className="primary" onClick={()=>void pdf()}>Afdrukrapport / PDF</button>
+              <ActionRow><button onClick={()=>asCsv(active.number+'.csv',reportRows(cfg,active,reportWeather,reportAnalysis))}>CSV</button>
+                <button onClick={()=>asJson(active.number+'.json',{organization:cfg.organization,generatedAt:new Date().toISOString(),incident:active,weather:reportWeather,analysis:reportAnalysis})}>JSON</button>
+                <button onClick={()=>asJson(active.number+'.geojson',reportGeo(active,reportAnalysis))}>GeoJSON</button></ActionRow>
+            </section>}
+          </>}
+          {tab==='sources'&&<><Notice>Externe informatievoorzieningen openen in een nieuw tabblad. Bronhouders bepalen dekking en actualiteit.</Notice>
+            {resources.map(([label,url])=><a className="source-row" key={url} href={url} target="_blank" rel="noreferrer"><BookOpen size={16}/>{label}</a>)}
+            <p className="help">P2000, AIS en ADS-B hebben geen directe koppeling in deze demonstratie.</p></>}
+          {tab==='settings'&&<SettingsPanel config={cfg} map={mapApi} offlineReady={offlineReady} save={config=>{
+            if(!equal(config.center,cfg.center)||config.zoom!==cfg.zoom)mapApi?.go(config.center,config.zoom)
+            update(config)
+          }} erase={clearLocal}/>}
+        </div>
+        {tab==='layers'&&<div className="panel-foot"><Database size={15}/><span>Openbare databronnen</span><button className="plain link" onClick={()=>openTab('sources')}>Bekijk bronnen</button></div>}
+      </aside>}
+    </div>
+    <footer className="statusbar"><span><i className={offline?'off':''}/>{offline?'Offline':baseStatus==='Beschikbaar'?'Kaartbron beschikbaar':baseStatus==='Laden…'||!baseStatus?'Kaartbron laden':'Kaartbron beperkt'}</span>
+      <span className="status-source">{baseLayer?.name}</span><span>{activeLayers.length} {activeLayers.length===1?'informatielaag':'informatielagen'}</span>
+      <span className="status-coordinates">{coordinateLabel(selected??center)}</span><span><Wind size={13}/>{vectors.length?'Windvector actief':'WGS84'}</span></footer>
+    {(status||storageFailed)&&<div className="toast" role="status">{storageFailed?'Lokale opslag kon niet worden bevestigd. ':''}{status}<button className="plain" aria-label="Melding sluiten" onClick={()=>setStatus('')}><X size={16}/></button></div>}
+  </div>
+}

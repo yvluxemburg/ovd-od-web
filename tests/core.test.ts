@@ -1,0 +1,39 @@
+import {describe,expect,it} from 'vitest'
+import {defaults,validateConfig,safeUrl} from '../src/config'
+import {csv} from '../src/features/reports'
+import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
+import {isStale} from '../src/services/sources'
+describe('coördinaten en indicatieve gebieden',()=>{
+  it('leest WGS84 met punten of decimale komma’s en ondersteunt RD',()=>{
+    expect(parseCoordinate('52.09, 5.12')).toEqual([5.12,52.09])
+    expect(parseCoordinate('WGS84 52,09; 5,12')).toEqual([5.12,52.09])
+    expect(parseCoordinate('Utrecht 3511')).toBeUndefined()
+    const position=parseCoordinate('RD 155000 463000')!
+    expect(toRD(position)[0]).toBeCloseTo(155000,0)
+    expect(toRD(position)[1]).toBeCloseTo(463000,0)
+    expect(coordinateLabel(position)).toMatch(/^52\.15/)
+  })
+  it('bouwt een gesloten sector op de gevraagde afstand',()=>{
+    const origin:[number,number]=[5.12,52.09]
+    const positions=ring(origin,500,downwind(270),60)
+    expect(positions.at(-1)).toEqual(origin)
+    expect(distance(origin,positions[1] as [number,number])).toBeCloseTo(500,3)
+    expect(downwind(270)).toBe(90)
+  })
+})
+describe('configuratie en uitwisseling',()=>{
+  it('accepteert de meegeleverde configuratie',()=>expect(validateConfig(structuredClone(defaults))).toEqual(defaults))
+  it('weigert scripts, referenties naar onbestaande lagen en ongeldige merkkleuren',()=>{
+    expect(safeUrl('javascript:alert(1)')).toBe(false)
+    expect(safeUrl('https://naam:geheim@example.org/')).toBe(false)
+    expect(()=>validateConfig({...defaults,logo:'data:image/svg+xml;base64,aA=='})).toThrow()
+    expect(()=>validateConfig({...defaults,baseline:'onbekend'})).toThrow()
+    expect(()=>validateConfig({...defaults,primary:'red'})).toThrow()
+  })
+  it('neutraliseert spreadsheetformules in tekst',()=>expect(csv([[' =1+1','a"b',-42]])).toBe('\uFEFF"\' =1+1";"a""b";"-42"'))
+  it('herkent verouderde meteorologie',()=>{
+    const sample={at:'2026-01-01T10:00:00Z',speed:2,gust:3,direction:20,temperature:5,rain:0,humidity:77}
+    expect(isStale(sample,Date.parse('2026-01-01T11:31:00Z'))).toBe(true)
+    expect(isStale(sample,Date.parse('2026-01-01T10:10:00Z'))).toBe(false)
+  })
+})

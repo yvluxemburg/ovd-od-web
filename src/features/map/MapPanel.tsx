@@ -1,0 +1,271 @@
+import {forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react'
+import {Crosshair,LocateFixed,Minus,Plus,Navigation,PanelRightOpen} from 'lucide-react'
+import Map from 'ol/Map'
+import View from 'ol/View'
+import Feature from 'ol/Feature'
+import Point from 'ol/geom/Point'
+import Polygon from 'ol/geom/Polygon'
+import LineString from 'ol/geom/LineString'
+import Circle from 'ol/geom/Circle'
+import Draw from 'ol/interaction/Draw'
+import BaseLayer from 'ol/layer/Base'
+import TileLayer from 'ol/layer/Tile'
+import VectorLayer from 'ol/layer/Vector'
+import VectorSource from 'ol/source/Vector'
+import TileWMS from 'ol/source/TileWMS'
+import {defaults as controls,ScaleLine} from 'ol/control'
+import {defaults as interactions} from 'ol/interaction'
+import {Fill,Stroke,Style,Circle as Dot,Text} from 'ol/style'
+import {fromLonLat,toLonLat} from 'ol/proj'
+import {getArea,getLength} from 'ol/sphere'
+import type {Config,Coordinate,Layer} from '../../config'
+import {createLayer,geojson} from './layers'
+import {displayDistance,ring} from '../geometry'
+import {fetchBounded} from '../../services/network'
+export type Tool='point'|'line'|'polygon'|'circle'|'distance'|'area'|'effect-polygon'|null
+export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
+export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number}; gps:()=>void;
+  clear:()=>void; exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
+type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
+  areas:Area[]; searchRing:{center:Coordinate;radius:number}|null; results:Coordinate[]; weather:{position:Coordinate;direction:number;speed:string}[];
+  status:(s:string)=>void; onHealth:(id:string,status:string)=>void; onPanel:()=>void; panelOpen:boolean; reload:number;
+  onGps:(p:Coordinate)=>void; onView:(p:Coordinate)=>void}
+const style=(color:string,fill:string)=>new Style({stroke:new Stroke({color,width:2}),fill:new Fill({color:fill}),image:new Dot({radius:6,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:2})})})
+const userStyle=style('#087f70','#087f7038')
+const resultStyle=style('#6d41b8','#6d41b830')
+const selectedStyle=new Style({image:new Dot({radius:9,fill:new Fill({color:'#087f70'}),stroke:new Stroke({color:'#ffffff',width:3})})})
+const gpsStyle=style('#1877d2','#1877d235')
+const areaColors=[['#cf6516','#f593573e'],['#9b37aa','#aa50bd3e'],['#ba3d57','#aa3d573e']]
+function vector(){return new VectorSource()}
+function exportImage(map:Map, credits:string){
+  return new Promise<string>((resolve,reject)=>{
+    const stop=setTimeout(()=>reject(Error('De kaart kon binnen 5 seconden niet worden geëxporteerd.')),5000)
+    map.once('postrender',()=>{
+      clearTimeout(stop)
+      try{
+        const size=map.getSize()
+        if(!size) throw Error('Kaart is nog niet beschikbaar.')
+        const output=document.createElement('canvas')
+        output.width=size[0];output.height=size[1]
+        const ctx=output.getContext('2d')!
+        ctx.fillStyle='#e7eee9';ctx.fillRect(0,0,...size as [number,number])
+        for(const canvas of map.getViewport()?.querySelectorAll<HTMLCanvasElement>('.ol-layer canvas')??[]){
+          if(!canvas.width) continue
+          ctx.save()
+          const value=canvas.style.transform
+          if(value){const t=new DOMMatrix(value);ctx.setTransform(t.a,t.b,t.c,t.d,t.e,t.f)}
+          ctx.globalAlpha=Number(canvas.parentElement?.style.opacity||canvas.style.opacity||1)
+          if(canvas.closest('.map-dark')) ctx.filter='invert(1) hue-rotate(180deg) saturate(.72)'
+          ctx.drawImage(canvas,0,0);ctx.restore()
+        }
+        ctx.fillStyle='#142b3e';ctx.fillRect(0,size[1]-27,size[0],27)
+        ctx.fillStyle='white';ctx.font='12px system-ui';ctx.fillText(credits,10,size[1]-9,size[0]-20)
+        resolve(output.toDataURL())
+      }catch{reject(Error('Kaartbeeld is niet beschikbaar voor export. Controleer bronrechten en CORS.'))}
+    })
+    map.render()
+  })
+}
+export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
+  const node=useRef<HTMLDivElement>(null)
+  const mapRef=useRef<Map|null>(null)
+  const values=useRef(props)
+  values.current=props
+  const drawings=useRef(vector())
+  const overlays=useRef(vector())
+  const gpsSource=useRef(vector())
+  const layers=useRef(new globalThis.Map<string,{signature:string;control:AbortController;layer?:BaseLayer}>())
+  const selectedRef=useRef<Coordinate|null>(null)
+  const inspector=useRef<AbortController|null>(null)
+  const [following,setFollowing]=useState(false)
+  const [rotation,setRotation]=useState(0)
+  const [accuracy,setAccuracy]=useState<number>()
+  const watch=useRef<number|undefined>(undefined)
+  const go=(p:Coordinate,z?:number)=>{
+    const view=mapRef.current?.getView()
+    if(!view)return
+    view.cancelAnimations();view.setCenter(fromLonLat(p))
+    if(z!==undefined)view.setZoom(z)
+  }
+  function stopGps(){if(watch.current!==undefined){navigator.geolocation?.clearWatch(watch.current);watch.current=undefined}setFollowing(false)}
+  function locate(follow=false){
+    if(!navigator.geolocation){props.status('GPS wordt door deze browser niet ondersteund.');return}
+    const success=(result:GeolocationPosition)=>{
+      const {longitude,latitude,accuracy}=result.coords
+      const p:Coordinate=[longitude,latitude]
+      setAccuracy(accuracy)
+      const accuracyFeature=new Feature(new Polygon([ring(p,accuracy).map(c=>fromLonLat(c))]))
+      gpsSource.current.clear()
+      gpsSource.current.addFeatures([accuracyFeature,new Feature(new Point(fromLonLat(p)))])
+      values.current.onGps(p)
+      if(!follow){values.current.onSelect(p);go(p,Math.max(14,mapRef.current?.getView().getZoom()??14))}
+      else go(p)
+      values.current.status('GPS bijgewerkt')
+    }
+    const fail=(error:GeolocationPositionError)=>{
+      if(follow)stopGps()
+      values.current.status('GPS niet beschikbaar: '+error.message)
+    }
+    const options={enableHighAccuracy:true,maximumAge:5000,timeout:12000}
+    if(follow){watch.current=navigator.geolocation.watchPosition(success,fail,options);setFollowing(true)}
+    else navigator.geolocation.getCurrentPosition(success,fail,options)
+  }
+  useImperativeHandle(ref,()=>({
+    go,center:()=>({position:toLonLat(mapRef.current?.getView().getCenter()??fromLonLat(props.config.center)) as Coordinate,zoom:mapRef.current?.getView().getZoom()??props.config.zoom}),
+    gps:()=>locate(),clear:()=>drawings.current.clear(),
+    exportFeatures:(areasOnly=false)=>{
+      const combined=[...drawings.current.getFeatures(),...overlays.current.getFeatures().filter(f=>f.get('kind')==='aandachtsgebied')]
+      return geojson.writeFeaturesObject(areasOnly?combined.filter(f=>f.get('kind')==='aandachtsgebied'):combined,{featureProjection:'EPSG:3857'})
+    },
+    screenshot:()=>mapRef.current?exportImage(mapRef.current,values.current.config.layers.filter(l=>l.id===values.current.config.baseline||l.active).map(l=>[l.credit,l.license].filter(Boolean).join(' · ')).join(' | ')):Promise.reject(Error('Kaart niet beschikbaar.')),
+    async inspect(){
+      inspector.current?.abort()
+      const control=new AbortController()
+      inspector.current=control
+      const map=mapRef.current, point=selectedRef.current
+      if(!map||!point) return []
+      const pixel=map.getPixelFromCoordinate(fromLonLat(point))
+      const results:string[]=[]
+      map.forEachFeatureAtPixel(pixel,(feature,layer)=>{
+        const id=layer?.get('sourceId')
+        if(!id||results.length>=12)return
+        const title=values.current.config.layers.find(item=>item.id===id)?.name??id
+        const properties=Object.entries(feature.getProperties()).filter(([k,v])=>k!=='geometry' && ['string','number','boolean'].includes(typeof v))
+        results.push(title+': '+properties.slice(0,12).map(([k,v])=>k+' '+String(v).slice(0,250)).join(' · '))
+      },{hitTolerance:5})
+      const requests=[...layers.current.entries()].flatMap(([id,entry])=>{
+        const source=entry.layer instanceof TileLayer?entry.layer.getSource():null
+        if(!(source instanceof TileWMS))return []
+        const url=source.getFeatureInfoUrl(fromLonLat(point),map.getView().getResolution()!,map.getView().getProjection(),{INFO_FORMAT:'application/json',FEATURE_COUNT:5})
+        if(!url)return []
+        const title=values.current.config.layers.find(item=>item.id===id)?.name??id
+        return [{title,url}]
+      }).slice(0,5)
+      const replies=await Promise.all(requests.map(async ({title,url})=>{
+        try{
+          const data=JSON.parse(await fetchBounded(url,control.signal,200_000,0))
+          if(!Array.isArray(data.features))return title+': antwoord bevat geen objectinformatie.'
+          const objects=data.features.slice(0,5) as {properties?:Record<string,unknown>}[]
+          return title+': '+(objects.map(f=>Object.entries(f.properties??{}).slice(0,9).map(([k,v])=>k+' '+String(v).slice(0,200)).join(' · ')).join(' | ')||'geen object in de respons')
+        }catch{return title+': objectinformatie onbereikbaar of formaat niet ondersteund.'}
+      }))
+      control.signal.throwIfAborted()
+      return [...results,...replies]
+    },
+  }),[])
+  useEffect(()=>{
+    const cfg=values.current.config
+    const map=new Map({target:node.current!,view:new View({center:fromLonLat(cfg.center),zoom:cfg.zoom,minZoom:2,maxZoom:21,constrainResolution:false}),
+      controls:controls({zoom:false,rotate:false,attributionOptions:{collapsible:false}}).extend([new ScaleLine()]),
+      interactions:interactions({altShiftDragRotate:true,pinchRotate:true}),
+      layers:[new VectorLayer({source:overlays.current,zIndex:300}),new VectorLayer({source:drawings.current,style:userStyle,zIndex:310}),new VectorLayer({source:gpsSource.current,style:gpsStyle,zIndex:320})]})
+    mapRef.current=map
+    map.on('singleclick',e=>{if(!values.current.tool)values.current.onSelect(toLonLat(e.coordinate) as Coordinate)})
+    map.on('moveend',()=>{const v=map.getView();setRotation(v.getRotation());values.current.onView(toLonLat(v.getCenter()!) as Coordinate)})
+    return ()=>{
+      if(watch.current!==undefined)navigator.geolocation?.clearWatch(watch.current)
+      inspector.current?.abort()
+      for(const entry of layers.current.values())entry.control.abort()
+      layers.current.clear();map.dispose();mapRef.current=null
+    }
+  },[])
+  const {baseline, layers:specs}=props.config
+  const offline=!navigator.onLine
+  useEffect(()=>{
+    const map=mapRef.current
+    if(!map)return
+    const chosen=specs.filter(l=>l.base?l.id===baseline:l.active).slice(0,9)
+    const signatures=new globalThis.Map(chosen.map(l=>[l.id,JSON.stringify([l.url,l.protocol,l.layer,l.credit,l.license,l.dark,l.maxZoom,l.wfsAxis,props.reload])]))
+    for(const [id,entry] of layers.current){
+      if(offline||signatures.get(id)!==entry.signature){entry.control.abort();if(entry.layer){map.removeLayer(entry.layer);entry.layer.dispose()}layers.current.delete(id)}
+    }
+    if(offline)return
+    function apply(layer:BaseLayer,spec:Layer,i:number){layer.setOpacity(spec.opacity);layer.setZIndex(spec.base?0:i+1)}
+    chosen.forEach((spec,i)=>{
+      const existing=layers.current.get(spec.id)
+      if(existing){if(existing.layer)apply(existing.layer,spec,i);return}
+      const control=new AbortController()
+      const entry:{signature:string;control:AbortController;layer?:BaseLayer}={signature:signatures.get(spec.id)!,control}
+      layers.current.set(spec.id,entry)
+      const health=(s:string)=>{if(!control.signal.aborted)values.current.onHealth(spec.id,s)}
+      health('Laden…')
+      void createLayer(spec,control.signal,health).then(layer=>{
+        if(control.signal.aborted){layer.dispose();return}
+        entry.layer=layer
+        const cfg=values.current.config
+        const current=cfg.layers.find(l=>l.id===spec.id)??spec
+        layer.set('sourceId',spec.id)
+        if(spec.dark && layer instanceof TileLayer){
+          layer.on('postrender',event=>{const canvas=(event.context as CanvasRenderingContext2D|undefined)?.canvas;canvas?.parentElement?.classList.add('map-dark')})
+        }
+        apply(layer,current,cfg.layers.indexOf(current))
+        map.addLayer(layer)
+      }).catch(e=>health(String(e.message??e)))
+    })
+  },[baseline,specs,offline,props.reload])
+  useEffect(()=>{
+    const map=mapRef.current
+    if(!map||!props.tool)return
+    const tool=props.tool
+    const draw=new Draw({source:drawings.current,type:({point:'Point',line:'LineString',polygon:'Polygon',circle:'Circle',distance:'LineString',area:'Polygon','effect-polygon':'Polygon'} as const)[tool]})
+    draw.on('drawend',e=>{
+      const g=e.feature.getGeometry()
+      let label='Tekening opgeslagen'
+      if(tool==='effect-polygon'){
+        e.feature.set('kind','aandachtsgebied')
+        e.feature.setStyle(style('#ba3d57','#aa3d573e'))
+        label='Vrij aandachtsgebied getekend'
+      }
+      if(g instanceof Circle){
+        const center=toLonLat(g.getCenter()) as Coordinate
+        const edge=toLonLat([g.getCenter()[0]+g.getRadius(),g.getCenter()[1]]) as Coordinate
+        const meters=getLength(new LineString([center,edge]),{projection:'EPSG:4326'})
+        e.feature.setGeometry(new Polygon([ring(center,meters).map(p=>fromLonLat(p))]))
+      }
+      if(tool==='distance'&&g instanceof LineString)label=displayDistance(getLength(g),values.current.config.units)
+      if(tool==='area'&&g instanceof Polygon){
+        const m2=getArea(g)
+        label=values.current.config.units==='imperial' ? Math.round(m2/0.092903)+' ft²' : m2>=1e6?(m2/1e6).toFixed(2)+' km²':Math.round(m2)+' m²'
+      }
+      e.feature.set('label',label)
+      values.current.onDraw(label)
+    })
+    map.addInteraction(draw)
+    return ()=>{map.removeInteraction(draw)}
+  },[props.tool])
+  useEffect(()=>{
+    selectedRef.current=props.selected
+    const source=overlays.current
+    source.clear()
+    if(props.selected){const f=new Feature(new Point(fromLonLat(props.selected)));f.setStyle(selectedStyle);source.addFeature(f)}
+    const shape=(c:Coordinate,r:number,d:number,a:number)=>new Feature(new Polygon([ring(c,r,d,a).map(p=>fromLonLat(p))]))
+    props.areas.forEach((area,i)=>{
+      const feature=shape(area.center,area.radius,area.direction,area.angle)
+      feature.setProperties({kind:'aandachtsgebied',id:area.id,radius:area.radius,direction:area.direction,angle:area.angle})
+      feature.setStyle(style(...areaColors[i%areaColors.length] as [string,string]))
+      source.addFeature(feature)
+    })
+    if(props.searchRing){const {center,radius}=props.searchRing;const f=shape(center,radius,0,360);f.setStyle(resultStyle);source.addFeature(f)}
+    props.results.forEach(p=>{const f=new Feature(new Point(fromLonLat(p)));f.setStyle(resultStyle);source.addFeature(f)})
+    props.weather.forEach(({position,direction,speed})=>{
+      const f=new Feature(new Point(fromLonLat(position)))
+      f.setStyle([
+        new Style({text:new Text({text:'↑',font:'bold 26px system-ui',rotation:direction*Math.PI/180,rotateWithView:true,fill:new Fill({color:'#06595f'}),stroke:new Stroke({color:'#fff',width:3})})}),
+        new Style({text:new Text({text:speed,offsetY:21,font:'bold 11px system-ui',fill:new Fill({color:'#12364a'}),stroke:new Stroke({color:'#fff',width:3})})}),
+      ])
+      source.addFeature(f)
+    })
+  },[props.selected,props.areas,props.searchRing,props.results,props.weather])
+  const zoomBy=(step:number)=>{const v=mapRef.current?.getView();if(v)v.setZoom((v.getZoom()??10)+step)}
+  return <div className="map-shell">
+    <div ref={node} className="map" aria-label="Interactieve kaart" tabIndex={0}/>
+    <div className="map-controls">
+      {!props.panelOpen&&<button title="Paneel openen" aria-label="Paneel openen" onClick={props.onPanel}><PanelRightOpen size={19}/></button>}
+      <button title="Noord boven" aria-label="Noord boven" className="compass" onClick={()=>mapRef.current?.getView().setRotation(0)}><Navigation size={19} style={{transform:'rotate('+(rotation-Math.PI/4)+'rad)'}}/><small>N</small></button>
+      <div className="zoom-group"><button aria-label="Inzoomen" onClick={()=>zoomBy(1)}><Plus size={20}/></button><button aria-label="Uitzoomen" onClick={()=>zoomBy(-1)}><Minus size={20}/></button></div>
+      <button aria-label="Huidige GPS-locatie" onClick={()=>locate()}><Crosshair size={19}/></button>
+      <button className={following?'is-active':''} aria-label="GPS volgen" aria-pressed={following} onClick={()=>following?stopGps():locate(true)}><LocateFixed size={19}/></button>
+    </div>
+    {accuracy!==undefined&&<span className="gps-indicator">GPS ±{Math.round(accuracy)} m</span>}
+  </div>
+})

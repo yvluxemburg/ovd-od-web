@@ -1,0 +1,42 @@
+import type {Coordinate} from '../config'
+import {json,query} from './network'
+export type Place={label:string; coordinate:Coordinate}
+export const searchEndpoint='https://api.pdok.nl/bzk/locatieserver/search/v3_1/free'
+export async function searchPlaces(term:string,signal:AbortSignal){
+  const {response}=await json<{response:{docs:{weergavenaam:string;centroide_ll?:string}[]}}>(query(searchEndpoint,{q:term,rows:8,fl:'weergavenaam,centroide_ll'}),signal)
+  return response.docs.flatMap(({weergavenaam,centroide_ll}):Place[]=>{
+    const point=centroide_ll?.match(/^POINT\((-?[\d.]+) (-?[\d.]+)\)$/)
+    return point?[{label:weergavenaam,coordinate:[Number(point[1]),Number(point[2])]}]:[]
+  })
+}
+export type WeatherPoint={at:string; speed:number; gust:number; direction:number; temperature:number; rain:number; humidity:number}
+export type Weather={position:Coordinate; received:string; current:WeatherPoint; hours:WeatherPoint[]}
+export const weatherEndpoint='https://api.open-meteo.com/v1/forecast'
+const fields=['wind_speed_10m','wind_gusts_10m','wind_direction_10m','temperature_2m','precipitation','relative_humidity_2m'] as const
+type Field=typeof fields[number]
+export async function getWeather(position:Coordinate,signal:AbortSignal):Promise<Weather>{
+  const [lon,lat]=position
+  const keys=fields.join(',')
+  const {current,hourly}=await json<{current: Record<Field,number>&{time:string}; hourly:Record<Field,number[]>&{time:string[]}}>(
+    query(weatherEndpoint,{latitude:lat.toFixed(3),longitude:lon.toFixed(3),current:keys,hourly:keys,forecast_days:2,timezone:'GMT',wind_speed_unit:'kmh'}),signal)
+  const parse=(time:string, values:number[]):WeatherPoint=>{
+    if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(time) || !values.every(Number.isFinite)) throw Error('Onvolledige meteorologische gegevens.')
+    const [speed,gust,direction,temperature,rain,humidity]=values
+    return {at:time+'Z',speed,gust,direction,temperature,rain,humidity}
+  }
+  return {position,received:new Date().toISOString(),current:parse(current.time,fields.map(f=>current[f])),
+    hours:hourly.time.filter(t=>t+'Z'>current.time+'Z').slice(0,24).map(t=>parse(t,fields.map(f=>hourly[f][hourly.time.indexOf(t)])))}
+}
+export const isStale=(p:WeatherPoint,now=Date.now())=>Math.abs(now-Date.parse(p.at))>90*60*1000
+export const resources=[
+  ['KNMI · waarschuwingen','https://www.knmi.nl/nederland-nu/weer/waarschuwingen'],
+  ['Rijkswaterstaat · verkeer','https://www.rijkswaterstaat.nl/wegen/verkeersinformatie-en-werkzaamheden'],
+  ['Rijkswaterstaat · waterstanden en afvoeren','https://waterinfo.rws.nl/'],
+  ['Rijkswaterstaat · vaarweginformatie','https://www.vaarweginformatie.nl/'],
+  ['NS · actuele verstoringen','https://www.ns.nl/reisinformatie/actuele-situatie-op-het-spoor/'],
+  ['NL-Alert','https://www.nl-alert.nl/'],
+  ['Atlas Leefomgeving · kaarten en risico’s','https://www.atlasleefomgeving.nl/kaarten'],
+  ['Luchtmeetnet · luchtkwaliteit','https://www.luchtmeetnet.nl/'],
+  ['RIVM · geluidbelastingkaarten','https://www.rivm.nl/cvgg/richtlijn-omgevingslawaai'],
+  ['PDOK · status van diensten','https://www.pdok.nl/status-overzicht'],
+]

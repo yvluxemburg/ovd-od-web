@@ -1,0 +1,103 @@
+export type Coordinate = [number, number]
+export const protocols = ['WMS','WMTS','WFS','GeoJSON','KML','XYZ','OGC API Features','Vector tiles'] as const
+export type Layer = {
+  id:string; name:string; category:string; protocol:typeof protocols[number]; url:string;
+  layer:string; credit:string; license?:string; base?:boolean; dark?:boolean;
+  active:boolean; opacity:number; favorite:boolean; analysisType?:string; maxZoom?:number; wfsAxis?:'latlon'
+}
+export type Profile = {id:string; name:string; steps:string[]; layers:string[]}
+export type Config = {
+  version:1; name:string; organization:string; logo:string; primary:string; secondary:string;
+  center:Coordinate; zoom:number; baseline:string; theme:'light'|'dark'|'system'; units:'metric'|'imperial';
+  distances:number[]; layers:Layer[]; incidentTypes:Profile[]; complaintTypes:Profile[]; reportTitle:string; reportMap:boolean; weather:boolean;
+}
+const layer = (id:string,name:string,category:string,protocol:Layer['protocol'],url:string,key:string,credit:string,extra:Partial<Layer>={}):Layer =>
+  ({id,name,category,protocol,url,layer:key,credit,active:false,opacity:1,favorite:false,...extra})
+const service = 'https://service.pdok.nl/'
+const brt = service+'kadaster/brt-achtergrondkaart/wmts/v2_0'
+const boundaries = service+'kadaster/brk-bestuurlijke-gebieden/wms/v1_0'
+const photo = service+'hwh/luchtfotorgb/wmts/v1_0'
+const standard = {base:true,license:'CC BY 4.0'}
+const pdok = {license:'Zie bronmetadata PDOK'}
+export const defaults:Config = {
+  version:1,name:'OvD-OD',organization:'Omgevingsdienst',logo:'',primary:'#087f70',secondary:'#12283a',
+  center:[5.20,52.09],zoom:10,baseline:'brt',theme:'system',units:'metric',distances:[100,250,500,1000,2000,5000,10000],
+  weather:true,reportTitle:'Incidentrapport',reportMap:true,
+  layers:[
+    layer('brt','BRT Topografie','Achtergrond','WMTS',brt,'standaard','Kadaster · PDOK',standard),
+    layer('dark','Donkere topografie','Achtergrond','WMTS',brt,'grijs','Kadaster · PDOK',{...standard,dark:true}),
+    layer('osm','OpenStreetMap','Achtergrond','XYZ','https://tile.openstreetmap.org/{z}/{x}/{y}.png','','OpenStreetMap-bijdragers',{base:true,license:'ODbL · openstreetmap.org/copyright',maxZoom:19}),
+    layer('photo','Actuele luchtfoto','Achtergrond','WMTS',photo,'Actueel_ortho25','Samenwerkingsverband Beeldmateriaal · PDOK',standard),
+    layer('bag','BAG-panden','Gebouwen','WMS',service+'kadaster/bag/wms/v2_0','pand','Kadaster · PDOK',pdok),
+    layer('bgt','BGT-wegdelen','Infrastructuur','OGC API Features','https://api.pdok.nl/lv/bgt/ogc/v1/collections/wegdeel/items','','Landelijke Voorziening BGT · PDOK',{...pdok,analysisType:'Wegdeel'}),
+    layer('parcel','Kadastrale percelen','Grenzen','WMS',service+'kadaster/brk-kadastrale-kaart/wms/v5_0','Perceel','Kadaster · PDOK',pdok),
+    layer('municipal','Gemeentegrenzen','Grenzen','WMS',boundaries,'Gemeentegebied','Kadaster · PDOK',pdok),
+    layer('province','Provinciegrenzen','Grenzen','WMS',boundaries,'Provinciegebied','Kadaster · PDOK',pdok),
+    layer('safety-regions','Veiligheidsregio’s (2025)','Grenzen','WMS',service+'cbs/gebiedsindelingen/2025/wms/v1_0','veiligheidsregio_gegeneraliseerd','CBS · PDOK',pdok),
+    layer('nature','Natura 2000','Natuur','WMS',service+'rvo/natura2000/wms/v1_0','natura2000:lnv_natura2000','RVO · PDOK',pdok),
+    layer('nature-vector','Natura 2000 (vector)','Natuur','WFS',service+'rvo/beschermde-gebieden/natura2000/wfs/v2_0','beschermde-gebieden:protectedsite','RVO · PDOK',{...pdok,analysisType:'Natura 2000-gebied',wfsAxis:'latlon'}),
+    layer('cdda','Nationaal beschermde gebieden','Natuur','WMS',service+'rvo/nationaal-beschermde-gebieden-cdda/wms/v1_0','cdda','RVO · PDOK',pdok),
+    layer('nnn','Natuurnetwerk Nederland','Natuur','WMS',service+'provincies/natuurnetwerk-nederland/wms/v1_0','PS.ProtectedSitesSpecialAreaOfConservation','Provincies · PDOK',pdok),
+    layer('quiet','Stiltegebieden','Natuur','WMS',service+'provincies/stiltegebieden/wms/v1_0','ProtectedSitesNatureConservation','Provincies · PDOK',pdok),
+    layer('groundwater','Grondwaterbeschermings- en waterwingebieden','Water','WMS',service+'provincies/grondwaterbeschermingsgebieden/wms/v1_0','AM.DrinkingWaterProtectionArea','Provincies · PDOK',pdok),
+    layer('rail','Hoofdspoorwegen (Richtlijn Omgevingslawaai)','Infrastructuur','WMS',service+'ienw/hoofdspoorwegen-omgevingslawaai-geharmoniseerd/wms/v1_0','TN.RailTransportNetwork.RailwayLink','IenW · PDOK',pdok),
+    layer('rev','Risicovolle activiteiten (REV)','Externe veiligheid','WFS','https://rev-portaal.nl/geoserver/wfs','rev_public:ev_locatie_activiteiten','Register Externe Veiligheidsrisico’s',{analysisType:'REV-locatie activiteit',license:'Zie REV-bronvoorwaarden'}),
+    layer('vulnerable','Kwetsbare gebouwen en locaties (REV)','Externe veiligheid','WFS','https://rev-portaal.nl/geoserver/wfs','rev_public:kgl_public','Register Externe Veiligheidsrisico’s',{analysisType:'REV-registratie kwetsbare locatie',license:'Zie REV-bronvoorwaarden'}),
+    layer('rws','Meetlocaties oppervlaktewater','Water','WMS','https://geo.rijkswaterstaat.nl/services/ogc/hws/DDAPI20/ows','locaties','Rijkswaterstaat',{license:'Zie metadata Rijkswaterstaat'}),
+    layer('water','Waterdelen','Water','OGC API Features','https://api.pdok.nl/lv/bgt/ogc/v1/collections/waterdeel/items','','Landelijke Voorziening BGT · PDOK',{...pdok,analysisType:'Waterdeel'}),
+    layer('buildings','BAG-panden (vector)','Gebouwen','OGC API Features','https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items','','Kadaster · PDOK',{license:'Public Domain Mark 1.0',analysisType:'BAG-pand'}),
+    layer('brt-vector','BRT-vectorobjecten','Infrastructuur','Vector tiles','https://api.pdok.nl/kadaster/brt-achtergrondkaart/ogc/v1/tiles/WebMercatorQuad/{z}/{y}/{x}?f=mvt','','Kadaster · PDOK',{license:'CC BY 4.0',maxZoom:19}),
+  ],
+  incidentTypes:['Bedrijfsbrand','Natuurbrand','Bodemverontreiniging','Oppervlaktewaterverontreiniging','Drugsdumping','Asbestincident','Ongeval met gevaarlijke stoffen','Lekkage','Emissie naar de lucht','Geurincident','Illegale afvaldumping','Milieucriminaliteit','Overige incidenten'].map((name,i)=>({
+    id:'incident-'+i,name,steps:['Bevestig locatie en aanvangstijd','Leg zichtbare waarnemingen vast','Noteer afspraken en vervolgacties'],
+    layers:i===1?['nature']:i===3?['water','rws']:i===0||i===6?['bag','rev','vulnerable']:['bag'],
+  })),
+  complaintTypes:[
+    ['Afval','Leg soort en locatie van het afval vast','bag'],
+    ['Geluid','Noteer tijdstip, duur en karakter van het geluid','quiet'],
+    ['Geur','Noteer geuraard, intensiteit en windrichting','bag'],
+    ['Licht','Noteer richting en duur van de lichtbron','bag'],
+    ['Trillingen','Noteer momenten, duur en mogelijke oorsprong','bgt'],
+    ['Stof','Noteer zichtbaarheid, duur en windrichting','bag'],
+  ].map(([name,step,id],i)=>({id:'complaint-'+i,name,steps:['Leg de klachtlocatie vast',step],layers:[id]})),
+}
+const obj = (x:unknown): x is Record<string,unknown> => !!x && typeof x==='object' && !Array.isArray(x)
+const str = (x:unknown,max=200):x is string => typeof x==='string' && x.length<=max
+const num = (x:unknown,min:number,max:number):x is number => typeof x==='number' && Number.isFinite(x) && x>=min && x<=max
+const flag = (x:unknown):x is boolean => typeof x==='boolean'
+const idPattern = /^[a-zA-Z0-9_-]+$/
+export function safeUrl(s:unknown) {
+  if (!str(s,2500)) return false
+  try { const u=new URL(s); return u.protocol==='https:' && !u.username && !u.password && !u.hash } catch { return false }
+}
+export function validateConfig(x:unknown):Config {
+  if(!obj(x) || x.version!==1 || !str(x.name) || !x.name.trim() || !str(x.organization) || !str(x.reportTitle)
+    || !str(x.logo,1_400_000) || (x.logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x.logo))
+    || ![x.primary,x.secondary].every(v=>str(v,7) && /^#[\da-f]{6}$/i.test(v))
+    || !Array.isArray(x.center) || x.center.length!==2 || !num(x.center[0],-180,180) || !num(x.center[1],-85,85)
+    || !num(x.zoom,2,21) || !['light','dark','system'].includes(String(x.theme)) || !['metric','imperial'].includes(String(x.units))
+    || !flag(x.weather) || !flag(x.reportMap) || !Array.isArray(x.distances) || !x.distances.length || x.distances.length>25
+    || !x.distances.every(v=>num(v,10,20000)) || !Array.isArray(x.layers) || x.layers.length>100) throw Error('Ongeldige configuratie of versie.')
+  const ids=new Set<string>()
+  for(const l of x.layers){
+    if (!obj(l) || !str(l.id,80) || !idPattern.test(l.id) || ids.has(l.id) || !str(l.name) || !l.name.trim()
+      || !str(l.category) || !str(l.layer) || !str(l.credit) || !safeUrl(l.url) || !protocols.some(p=>p===l.protocol)
+      || !num(l.opacity,0,1) || !flag(l.active) || !flag(l.favorite) || (l.base!==undefined && !flag(l.base))
+      || (l.dark!==undefined && !flag(l.dark)) || (l.maxZoom!==undefined && !num(l.maxZoom,0,24))
+      || (l.license!==undefined && !str(l.license)) || (l.analysisType!==undefined && !str(l.analysisType))
+      || (l.wfsAxis!==undefined && (l.protocol!=='WFS'||l.wfsAxis!=='latlon'))) throw Error('Ongeldige of dubbele kaartlaag.')
+    ids.add(l.id)
+  }
+  if (!x.layers.some(l=>l.id===x.baseline && l.base)) throw Error('Kies een bestaande standaardachtergrond.')
+  for(const profiles of [x.incidentTypes,x.complaintTypes]){
+    if(!Array.isArray(profiles) || !profiles.length || profiles.length>50) throw Error('Ongeldige typen of thema’s.')
+    const keys=new Set<string>()
+    for(const p of profiles) {
+      if(!obj(p) || !str(p.id,80) || !idPattern.test(p.id) || keys.has(p.id) || !str(p.name) || !p.name.trim()
+        || !Array.isArray(p.steps) || p.steps.length>40 || !p.steps.every(s=>str(s,300))
+        || !Array.isArray(p.layers) || p.layers.length>20 || !p.layers.every(id=>str(id) && ids.has(id))) throw Error('Ongeldig profiel of kaartlaagkoppeling.')
+      keys.add(p.id)
+    }
+  }
+  return x as unknown as Config
+}

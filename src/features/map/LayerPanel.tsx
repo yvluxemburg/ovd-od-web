@@ -1,0 +1,89 @@
+import {ArrowDown,ArrowUp,Layers3,Search,Star,Trash2} from 'lucide-react'
+import {useState} from 'react'
+import {protocols,safeUrl,type Config,type Layer} from '../../config'
+import {query} from '../../services/network'
+import {ActionRow,Empty,Field,Notice} from '../../components/common'
+type Props={config:Config;update:(config:Config)=>void;health:Record<string,string>;offline:boolean}
+export function LayerPanel({config,update,health,offline}:Props){
+  const [filter,setFilter]=useState('')
+  const [favorites,setFavorites]=useState(false)
+  const [selected,setSelected]=useState('')
+  const [add,setAdd]=useState(false)
+  const [error,setError]=useState('')
+  const layers=config.layers
+  const alter=(id:string,patch:Partial<Layer>)=>update({...config,layers:layers.map(l=>l.id===id?{...l,...patch}:l)})
+  const remove=(id:string)=>{
+    const prune=(p:Config['incidentTypes'])=>p.map(profile=>({...profile,layers:profile.layers.filter(l=>l!==id)}))
+    update({...config,layers:layers.filter(l=>l.id!==id),incidentTypes:prune(config.incidentTypes),complaintTypes:prune(config.complaintTypes)})
+    setSelected('')
+  }
+  const move=(id:string,offset:number)=>{
+    const list=[...layers]
+    const i=list.findIndex(l=>l.id===id),j=i+offset
+    if(j<0||j>=list.length)return
+    ;[list[i],list[j]]=[list[j],list[i]]
+    update({...config,layers:list})
+  }
+  const visible=layers.filter(l=>!l.base&&(!favorites||l.favorite)&&[l.name,l.category,l.credit].join(' ').toLowerCase().includes(filter.toLowerCase()))
+  const active=layers.filter(l=>!l.base&&l.active).length
+  const base=layers.find(l=>l.id===config.baseline)
+  return <>
+    <section className="card"><div className="card-heading"><Layers3 size={17}/><h3>Achtergrondkaart</h3></div>
+      <select aria-label="Achtergrondkaart" value={config.baseline} onChange={e=>update({...config,baseline:e.target.value})}>
+        {layers.filter(l=>l.base).map(l=><option key={l.id} value={l.id}>{l.name}</option>)}
+      </select>
+      <p className="help">{base?.credit} · {offline?'offline':health[config.baseline]??'Wordt geladen'}</p>
+    </section>
+    <div className="section-line"><h3>Informatielagen</h3><span>{active} actief</span></div>
+    <div className="layer-filters">
+      <label className="inline-input"><Search size={16}/><input aria-label="Zoek kaartlaag" placeholder="Zoek kaartlaag" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
+      <button aria-pressed={favorites} aria-label="Alleen favorieten" className={favorites?'is-active':''} onClick={()=>setFavorites(!favorites)}><Star size={16}/></button>
+    </div>
+    {visible.length===0&&<Empty>Geen kaartlagen gevonden.</Empty>}
+    {Array.from(new Set(visible.map(l=>l.category))).map(category=><section className="layer-group" key={category}>
+      <h4>{category||'Algemeen'}</h4>
+      {visible.filter(l=>l.category===category).map(l=><div key={l.id} className={'layer-row'+(l.active?' enabled':'')}>
+        <div className="layer-line">
+          <button role="switch" aria-checked={l.active} aria-label={l.name} className="switch" disabled={!l.active&&active>=8} onClick={()=>alter(l.id,{active:!l.active})}><i/></button>
+          <button className="plain grow" aria-expanded={selected===l.id} onClick={()=>setSelected(selected===l.id?'':l.id)}>{l.name}{l.active&&<small>{offline?'Offline':health[l.id]??'Laden…'}</small>}</button>
+          <button className="plain icon-btn" aria-label={l.favorite?'Favoriet verwijderen':'Favoriet maken'} aria-pressed={l.favorite} onClick={()=>alter(l.id,{favorite:!l.favorite})}><Star size={16} fill={l.favorite?'currentColor':'none'}/></button>
+        </div>
+        {selected===l.id&&<div className="layer-details">
+          <p className="help">{l.protocol} · {l.credit||'Onbekende bron'} · {l.license||'Licentie onbekend'}</p>
+          <Field label={'Dekking '+Math.round(l.opacity*100)+'%'}><input type="range" min="0" max="1" step=".05" value={l.opacity} onChange={e=>alter(l.id,{opacity:Number(e.target.value)})}/></Field>
+          <Field label="Categorie"><input value={l.category} maxLength={150} onChange={e=>alter(l.id,{category:e.target.value})}/></Field>
+          <ActionRow>
+            <button aria-label="Laag omlaag" onClick={()=>move(l.id,-1)}><ArrowDown size={16}/></button>
+            <button aria-label="Laag omhoog" onClick={()=>move(l.id,1)}><ArrowUp size={16}/></button>
+            {l.protocol==='WMS'&&<a className="button" rel="noreferrer" target="_blank" href={query(l.url,{SERVICE:'WMS',REQUEST:'GetLegendGraphic',VERSION:'1.3.0',FORMAT:'image/png',LAYER:l.layer})}>Legenda</a>}
+            <button aria-label="Kaartlaag verwijderen" className="danger-text" onClick={()=>remove(l.id)}><Trash2 size={16}/></button>
+          </ActionRow>
+          {l.protocol!=='WMS'&&<p className="help">Legenda via de bron indien beschikbaar.</p>}
+        </div>}
+      </div>)}
+    </section>)}
+    {active>=8&&<Notice>Maximaal acht informatielagen tegelijk.</Notice>}
+    <button className="outline-wide" onClick={()=>setAdd(!add)}>{add?'Formulier sluiten':'Eigen kaartlaag toevoegen'}</button>
+    {add&&<form className="card form-stack" onSubmit={e=>{
+      e.preventDefault()
+      const f=new FormData(e.currentTarget)
+      const get=(key:string)=>String(f.get(key)??'').trim()
+      if(!safeUrl(get('url'))){setError('Gebruik een openbaar HTTPS-adres zonder inloggegevens.');return}
+      if(layers.length>=100){setError('De bibliotheek bevat al 100 lagen.');return}
+      const protocol=get('protocol') as Layer['protocol']
+      if(['WMS','WFS','WMTS'].includes(protocol)&&!get('layer')){setError('Vul de laagnaam uit GetCapabilities in.');return}
+      update({...config,layers:[...layers,{id:crypto.randomUUID(),name:get('name'),category:get('category'),protocol,url:get('url'),layer:get('layer'),
+        credit:get('credit'),license:get('license'),analysisType:get('analysisType')||undefined,active:false,favorite:false,opacity:1}]})
+      setAdd(false);setError('')
+    }}>
+      <Field label="Naam"><input required name="name" maxLength={150}/></Field><Field label="Categorie"><input required name="category" maxLength={150}/></Field>
+      <Field label="Protocol"><select name="protocol">{protocols.map(p=><option key={p}>{p}</option>)}</select></Field>
+      <Field label="Service-URL of tegeltemplate"><input required name="url" type="url" placeholder="https://" maxLength={2500}/></Field>
+      <Field label="Laag-ID / WFS-type"><input name="layer" maxLength={150}/></Field>
+      <Field label="Bronvermelding"><input required name="credit" maxLength={150}/></Field>
+      <Field label="Licentie"><input name="license" maxLength={150}/></Field>
+      <Field label="Analysetype (optioneel voor GeoJSON, WFS en OGC API)"><input name="analysisType" maxLength={150}/></Field>
+      {error&&<Notice>{error}</Notice>}<button className="primary">Kaartlaag toevoegen</button>
+    </form>}
+  </>
+}
