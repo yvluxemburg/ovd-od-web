@@ -4,6 +4,7 @@ import {csv} from '../src/features/reports'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {isStale} from '../src/services/sources'
 import {airFreshness,latestAirMeasurement} from '../src/services/air'
+import {normalizeWaterReading,waterFreshness} from '../src/services/water'
 describe('coördinaten en indicatieve gebieden',()=>{
   it('leest WGS84 met punten of decimale komma’s en ondersteunt RD',()=>{
     expect(parseCoordinate('52.09, 5.12')).toEqual([5.12,52.09])
@@ -23,6 +24,16 @@ describe('coördinaten en indicatieve gebieden',()=>{
   })
 })
 describe('configuratie en uitwisseling',()=>{
+  it('behoudt een negatieve waterstand en onderdrukt een geblokkeerde kwaliteitscode',()=>{
+    const center:[number,number]=[5.12,52.09]
+    const properties={CODE:'test',GROOTHEIDCODE:'WATHTE',WAARDE_LAATSTE_METING:-42,KWALITEITSWAARDE_CODE:'00',EENHEIDCODE:'cm',
+      HOEDANIGHEIDCODE:'NAP',TIJDSTIP_LAATSTE_METING:'2026-03-01T10:00:00Z'}
+    const feature={geometry:{type:'Point',coordinates:center},properties}
+    expect(normalizeWaterReading(feature,center,5000,'WATHTE')).toMatchObject({value:-42,datum:'NAP'})
+    expect(normalizeWaterReading({...feature,properties:{...properties,KWALITEITSWAARDE_CODE:'99'}},center,5000,'WATHTE')).toMatchObject({value:null})
+    expect(normalizeWaterReading(feature,center,5000,'Q')).toBeNull()
+    expect(waterFreshness(properties.TIJDSTIP_LAATSTE_METING,Date.parse('2026-03-01T13:00:00Z'))).toBe('stale')
+  })
   it('onderscheidt een nulmeting, ontbrekende meetgegevens en verouderde waarden',()=>{
     const end='2026-03-01T10:00:00+01:00'
     const rows=[{formula:'PM25',value:0,timestamp_measured_end:end},{formula:'PM25',value:99,timestamp_measured:'2026-03-01T11:00:00'}]

@@ -10,6 +10,7 @@ import {ComplaintPanel} from './features/complaints/ComplaintPanel'
 import {SettingsPanel} from './features/settings/SettingsPanel'
 import {WeatherPanel,windSpeed} from './features/weather/WeatherPanel'
 import {AirPanel} from './features/AirPanel'
+import {WaterPanel} from './features/WaterPanel'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
 import {analyze,type Analysis,type WindSector} from './features/environment'
 import {coordinateLabel,downwind} from './features/geometry'
@@ -20,7 +21,7 @@ import {readLocal,storeLocal,type Complaint,type Incident,type LocalData} from '
 const nav=[
   ['layers','Kaartlagen',Layers3],['tools','Kaarttools',Compass],['weather','Meteorologie',CloudSun],
   ['incidents','Incidenten',ClipboardList],['complaints','Milieuklachten',Activity],['environment','Omgevingsanalyse',ScanLine],
-  ['areas','Aandachtsgebieden',Radio],['air','Luchtkwaliteit',Wind],['reports','Rapportage',FileText],['sources','Informatiebronnen',Globe2],['settings','Beheer',Settings2],
+  ['areas','Aandachtsgebieden',Radio],['air','Luchtkwaliteit',Wind],['water','Watermetingen',Activity],['reports','Rapportage',FileText],['sources','Informatiebronnen',Globe2],['settings','Beheer',Settings2],
 ] as const
 type Tab=typeof nav[number][0]
 const initial:LocalData={config:defaults,incidents:[],complaints:[]}
@@ -60,6 +61,10 @@ export default function App(){
   const persist=useRef(Promise.resolve())
   const skipSave=useRef<LocalData|null>(null)
   const cfg=data.config
+  const showStation=(position:Coordinate,label:string)=>{
+    setStationMarker({position,label});mapApi?.go(position,15);setStatus('Meetstation op kaart · '+label)
+    if(matchMedia('(max-width: 929px)').matches)setOpen(false)
+  }
   const dark=cfg.theme==='dark'||(cfg.theme==='system'&&systemDark)
   const active=data.incidents.find(i=>i.id===focused)??null
   useEffect(()=>{
@@ -202,10 +207,8 @@ export default function App(){
           {tab==='layers'&&<LayerPanel config={cfg} update={update} health={health} offline={offline}/>}
           {tab==='tools'&&<ToolsPanel location={selected} address={address} tool={tool} setTool={drawing} measurement={measurement} map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}/>}
           {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={weatherLoading} error={weatherError} units={cfg.units}/>}
-          {tab==='air'&&<AirPanel offline={offline} clock={clock} locate={(position,label)=>{
-            setStationMarker({position,label});mapApi?.go(position,15);setStatus('Meetstation op kaart · '+label)
-            if(matchMedia('(max-width: 929px)').matches)setOpen(false)
-          }}/>}
+          {tab==='air'&&<AirPanel offline={offline} clock={clock} locate={showStation}/>}
+          {tab==='water'&&<WaterPanel key={selected?.join(',')??'none'} center={selected} offline={offline} clock={clock} showOnMap={showStation}/>}
           {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={selected} address={address} onSave={saveIncident} onFocus={focusIncident} onProfile={applyProfile}
             onWeather={()=>{if(active){go(active.location,active.address);showWeather(active.location)}}} onReport={()=>openTab('reports')}
             onGps={()=>{if(gps)go(gps);else mapApi?.gps()}}/>}

@@ -119,3 +119,24 @@ test('Luchtmeetnet toont een verouderde nulmeting met meetperiode',async({page})
   await page.getByRole('button',{name:/Toon meetstation op kaart/}).click()
   await expect(page.getByRole('status')).toContainText('Meetstation op kaart · Utrecht-Griftpark')
 })
+test('watermetingen houden de incidentlocatie vast en verbergen oude reeksen',async({page})=>{
+  const d=new Date().toISOString()
+  await page.route(/geo\.rijkswaterstaat\.nl\/services\/ogc\/hws\/DDAPI20\/ows\?/,route=>route.fulfill({json:{
+    type:'FeatureCollection',numberMatched:2,features:[
+      {geometry:{type:'Point',coordinates:[5.125,52.092]},properties:{NAAM:'Testmeetpunt dichtbij',CODE:'testeen',GROOTHEIDCODE:'WATHTE',WAARDE_LAATSTE_METING:-42,HOEDANIGHEIDCODE:'NAP',EENHEIDCODE:'cm',KWALITEITSWAARDE_CODE:'00',TIJDSTIP_LAATSTE_METING:d}},
+      {geometry:{type:'Point',coordinates:[5.126,52.092]},properties:{NAAM:'Historische testreeks',CODE:'testtwee',GROOTHEIDCODE:'WATHTE',WAARDE_LAATSTE_METING:0,HOEDANIGHEIDCODE:'NAP',EENHEIDCODE:'cm',KWALITEITSWAARDE_CODE:'00',TIJDSTIP_LAATSTE_METING:'2003-01-01T10:00:00Z'}},
+    ],
+  }}))
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.092, 5.121')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await page.getByRole('button',{name:'Watermetingen',exact:true}).click()
+  await page.getByRole('button',{name:'Watermetingen rond locatie ophalen'}).click()
+  await expect(page.getByText('-42 cm t.o.v. NAP')).toBeVisible()
+  await expect(page.getByText('Historische testreeks')).toHaveCount(0)
+  await page.getByLabel(/Alleen bruikbare waarden/).uncheck()
+  await expect(page.getByText('Historische testreeks')).toBeVisible()
+  await expect(page.getByText('Verouderde meting')).toBeVisible()
+  await page.getByRole('button',{name:'Toon meetpunt op kaart'}).first().click()
+  await expect(page.getByRole('status')).toContainText('Testmeetpunt dichtbij')
+  await expect(page.locator('.map-breadcrumb')).toContainText('52.092, 5.121')
+})
