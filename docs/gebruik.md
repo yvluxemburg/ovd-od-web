@@ -2,6 +2,8 @@
 
 ## Kaart
 
+Vanaf drie tekens toont de adresbalk suggesties van PDOK. Tik op een suggestie of kies met de pijltjes en Enter. De locatieknop naast **Zoeken** vraagt de apparaatlocatie op. Sta locatiegebruik toe als de browser daarom vraagt. De app probeert bij een mislukte eerste bepaling een nauwkeuriger opvraag.
+
 Zoek op adres of postcode via PDOK of voer `52.0907, 5.1214` (WGS84, breedtegraad gevolgd door lengtegraad) of `RD 155000 463000` in. Klik op een resultaat of direct op de kaart. Open **Kaarttools** voor beide coördinaatnotaties, kopiëren, objectinformatie en externe navigatie. De pijl met N zet de kaart terug naar het noorden. De GPS-knop vraagt eenmalig locatie op en de tweede knop volgt de locatie zolang de pagina en browser dat toelaten. De blauwe cirkel toont de gerapporteerde nauwkeurigheid.
 
 Gebruik **Kaarttools** voor markeringen, cirkels, lijnen, polygonen en metingen. Beëindig meerpuntstekeningen met een dubbeltik of dubbelklik op het laatste punt. Tekeningen blijven in de actieve sessie beschikbaar en zijn exporteerbaar als GeoJSON. Een PNG-export is afhankelijk van de kaartbron en CORS.

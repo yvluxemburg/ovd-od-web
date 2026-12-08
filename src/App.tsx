@@ -42,7 +42,6 @@ export default function App(){
   const [selected,setSelected]=useState<Coordinate|null>(null)
   const [address,setAddress]=useState('')
   const [center,setCenter]=useState(defaults.center)
-  const [gps,setGps]=useState<Coordinate|null>(null)
   const [focused,setFocused]=useState('')
   const [status,setStatus]=useState('')
   const [tool,setTool]=useState<Tool>(null)
@@ -192,8 +191,11 @@ export default function App(){
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
           results={analysisOverlay.results} weather={vectors} stationMarker={stationMarker} status={setStatus}
           onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open} onPanel={()=>setOpen(true)} reload={retry}
-          onGps={setGps} onView={setCenter}/>}
-        <SearchBox onPlace={p=>go(p.coordinate,p.label)} offline={offline}/>
+          onView={setCenter}/>}
+        <SearchBox onPlace={p=>go(p.coordinate,p.label)} offline={offline} onLocate={()=>{
+          if(!mapApi){setStatus('De kaart wordt nog geladen. Probeer het zo opnieuw.');return}
+          mapApi.gps(()=>{if(matchMedia('(max-width: 929px)').matches)setOpen(false)})
+        }}/>
         {offline&&<div className="map-notice">Offline · kaartdiensten niet beschikbaar</div>}
         {!offline&&baseStatus&&baseStatus!=='Laden…'&&baseStatus!=='Beschikbaar'&&<div className="map-notice">Achtergrondkaart onbereikbaar <button onClick={()=>{setHealth({});setRetry(v=>v+1)}}>Opnieuw laden</button>{cfg.layers.some(l=>l.id==='osm')&&cfg.baseline!=='osm'&&<button onClick={()=>update({...cfg,baseline:'osm'})}>OpenStreetMap</button>}</div>}
         <div className="map-breadcrumb"><MapPin size={14}/>{selected?(address||coordinateLabel(selected)):'Nederland · Utrecht'}</div>
@@ -213,7 +215,7 @@ export default function App(){
           {tab==='water'&&<WaterPanel key={selected?.join(',')??'none'} center={selected} offline={offline} clock={clock} showOnMap={showStation}/>}
           {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={selected} address={address} onSave={saveIncident} onFocus={focusIncident} onProfile={applyProfile}
             onWeather={()=>{if(active){go(active.location,active.address);showWeather(active.location)}}} onReport={()=>openTab('reports')}
-            onGps={()=>{if(gps)go(gps);else mapApi?.gps()}}/>}
+            onGps={()=>mapApi?.gps()}/>}
           {tab==='complaints'&&<ComplaintPanel config={cfg} location={selected} address={address} items={data.complaints} save={saveComplaint} focus={c=>go(c.location,c.address)}
             profile={profile=>{applyProfile(profile);if(selected&&cfg.weather&&!offline&&(!currentWeather||isStale(currentWeather.current,clock)))void fetchWeather(selected)}}
             weather={()=>showWeather(selected??center)} environment={()=>openTab('environment')} weatherData={selected?currentWeather:null}

@@ -1,5 +1,5 @@
 import {forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react'
-import {Crosshair,LocateFixed,Minus,Plus,Navigation,PanelRightOpen} from 'lucide-react'
+import {LocateFixed,Minus,Plus,Navigation,PanelRightOpen} from 'lucide-react'
 import Map from 'ol/Map'
 import View from 'ol/View'
 import Feature from 'ol/Feature'
@@ -24,13 +24,13 @@ import {displayDistance,ring} from '../geometry'
 import {fetchBounded} from '../../services/network'
 export type Tool='point'|'line'|'polygon'|'circle'|'distance'|'area'|'effect-polygon'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
-export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number}; gps:()=>void;
+export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number}; gps:(onLocated?:()=>void)=>void;
   clear:()=>void; exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
   areas:Area[]; searchRing:{center:Coordinate;radius:number;direction?:number;angle?:number}|null; results:Coordinate[]; weather:{position:Coordinate;direction:number;speed:string}[];
   stationMarker?:{position:Coordinate;label:string}|null;
   status:(s:string)=>void; onHealth:(id:string,status:string)=>void; onPanel:()=>void; panelOpen:boolean; reload:number;
-  onGps:(p:Coordinate)=>void; onView:(p:Coordinate)=>void}
+  onView:(p:Coordinate)=>void}
 const style=(color:string,fill:string)=>new Style({stroke:new Stroke({color,width:2}),fill:new Fill({color:fill}),image:new Dot({radius:6,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:2})})})
 const userStyle=style('#087f70','#087f7038')
 const resultStyle=style('#6d41b8','#6d41b830')
@@ -82,38 +82,58 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const [rotation,setRotation]=useState(0)
   const [accuracy,setAccuracy]=useState<number>()
   const watch=useRef<number|undefined>(undefined)
+  const gpsRequest=useRef(0)
   const go=(p:Coordinate,z?:number)=>{
     const view=mapRef.current?.getView()
     if(!view)return
     view.cancelAnimations();view.setCenter(fromLonLat(p))
     if(z!==undefined)view.setZoom(z)
   }
-  function stopGps(){if(watch.current!==undefined){navigator.geolocation?.clearWatch(watch.current);watch.current=undefined}setFollowing(false)}
-  function locate(follow=false){
-    if(!navigator.geolocation){props.status('GPS wordt door deze browser niet ondersteund.');return}
+  function stopGps(){
+    gpsRequest.current++
+    if(watch.current!==undefined){navigator.geolocation?.clearWatch(watch.current);watch.current=undefined}
+    setFollowing(false)
+  }
+  function locate(follow=false,onLocated?:()=>void){
+    const status=values.current.status
+    if(!window.isSecureContext){status('Locatie vereist HTTPS. Open de openbare OvD-OD-app rechtstreeks.');return}
+    const geo=navigator.geolocation
+    if(!geo){status('Deze browser biedt geen apparaatlocatie. Open OvD-OD rechtstreeks in je browser.');return}
+    stopGps()
+    const request=gpsRequest.current
+    status('Apparaatlocatie ophalen… Geef locatiegebruik toestemming als je browser daarom vraagt.')
     const success=(result:GeolocationPosition)=>{
+      if(request!==gpsRequest.current)return
       const {longitude,latitude,accuracy}=result.coords
       const p:Coordinate=[longitude,latitude]
       setAccuracy(accuracy)
       const accuracyFeature=new Feature(new Polygon([ring(p,accuracy).map(c=>fromLonLat(c))]))
       gpsSource.current.clear()
       gpsSource.current.addFeatures([accuracyFeature,new Feature(new Point(fromLonLat(p)))])
-      values.current.onGps(p)
-      if(!follow){values.current.onSelect(p);go(p,Math.max(14,mapRef.current?.getView().getZoom()??14))}
+      if(!follow){values.current.onSelect(p);go(p,Math.max(14,mapRef.current?.getView().getZoom()??14));onLocated?.()}
       else go(p)
-      values.current.status('GPS bijgewerkt')
+      status('Apparaatlocatie bijgewerkt · ±'+Math.round(accuracy)+' m')
     }
     const fail=(error:GeolocationPositionError)=>{
+      if(request!==gpsRequest.current)return
       if(follow)stopGps()
-      values.current.status('GPS niet beschikbaar: '+error.message)
+      status(error.code===1?'Locatietoegang is geblokkeerd. Open OvD-OD rechtstreeks, sta locatie toe in je browser en controleer de apparaatinstellingen.':
+        'Geen apparaatlocatie ontvangen. Controleer of locatievoorzieningen aanstaan en probeer opnieuw.')
     }
-    const options={enableHighAccuracy:true,maximumAge:5000,timeout:12000}
-    if(follow){watch.current=navigator.geolocation.watchPosition(success,fail,options);setFollowing(true)}
-    else navigator.geolocation.getCurrentPosition(success,fail,options)
+    const precise={enableHighAccuracy:true,maximumAge:5000,timeout:20000}
+    try{
+      if(follow){watch.current=geo.watchPosition(success,fail,precise);setFollowing(true)}
+      else geo.getCurrentPosition(success,error=>{
+        if(request!==gpsRequest.current)return
+        if(error.code===1){fail(error);return}
+        status('Nog geen locatie ontvangen. De app probeert een nauwkeurige bepaling.')
+        geo.getCurrentPosition(success,fail,precise)
+      },{enableHighAccuracy:false,maximumAge:5000,timeout:8000})
+    }catch{status('De browser kon de locatieopvraag niet starten. Open OvD-OD rechtstreeks en probeer opnieuw.')}
   }
   useImperativeHandle(ref,()=>({
     go,center:()=>({position:toLonLat(mapRef.current?.getView().getCenter()??fromLonLat(props.config.center)) as Coordinate,zoom:mapRef.current?.getView().getZoom()??props.config.zoom}),
-    gps:()=>locate(),clear:()=>drawings.current.clear(),
+    gps:onLocated=>locate(false,onLocated),clear:()=>drawings.current.clear(),
     exportFeatures:(areasOnly=false)=>{
       const combined=[...drawings.current.getFeatures(),...overlays.current.getFeatures().filter(f=>f.get('kind')==='aandachtsgebied')]
       return geojson.writeFeaturesObject(areasOnly?combined.filter(f=>f.get('kind')==='aandachtsgebied'):combined,{featureProjection:'EPSG:3857'})
@@ -172,6 +192,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     map.on('singleclick',e=>{if(!values.current.tool)values.current.onSelect(toLonLat(e.coordinate) as Coordinate)})
     map.on('moveend',()=>{const v=map.getView();setRotation(v.getRotation());values.current.onView(toLonLat(v.getCenter()!) as Coordinate)})
     return ()=>{
+      gpsRequest.current++
       if(watch.current!==undefined)navigator.geolocation?.clearWatch(watch.current)
       inspector.current?.abort()
       for(const entry of layers.current.values())entry.control.abort()
@@ -278,7 +299,6 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       {!props.panelOpen&&<button title="Paneel openen" aria-label="Paneel openen" onClick={props.onPanel}><PanelRightOpen size={19}/></button>}
       <button title="Noord boven" aria-label="Noord boven" className="compass" onClick={()=>mapRef.current?.getView().setRotation(0)}><Navigation size={19} style={{transform:'rotate('+(rotation-Math.PI/4)+'rad)'}}/><small>N</small></button>
       <div className="zoom-group"><button aria-label="Inzoomen" onClick={()=>zoomBy(1)}><Plus size={20}/></button><button aria-label="Uitzoomen" onClick={()=>zoomBy(-1)}><Minus size={20}/></button></div>
-      <button aria-label="Huidige GPS-locatie" onClick={()=>locate()}><Crosshair size={19}/></button>
       <button className={following?'is-active':''} aria-label="GPS volgen" aria-pressed={following} onClick={()=>following?stopGps():locate(true)}><LocateFixed size={19}/></button>
     </div>
     {accuracy!==undefined&&<span className="gps-indicator">GPS ±{Math.round(accuracy)} m</span>}

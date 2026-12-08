@@ -54,7 +54,7 @@ test('adresresultaat, klacht, meteorologie en incidentrapport',async({page})=>{
     hourly:{time:[next],...Object.fromEntries(Object.entries(weather).map(([field,value])=>[field,[value]]))}}}))
   await page.getByLabel('Zoek adres, postcode of coördinaten').fill('Neude Utrecht')
   await page.getByRole('button',{name:'Zoeken',exact:true}).click()
-  await page.getByRole('button',{name:'Testlocatie Utrecht',exact:true}).click()
+  await page.getByRole('option',{name:'Testlocatie Utrecht',exact:true}).click()
   await page.getByRole('button',{name:'Milieuklachten',exact:true}).click()
   await page.getByRole('button',{name:'Geur',exact:true}).click()
   await page.getByLabel('Waarnemingen').fill('Geuroefening')
@@ -141,4 +141,32 @@ test('watermetingen houden de incidentlocatie vast en verbergen oude reeksen',as
   await page.getByRole('button',{name:'Toon meetpunt op kaart'}).first().click()
   await expect(page.getByRole('status')).toContainText('Testmeetpunt dichtbij')
   await expect(page.locator('.map-breadcrumb')).toContainText('52.092, 5.121')
+})
+test('adres verschijnt tijdens typen en wordt met een tik gekozen',async({page})=>{
+  await page.route(/locatieserver.*\/suggest\?/,route=>route.fulfill({json:{response:{docs:[
+    {id:'adres-test',weergavenaam:'Teststraat 1, Utrecht'},
+  ]}}}))
+  await page.route(/locatieserver.*\/lookup\?/,route=>route.fulfill({json:{response:{docs:[
+    {weergavenaam:'Teststraat 1, Utrecht',centroide_ll:'POINT(5.121 52.092)'},
+  ]}}}))
+  await page.getByRole('combobox',{name:'Zoek adres, postcode of coördinaten'}).fill('Teststraat')
+  await page.getByRole('option',{name:'Teststraat 1, Utrecht',exact:true}).click()
+  await expect(page.locator('.map-breadcrumb')).toContainText('Teststraat 1, Utrecht')
+})
+test('GPS probeert opnieuw als de eerste locatiebepaling geen positie geeft',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'geolocation',{value:{
+      getCurrentPosition(success:PositionCallback,error:PositionErrorCallback,options:PositionOptions){
+        window.setTimeout(()=>{
+          if(!options.enableHighAccuracy){error({code:2,message:'mock',PERMISSION_DENIED:1,POSITION_UNAVAILABLE:2,TIMEOUT:3});return}
+          success({coords:{longitude:5.125,latitude:52.10,accuracy:24},timestamp:Date.now()} as GeolocationPosition)
+        },0)
+      },
+    }})
+  })
+  await page.reload()
+  await page.getByRole('button',{name:'Kaartlagen',exact:true}).click()
+  await page.getByRole('button',{name:'Huidige GPS-locatie',exact:true}).click()
+  await expect(page.getByText('GPS ±24 m')).toBeVisible()
+  await expect(page.locator('.map-breadcrumb')).toContainText('52.10000, 5.12500')
 })

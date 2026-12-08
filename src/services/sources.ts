@@ -1,13 +1,33 @@
 import type {Coordinate} from '../config'
 import {json,query} from './network'
 export type Place={label:string; coordinate:Coordinate}
-export const searchEndpoint='https://api.pdok.nl/bzk/locatieserver/search/v3_1/free'
+export type Suggestion={id:string;label:string}
+const locationApi='https://api.pdok.nl/bzk/locatieserver/search/v3_1'
+export const searchEndpoint=locationApi+'/free'
+type LocationDoc={id?:string;weergavenaam:string;centroide_ll?:string}
+async function locationDocs(endpoint:string,args:Record<string,string|number>,signal:AbortSignal){
+  const {response}=await json<{response:{docs:LocationDoc[]}}>(query(endpoint,args),signal)
+  return response.docs
+}
+function asPlace({weergavenaam,centroide_ll}:LocationDoc):Place|undefined{
+  const point=centroide_ll?.match(/^POINT\s*\(\s*(-?[\d.]+)\s+(-?[\d.]+)\s*\)$/i)
+  if(!point)return
+  const lon=Number(point[1]),lat=Number(point[2])
+  if(Number.isFinite(lon)&&Number.isFinite(lat)&&Math.abs(lon)<=180&&Math.abs(lat)<=85)return {label:weergavenaam,coordinate:[lon,lat]}
+}
 export async function searchPlaces(term:string,signal:AbortSignal){
-  const {response}=await json<{response:{docs:{weergavenaam:string;centroide_ll?:string}[]}}>(query(searchEndpoint,{q:term,rows:8,fl:'weergavenaam,centroide_ll'}),signal)
-  return response.docs.flatMap(({weergavenaam,centroide_ll}):Place[]=>{
-    const point=centroide_ll?.match(/^POINT\((-?[\d.]+) (-?[\d.]+)\)$/)
-    return point?[{label:weergavenaam,coordinate:[Number(point[1]),Number(point[2])]}]:[]
-  })
+  const docs=await locationDocs(searchEndpoint,{q:term,rows:8,fl:'weergavenaam,centroide_ll'},signal)
+  return docs.map(asPlace).filter((p):p is Place=>!!p)
+}
+export async function suggestPlaces(term:string,signal:AbortSignal):Promise<Suggestion[]>{
+  const docs=await locationDocs(locationApi+'/suggest',{q:term,rows:7,fl:'id,weergavenaam'},signal)
+  return docs.flatMap(d=>d.id&&d.weergavenaam?[{id:d.id,label:d.weergavenaam}]:[])
+}
+export async function lookupPlace(id:string,signal:AbortSignal){
+  const docs=await locationDocs(locationApi+'/lookup',{id,fl:'weergavenaam,centroide_ll'},signal)
+  const place=docs[0]&&asPlace(docs[0])
+  if(!place)throw Error('PDOK leverde geen coördinaten voor deze locatie.')
+  return place
 }
 export type WeatherPoint={at:string; speed:number; gust:number; direction:number; temperature:number; rain:number; humidity:number}
 export type Weather={position:Coordinate; received:string; current:WeatherPoint; hours:WeatherPoint[]}
