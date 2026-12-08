@@ -1,5 +1,5 @@
 import {ArrowLeft,ClipboardList,MapPin,Plus,Search} from 'lucide-react'
-import {useState} from 'react'
+import {useState,type ReactNode} from 'react'
 import {ActionRow,Checklist,Empty,Field,Notice} from '../../components/common'
 import type {Config,Coordinate,Profile} from '../../config'
 import {type Incident,type Entry,logCategories} from '../../storage'
@@ -11,13 +11,13 @@ const fields=[
   ['actions','Uitgevoerde handelingen'],['observations','Waarnemingen'],['decisions','Besluiten'],['concerns','Aandachtspunten'],
 ] as const
 const states=['Open','In behandeling','Overgedragen','Afgesloten']
-export function IncidentPanel({config,incidents,active,location,address,onSave,onFocus,onProfile,onWeather,onReport,onGps}:{
+export function IncidentPanel({config,incidents,active,location,address,onSave,onFocus,onProfile,onWeather,onReport,onGps,overview}:{
   config:Config;incidents:Incident[];active:Incident|null;location:Coordinate|null;address:string;onSave:(i:Incident)=>void;
-  onFocus:(i:Incident|null)=>void;onProfile:(p:Profile)=>void;onWeather:()=>void;onReport:()=>void;onGps:()=>void;
+  onFocus:(i:Incident|null)=>void;onProfile:(p:Profile)=>void;onWeather:()=>void;onReport:()=>void;onGps:()=>void;overview:(openLog:()=>void)=>ReactNode;
 }){
   const [creating,setCreating]=useState(false)
   const [type,setType]=useState(config.incidentTypes[0].id)
-  const [subtab,setSubtab]=useState('Gegevens')
+  const [subtab,setSubtab]=useState('Overzicht')
   function create(e:React.FormEvent<HTMLFormElement>){
     e.preventDefault()
     if(!location)return
@@ -28,7 +28,7 @@ export function IncidentPanel({config,incidents,active,location,address,onSave,o
       escalation:'',organizations:'',actions:'',observations:'',decisions:'',concerns:'',closed:'',log:[],checklist:[]})
     const profile=config.incidentTypes.find(t=>t.id===type)
     if(profile)onProfile(profile)
-    setCreating(false);setSubtab('Gegevens')
+    setCreating(false);setSubtab('Overzicht')
   }
   if(creating)return <form className="form-stack" onSubmit={create}>
     <button type="button" className="plain back" onClick={()=>setCreating(false)}><ArrowLeft size={17}/> Incidenten</button>
@@ -47,7 +47,7 @@ export function IncidentPanel({config,incidents,active,location,address,onSave,o
   if(!active)return <>
     <button className="primary outline-wide" onClick={()=>{setType(config.incidentTypes[0].id);setCreating(true)}}><Plus size={17}/> Nieuw incident</button>
     {incidents.length===0&&<Empty>Nog geen incidenten. Registreer een testincident vanaf een kaartlocatie.</Empty>}
-    {incidents.map(i=><button className="incident-row" key={i.id} onClick={()=>{onFocus(i);setSubtab('Gegevens')}}>
+    {incidents.map(i=><button className="incident-row" key={i.id} onClick={()=>{onFocus(i);setSubtab('Overzicht')}}>
       <ClipboardList size={19}/><span><strong>{config.incidentTypes.find(t=>t.id===i.type)?.name??i.type}</strong><small>{i.number} · {i.status}</small></span>
     </button>)}
   </>
@@ -57,8 +57,8 @@ export function IncidentPanel({config,incidents,active,location,address,onSave,o
     <button className="plain back" onClick={()=>onFocus(null)}><ArrowLeft size={17}/> Alle incidenten</button>
     <section className="card"><h3>{profile?.name??active.type}</h3><p className="help">{active.number} · {active.status}</p>
     <p>{active.address||coordinateLabel(active.location)}</p><ActionRow><button onClick={onWeather}>Weer op locatie</button><button onClick={onReport}>Rapportage</button></ActionRow></section>
-    <div className="segmented" aria-label="Incidentonderdelen">{['Gegevens','Logboek'].map(s=><button key={s} onClick={()=>setSubtab(s)} aria-pressed={subtab===s}>{s}{s==='Logboek'?' ('+active.log.length+')':''}</button>)}</div>
-    {subtab==='Logboek'?<Logbook key={active.id} incident={active} onAdd={entry=>save({log:[...active.log,entry]})}/>:<div className="form-stack">
+    <div className="segmented" aria-label="Incidentonderdelen">{['Overzicht','Gegevens','Logboek'].map(s=><button key={s} onClick={()=>setSubtab(s)} aria-pressed={subtab===s}>{s}{s==='Logboek'?' ('+active.log.length+')':''}</button>)}</div>
+    {subtab==='Overzicht'?overview(()=>setSubtab('Logboek')):subtab==='Logboek'?<Logbook key={active.id} incident={active} onAdd={entry=>save({log:[...active.log,entry]})}/>:<div className="form-stack">
       <div className="two"><Field label="Datum"><input type="date" value={active.date} onChange={e=>{if(e.target.value)save({date:e.target.value})}}/></Field>
         <Field label="Aanvangstijd"><input type="time" value={active.start} onChange={e=>{if(e.target.value)save({start:e.target.value})}}/></Field></div>
       <Field label="Status"><select value={active.status} onChange={e=>save({status:e.target.value,closed:e.target.value==='Afgesloten'?active.closed||new Date().toISOString():''})}>{states.map(s=><option key={s}>{s}</option>)}</select></Field>

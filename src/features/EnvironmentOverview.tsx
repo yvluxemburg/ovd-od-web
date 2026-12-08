@@ -24,6 +24,8 @@ export function EnvironmentOverview({analysis,units,focus}:{analysis:Analysis;un
         {distance!==undefined&&<> · {distance===0?'Raakt onderzoekslocatie':'Dichtstbij '+displayDistance(distance,units)}</>}
       </p>:<p className="help">{group.coverage==='returned'?'Geen treffers in deze bronselectie.':group.status}</p>}
       {group.priority&&group.objects[0]?.name&&<p className="help">{group.objects[0].name}</p>}
+      {group.source&&<p className="help">{group.source}{group.updated&&' · bronstand '+new Date(group.updated).toLocaleString('nl-NL')}</p>}
+      {group.objects.length>0&&group.coverage!=='returned'&&<p className="help">{group.status}</p>}
       {group.objects.length>0&&<button className="plain link" aria-expanded={reveal} onClick={()=>{
         setExpanded(reveal?'':group.id);setShowAll(false)
       }}>{reveal?'Objectdetails sluiten':'Objectdetails bekijken'}</button>}

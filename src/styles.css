@@ -74,6 +74,13 @@ h3{font-size:14px}h4{font-size:11px}
 .vehicle-card{position:absolute;z-index:3;left:15px;bottom:112px;width:min(290px,calc(100% - 78px));padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:var(--shadow);overflow-wrap:anywhere}
 .vehicle-card header{display:flex;align-items:center;gap:8px}.vehicle-card header button{margin-left:auto;min-width:36px}
 .vehicle-card p{margin:4px 0}.vehicle-card small{color:var(--sub)}
+.incident-partners{display:grid;gap:8px;margin:0}
+.incident-partners>div{padding-block:7px;border-bottom:1px solid var(--border)}
+.incident-partners dt{font-weight:700}
+.incident-partners dd{display:grid;gap:3px;margin:3px 0 0;overflow-wrap:anywhere}
+.incident-partners dd small{color:var(--sub)}
+.incident-partners dd button{justify-self:start;text-align:left;white-space:normal}
+.facility-attribution{position:absolute;right:5px;bottom:24px;padding:2px 6px;background:var(--surface);font-size:10px}
 .selection-quick,.drawing-banner{left:14px;bottom:67px}
 .map-notice{left:16px;top:74px;right:70px;flex-wrap:wrap;width:max-content;max-width:calc(100% - 86px)}
 .map-notice button,.drawing-banner button{min-height:30px}

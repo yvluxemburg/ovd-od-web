@@ -3,9 +3,10 @@ import {distance,ring} from './geometry'
 import {geojson,vectorRequest} from './map/layers'
 import {fetchBounded,message,ResponseTooLarge} from '../services/network'
 import {booleanIntersects} from '@turf/boolean-intersects'
+import {queryPublicFacilities} from './publicFacilities'
 export type WindSector={mode:'upwind'|'downwind'; direction:number; angle:number; weatherAt:string}
 export type Result={layerId:string;type:string;name:string;position:Coordinate;meters:number;source:string;updated:string;geometry:unknown}
-export type Coverage={layerId:string;source:string;status:string;coverage:'returned'|'partial'|'unavailable'}
+export type Coverage={layerId:string;source:string;status:string;coverage:'returned'|'partial'|'unavailable';updated?:string}
 export type Analysis={center:Coordinate;radius:number;at:string;results:Result[];coverage:Coverage[];sector?:WindSector}
 export async function analyze(center:Coordinate,radius:number,layers:Layer[],signal:AbortSignal,sector?:WindSector):Promise<Analysis>{
   const polygon=ring(center,radius,sector?.direction,sector?.angle)
@@ -17,6 +18,18 @@ export async function analyze(center:Coordinate,radius:number,layers:Layer[],sig
   const first=['vulnerable','rev','nature-vector','water','buildings']
   const rank=(id:string)=>first.includes(id)?first.indexOf(id):first.length
   sources.sort((a,b)=>rank(a.id)-rank(b.id))
+  const results:Result[]=[],coverage:Coverage[]=[]
+  const [base,facilities]=await Promise.all([
+    queryConfiguredLayers(center,radius,signal,sector,researchArea,bounds,sources),
+    sector?.mode==='upwind'?undefined:queryPublicFacilities(center,radius,polygon,signal),
+  ])
+  results.push(...base.results,...(facilities?.results??[]))
+  coverage.push(...base.coverage,...(facilities?.coverage??[]))
+  return {center,radius,at:new Date().toISOString(),results:results.sort((a,b)=>a.meters-b.meters),coverage,sector}
+}
+
+async function queryConfiguredLayers(center:Coordinate,radius:number,signal:AbortSignal,sector:WindSector|undefined,
+  researchArea:{type:'Polygon';coordinates:number[][][]},bounds:number[],sources:Layer[]){
   const results:Result[]=[],coverage:Coverage[]=[]
   for(const layer of sources.slice(0,8)){
     signal.throwIfAborted()
@@ -53,5 +66,5 @@ export async function analyze(center:Coordinate,radius:number,layers:Layer[],sig
     }catch(error){signal.throwIfAborted();coverage.push({layerId:layer.id,source,coverage:'unavailable',status:'Onbeschikbaar · '+message(error)})}
   }
   for(const layer of sources.slice(8))coverage.push({layerId:layer.id,source:layer.name,coverage:'unavailable',status:'Niet bevraagd vanwege de limiet van acht bronnen.'})
-  return {center,radius,at:new Date().toISOString(),results:results.sort((a,b)=>a.meters-b.meters),coverage,sector}
+  return {results,coverage}
 }

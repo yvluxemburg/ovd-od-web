@@ -1,0 +1,66 @@
+import {booleanIntersects} from '@turf/boolean-intersects'
+import type {Coordinate} from '../config'
+import {json,query} from '../services/network'
+import type {Coverage,Result} from './environment'
+import {distance} from './geometry'
+
+export const facilityGroups={
+  schools:{label:'Scholen (OSM)',type:'School'},
+  childcare:{label:'Kinderopvang (OSM)',type:'Kinderopvang'},
+  care:{label:'Zorglocaties (OSM)',type:'Zorglocatie'},
+} as const
+type Facility=keyof typeof facilityGroups
+type SourcePoint={lat?:number;lon?:number;center?:{lat:number;lon:number};tags?:Record<string,string>}
+const source='© OpenStreetMap-bijdragers · ODbL'
+const errorCoverage=(status:string):Coverage[]=>Object.keys(facilityGroups).map(layerId=>({layerId,source,status,coverage:'unavailable'}))
+
+function category(tags:Record<string,string>):Facility|undefined{
+  if(tags.amenity==='school')return 'schools'
+  if(tags.amenity==='childcare'||tags.amenity==='kindergarten')return 'childcare'
+  if(['hospital','clinic','nursing_home'].includes(tags.amenity)||['hospital','clinic','nursing_home'].includes(tags.healthcare)
+    ||tags.amenity==='social_facility'&&['nursing_home','assisted_living'].includes(tags.social_facility))return 'care'
+}
+
+export async function queryPublicFacilities(center:Coordinate,radius:number,polygon:number[][],signal:AbortSignal){
+  if(radius>5000)return {results:[],coverage:errorCoverage('OSM-voorzieningen worden bevraagd tot 5 km.')}
+  const xs=polygon.map(p=>p[0]),ys=polygon.map(p=>p[1])
+  const bbox=[Math.floor(Math.min(...ys)*100)/100,Math.floor(Math.min(...xs)*100)/100,
+    Math.ceil(Math.max(...ys)*100)/100,Math.ceil(Math.max(...xs)*100)/100].join(',')
+  const data='[out:json][timeout:6];nwr["amenity"~"^(school|childcare|kindergarten|hospital|clinic|nursing_home|social_facility)$"]('+bbox+');out center 401;'
+  try{
+    const reply=await json<{elements?:SourcePoint[];remark?:unknown;osm3s?:{timestamp_osm_base?:string}}>(
+      query('https://ovp.dresel.systems/api/interpreter',{data}),signal)
+    if(!Array.isArray(reply.elements))throw Error('Ongeldig OSM-bronantwoord')
+    if(reply.remark&&!reply.elements.length)throw Error('OSM-bevraging onderbroken')
+    const limited=Boolean(reply.remark)||reply.elements.length>400
+    const stamp=reply.osm3s?.timestamp_osm_base
+    const updated=typeof stamp==='string'&&Number.isFinite(Date.parse(stamp))?stamp:undefined
+    const results:Result[]=[]
+    const seen=new Set<string>()
+    const area={type:'Polygon' as const,coordinates:[polygon]}
+    for(const entry of reply.elements.slice(0,400)){
+      const tags=entry.tags??{}
+      const layerId=category(tags)
+      const coordinates=entry.center??entry
+      // Private home-based childcare is outside this overview.
+      if(!layerId||tags.access==='private'||tags.childcare==='home'||tags.home_based==='yes'
+        ||layerId==='childcare'&&!tags.name
+        ||typeof coordinates.lon!=='number'||typeof coordinates.lat!=='number'
+        ||!Number.isFinite(coordinates.lon)||!Number.isFinite(coordinates.lat))continue
+      const position:Coordinate=[coordinates.lon,coordinates.lat]
+      const meters=distance(center,position)
+      const geometry={type:'Point' as const,coordinates:position}
+      const name=(tags.name??'').slice(0,180)
+      const key=[layerId,name,...position.map(p=>p.toFixed(5))].join('|')
+      if(meters>radius||!booleanIntersects(area,geometry)||seen.has(key))continue
+      seen.add(key)
+      results.push({layerId,type:facilityGroups[layerId].type,name,position,meters,source,updated:'Onbekend',geometry})
+    }
+    const coverage:Coverage[]=Object.keys(facilityGroups).map(layerId=>({layerId,source,updated,coverage:'partial',
+      status:limited?'Deelresultaat · bronlimiet of onderbroken bevraging.':'OSM-selectie · dekking varieert, kaartpunten kunnen bij benadering liggen.'}))
+    return {results,coverage}
+  }catch{
+    signal.throwIfAborted()
+    return {results:[],coverage:errorCoverage('OpenStreetMap kon niet worden bevraagd.')}
+  }
+}

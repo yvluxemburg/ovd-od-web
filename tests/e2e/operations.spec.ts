@@ -5,6 +5,36 @@ test.beforeEach(async({page})=>{
   await page.goto('/ovd-od/')
   await expect(page.getByLabel('Interactieve kaart')).toBeVisible()
 })
+test('incidentoverzicht bundelt windsector, voorzieningen en ketenpartners',async({page})=>{
+  const now=new Date().toISOString().slice(0,16)
+  await page.route('https://api.open-meteo.com/**',route=>route.fulfill({json:{
+    current:{time:now,wind_speed_10m:14,wind_gusts_10m:21,wind_direction_10m:270,temperature_2m:10,precipitation:0,relative_humidity_2m:75},
+    hourly:{time:[]},
+  }}))
+  await page.route('https://ovp.dresel.systems/**',route=>route.fulfill({json:{
+    osm3s:{timestamp_osm_base:new Date().toISOString()},
+    elements:[
+      {lat:52.09,lon:5.203,tags:{name:'Voorbeeldschool',amenity:'school'}},
+      {lat:52.09,lon:5.204,tags:{name:'Voorbeeldopvang',amenity:'childcare'}},
+      {lat:52.09,lon:5.205,tags:{name:'Voorbeeldkliniek',amenity:'clinic'}},
+      {lat:52.09,lon:5.197,tags:{name:'School bovenwinds',amenity:'school'}},
+    ],
+  }}))
+  await page.route(/https:\/\/data\.rivm\.nl\/geo\/alo\/wms/,route=>route.fulfill({json:{features:[{properties:{od_naam:'Omgevingsdienst Utrecht'}}]}}))
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.09, 5.20')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await page.getByRole('button',{name:'Incidenten',exact:true}).click()
+  await page.getByRole('button',{name:'Nieuw incident'}).click()
+  await page.getByRole('button',{name:'Incident registreren'}).click()
+  await page.getByRole('button',{name:'Incidentbeeld actualiseren'}).click()
+  await expect(page.getByText('Omgevingsdienst Utrecht',{exact:true})).toBeVisible()
+  await expect(page.getByText(/Indicatieve zoeksector O/)).toBeVisible()
+  for(const name of ['Voorbeeldschool','Voorbeeldopvang','Voorbeeldkliniek']){
+    await expect(page.getByRole('button',{name:new RegExp(name)})).toBeVisible()
+  }
+  await expect(page.getByText('School bovenwinds')).toHaveCount(0)
+  await expect(page.getByText(/Open-Meteo · modelwind/)).toBeVisible()
+})
 test('OV-lagen tonen alleen actuele posities en werken onafhankelijk',async({page})=>{
   await page.route('https://ov-test.example/*',route=>{
     const mode=route.request().url().endsWith('/bus')?'bus':'train'

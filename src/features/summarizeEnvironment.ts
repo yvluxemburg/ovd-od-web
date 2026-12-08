@@ -1,7 +1,11 @@
 import type {Analysis, Coverage, Result} from './environment'
+import {facilityGroups} from './publicFacilities'
 
 export const environmentGroups=[
   {id:'vulnerable',label:'Kwetsbare gebouwen en locaties',layer:'vulnerable',priority:true},
+  {id:'schools',label:facilityGroups.schools.label,layer:'schools',priority:true},
+  {id:'childcare',label:facilityGroups.childcare.label,layer:'childcare',priority:true},
+  {id:'care',label:facilityGroups.care.label,layer:'care',priority:true},
   {id:'risk',label:'Geregistreerde risicoactiviteiten (REV)',layer:'rev',priority:true},
   {id:'nature',label:'Natura 2000',layer:'nature-vector',priority:true},
   {id:'water',label:'Oppervlaktewater',layer:'water',priority:true},
@@ -12,7 +16,7 @@ export const environmentGroups=[
 ] as const
 type GroupId=typeof environmentGroups[number]['id']
 export type EnvironmentSection=typeof environmentGroups[number]&{
-  objects:Result[];coverage:Coverage['coverage']|'outside-scope';status:string
+  objects:Result[];coverage:Coverage['coverage']|'outside-scope';status:string;source?:string;updated?:string
 }
 function groupFor(result:Result):GroupId {
   if(result.layerId==='buildings')return result.type==='BAG-pand met woonfunctie'?'housing':'buildings'
@@ -24,7 +28,7 @@ export function summarizeEnvironment(analysis:Analysis){
       .sort((a,b)=>a.meters-b.meters)
     const queried=group.layer?analysis.coverage.find(coverage=>coverage.layerId===group.layer):undefined
     const relevant=!analysis.sector||analysis.sector.mode!=='upwind'||group.id==='risk'
-    return {...group,objects,coverage:queried?.coverage??(relevant?'unavailable':'outside-scope'),status:queried?.status??(relevant?'Geen aangesloten bron bevraagd.':'Buiten deze zoekopdracht.')}
+    return {...group,objects,source:queried?.source,updated:queried?.updated,coverage:queried?.coverage??(relevant?'unavailable':'outside-scope'),status:queried?.status??(relevant?'Geen aangesloten bron bevraagd.':'Buiten deze zoekopdracht.')}
   }).filter(group=>group.coverage!=='outside-scope'&&(group.id!=='other'||group.objects.length))
   const attention=sections.filter(section=>section.priority)
   return {

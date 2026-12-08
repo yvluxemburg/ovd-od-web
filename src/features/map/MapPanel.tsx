@@ -35,6 +35,7 @@ type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>vo
   areas:Area[]; searchRing:{center:Coordinate;radius:number;direction?:number;angle?:number}|null; results:Coordinate[]; weather:{position:Coordinate;direction:number;speed:string}[];
   stationMarker?:{position:Coordinate;label:string}|null;
   vehicles:Vehicle[];
+  facilityAttribution:boolean;
   windField?:WindVector[]; windPaused:boolean;
   status:(s:string)=>void; onHealth:(id:string,status:string)=>void; onPanel:()=>void; panelOpen:boolean; reload:number;
   onView:(p:Coordinate)=>void}
@@ -170,6 +171,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       const credits=displayed.map(l=>[l.credit,l.license].filter(Boolean).join(' · '))
       if(values.current.windField?.length||values.current.weather.length)credits.unshift('Open-Meteo · CC BY 4.0')
       if(values.current.vehicles.length)credits.unshift('OV-posities · OVapi / NDOV / NS')
+      if(values.current.facilityAttribution)credits.unshift('© OpenStreetMap-bijdragers · ODbL')
       return exportImage(mapRef.current,credits.join(' | '))
     },
     async inspect(){
@@ -355,5 +357,6 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       <button className={following?'is-active':''} aria-label="GPS volgen" aria-pressed={following} onClick={()=>following?stopGps():locate(true)}><LocateFixed size={19}/></button>
     </div>
     {accuracy!==undefined&&<span className="gps-indicator">GPS ±{Math.round(accuracy)} m</span>}
+    {props.facilityAttribution&&<a className="facility-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap-bijdragers</a>}
   </div>
 })
