@@ -258,7 +258,7 @@ test('bovenwindse REV-inschatting volgt het vaste incidentpunt en eigen kaartpro
   await page.getByRole('button',{name:'Omgeving analyseren'}).click()
   await expect(page.getByText('Testlocatie west',{exact:true})).toBeVisible()
   await expect(page.getByRole('heading',{name:'Aandachtspunten gevonden'})).toBeVisible()
-  await expect(page.getByText('Dichtstbij', {exact:false})).toBeVisible()
+  await expect(page.locator('.environment-count').filter({hasText:'Dichtstbij'})).toBeVisible()
   await expect(page.getByText('Testlocatie oost',{exact:true})).toHaveCount(0)
   await search('52.130, 5.190')
   await expect(page.getByText('Testlocatie west',{exact:true})).toBeVisible()
