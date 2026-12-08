@@ -1,5 +1,6 @@
 """Serve a narrow JSON API for the OVd-OD transit layers."""
 import csv
+import gzip
 import io
 import json
 import math
@@ -9,16 +10,19 @@ import tempfile
 import threading
 import time
 import zipfile
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.request import Request, urlopen
+from xml.etree import ElementTree
 
+import zmq
 from google.transit import gtfs_realtime_pb2
 
 OVAPI = "https://gtfs.ovapi.nl/nl/"
-NS = "https://gateway.apiportal.ns.nl/virtual-train-api/vehicle?features=trein"
+TRAIN_FEED = "tcp://pubsub.besteffort.ndovloket.nl:7664"
+TRAIN_TOPIC = b"/RIG/NStreinpositiesInterface5"
 ORIGIN = os.getenv("OVD_TRANSIT_ORIGIN", "https://yvluxemburg.github.io")
 USER_AGENT = os.getenv("OVD_TRANSIT_USER_AGENT", "OvD-OD (+https://github.com/yvluxemburg/ovd-od-web)")
-NS_KEY = os.getenv("OVD_NS_KEY")
 snapshots = {}
 
 
@@ -66,28 +70,56 @@ def buses(routes):
     return list(vehicles.values())
 
 
-def trains():
-    if not NS_KEY:
-        raise ValueError("NS subscription key required")
-    with request(NS, {"Ocp-Apim-Subscription-Key": NS_KEY, "Accept": "application/json"}) as response:
-        payload = json.loads(response.read(2_000_001))["payload"]["treinen"]
-    received = time.time()
+def decode_trains(compressed, now):
+    with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as stream:
+        raw = stream.read(2_000_001)
+    if len(raw) > 2_000_000:
+        raise ValueError("Train feed exceeds size limit")
+    root = ElementTree.fromstring(raw)
     vehicles = {}
-    for train in payload:
-        identifier = train.get("treinNummer") or train.get("ritId")
-        # NS does not expose a fix time in this response. Preserve the retrieval time.
-        item = point("train", identifier, "Trein " + str(identifier), train.get("lng"), train.get("lat"), received)
-        if item:
-            vehicles[identifier] = item
+    for train in root.findall(".//{*}TreinLocation"):
+        identifier = train.findtext("{*}TreinNummer")
+        for car in train.findall("{*}TreinMaterieelDelen"):
+            try:
+                timestamp = datetime.fromisoformat(car.findtext("{*}GpsDatumTijd", "").replace("Z", "+00:00"))
+                if timestamp.utcoffset() is None or not -10 <= now - timestamp.timestamp() <= 90:
+                    continue
+                lon = float(car.findtext("{*}Longitude", ""))
+                lat = float(car.findtext("{*}Latitude", ""))
+            except ValueError:
+                continue
+            item = point("train", identifier, "Trein " + str(identifier), lon, lat, timestamp.timestamp())
+            if item and item["at"] > vehicles.get(identifier, {}).get("at", 0):
+                vehicles[identifier] = item
     return list(vehicles.values())
 
 
-def refresh(mode, interval):
+def publish(mode, vehicles):
+    snapshots[mode] = (time.monotonic(), json.dumps({"vehicles": vehicles}, ensure_ascii=False).encode())
+
+
+def refresh_trains():
+    with zmq.Context.instance().socket(zmq.SUB) as socket:
+        socket.maxmsgsize = 2_000_000
+        socket.rcvhwm = 5
+        socket.subscribe(TRAIN_TOPIC)
+        socket.connect(TRAIN_FEED)
+        while True:
+            frames = socket.recv_multipart()
+            if len(frames) != 2 or frames[0] != TRAIN_TOPIC:
+                continue
+            try:
+                publish("train", decode_trains(frames[1], time.time()))
+            except (OSError, EOFError, ValueError, ElementTree.ParseError) as error:
+                print(f"train: {type(error).__name__}", flush=True)
+
+
+def refresh_buses():
     routes = {}
     next_schedule = 0
     while True:
         try:
-            if mode == "bus" and time.monotonic() >= next_schedule:
+            if time.monotonic() >= next_schedule:
                 try:
                     routes = bus_routes()
                     next_schedule = time.monotonic() + 6 * 3600
@@ -95,14 +127,23 @@ def refresh(mode, interval):
                     next_schedule = time.monotonic() + 300
                     if not routes:
                         raise
-            vehicles = buses(routes) if mode == "bus" else trains()
-            snapshots[mode] = (time.monotonic(), json.dumps({"vehicles": vehicles}, ensure_ascii=False).encode())
+            publish("bus", buses(routes))
         except Exception as error:
-            print(f"{mode}: {type(error).__name__}", flush=True)
-        time.sleep(interval)
+            print(f"bus: {type(error).__name__}", flush=True)
+        time.sleep(30)
 
 
 class Handler(BaseHTTPRequestHandler):
+    def do_OPTIONS(self):
+        if self.path not in ("/bus", "/train") or self.headers.get("Origin") != ORIGIN:
+            self.send_error(403)
+            return
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", ORIGIN)
+        self.send_header("Access-Control-Allow-Methods", "GET")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.end_headers()
+
     def do_GET(self):
         mode = self.path.removeprefix("/")
         snapshot = snapshots.get(mode)
@@ -122,7 +163,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    threading.Thread(target=refresh, args=("bus", 30), daemon=True).start()
-    if NS_KEY:
-        threading.Thread(target=refresh, args=("train", 15), daemon=True).start()
-    ThreadingHTTPServer(("127.0.0.1", int(os.getenv("OVD_TRANSIT_PORT", "8787"))), Handler).serve_forever()
+    threading.Thread(target=refresh_buses, daemon=True).start()
+    threading.Thread(target=refresh_trains, daemon=True).start()
+    host = os.getenv("OVD_TRANSIT_HOST", "127.0.0.1")
+    port = int(os.getenv("OVD_TRANSIT_PORT", os.getenv("PORT", "8787")))
+    ThreadingHTTPServer((host, port), Handler).serve_forever()

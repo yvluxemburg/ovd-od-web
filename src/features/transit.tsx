@@ -20,8 +20,9 @@ function endpoint(value:string){
 }
 
 export function useTransit(offline:boolean){
-  const [base,setBase]=useState(import.meta.env.VITE_TRANSIT_URL??'')
-  const [active,setActive]=useState({bus:false,train:false})
+  const local=new URLSearchParams(location.search).get('ov')==='local'
+  const [base,setBase]=useState(local?'http://127.0.0.1:8787':import.meta.env.VITE_TRANSIT_URL??'')
+  const [active,setActive]=useState({bus:local,train:local})
   const [bus,setBus]=useState(empty)
   const [train,setTrain]=useState(empty)
   const url=endpoint(base)
@@ -73,7 +74,7 @@ export function TransitPanel({transit,offline}:{transit:ReturnType<typeof useTra
     </form>
     {!transit.configured&&<p className="help">Sluit een OV-datadienst aan om voertuigposities op deze kaart te tonen.</p>}
     {modes.map(mode=><div key={mode}>
-      <label><input type="checkbox" checked={transit.active[mode]} disabled={!transit.configured} onChange={()=>transit.toggle(mode)}/> {labels[mode]} <span className="help">({mode==='bus'?'B · OVapi':'T · NS'})</span></label>
+      <label><input type="checkbox" checked={transit.active[mode]} disabled={!transit.configured} onChange={()=>transit.toggle(mode)}/> {labels[mode]} <span className="help">({mode==='bus'?'B · OVapi':'T · NDOV/NS'})</span></label>
       {transit.active[mode]&&<p className="help" role="status">{offline?'Offline':transit[mode].status}</p>}
     </div>)}
     {(transit.active.bus||transit.active.train)&&<p className="help">Zoom in om voertuigposities op de kaart te zien.</p>}

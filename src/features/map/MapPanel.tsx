@@ -170,7 +170,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       }
       const credits=displayed.map(l=>[l.credit,l.license].filter(Boolean).join(' · '))
       if(values.current.windField?.length||values.current.weather.length)credits.unshift('Open-Meteo · CC BY 4.0')
-      if(values.current.vehicles.length)credits.unshift('OV-posities · OVapi / NS')
+      if(values.current.vehicles.length)credits.unshift('OV-posities · OVapi / NDOV / NS')
       return exportImage(mapRef.current,credits.join(' | '))
     },
     async inspect(){
@@ -183,7 +183,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       const results:string[]=[]
       map.forEachFeatureAtPixel(pixel,(feature,layer)=>{
         const vehicle=feature.get('vehicle') as Vehicle|undefined
-        if(vehicle&&results.length<12)results.push(vehicle.label+' · '+(vehicle.mode==='bus'?'OVapi':'NS')+' · '+new Date(vehicle.at).toLocaleTimeString('nl-NL'))
+        if(vehicle&&results.length<12)results.push(vehicle.label+' · '+(vehicle.mode==='bus'?'OVapi':'NDOV / NS')+' · '+new Date(vehicle.at).toLocaleTimeString('nl-NL'))
         const id=layer?.get('sourceId')
         if(!id||results.length>=12)return
         const title=values.current.config.layers.find(item=>item.id===id)?.name??id

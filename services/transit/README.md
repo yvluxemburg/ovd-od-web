@@ -3,10 +3,14 @@
 De kaart op GitHub Pages leest twee JSON-eindpunten van deze dienst. De dienst ontvangt alleen verzoeken voor `/bus` en `/train`. De kaart stuurt geen kaartcoördinaten of incidentgegevens mee.
 
 1. Installeer Python 3.10 of hoger en voer `python -m pip install -r services/transit/requirements.txt` uit.
-2. Stel `OVD_NS_KEY` als omgevingsvariabele in voor de NS Virtual Train API. Vraag toegang aan in het [NS API Developer Portal](https://apiportal.ns.nl/). Bussen vereisen geen sleutel.
+2. Beide feeds zijn openbaar. De treindienst gebruikt uitgaand TCP-verkeer op poort 7664.
 3. Start `python services/transit/relay.py`. De dienst luistert standaard op `127.0.0.1:8787`. Publiceer de dienst voor andere apparaten via HTTPS met een reverse proxy en begrens de verkeerstoegang volgens de gebruiksvoorwaarden van de bronhouders.
-4. Open **Kaartlagen → Live openbaar vervoer**. Vul het dienstadres in en activeer de gewenste lagen. Voor lokaal gebruik op hetzelfde apparaat kun je `http://127.0.0.1:8787` proberen. Browsers kunnen daarvoor toestemming vragen of lokale toegang blokkeren. Voor een standaardadres bij de webbuild stel je de publieke URL in als GitHub Actions-repositoryvariabele `VITE_TRANSIT_URL`.
+4. Open **Kaartlagen → Live openbaar vervoer**. Vul het dienstadres in en activeer de gewenste lagen. Op hetzelfde apparaat opent [de lokale OV-link](https://yvluxemburg.github.io/ovd-od-web/?ov=local) de kaart met beide lagen ingeschakeld. De browser kan toestemming voor toegang tot het lokale netwerk vragen.
+
+Voor publieke hosting kun je de container in deze map bouwen. Koppel de HTTP-poort van de container aan de HTTPS-ingang van de host en stel het door de host toegewezen adres in als GitHub Actions-repositoryvariabele `VITE_TRANSIT_URL`. De dienst gebruikt `PORT` van de host, met 8787 als standaardwaarde.
 
 De browserherkomst voor CORS staat standaard op `https://yvluxemburg.github.io`. Stel `OVD_TRANSIT_ORIGIN` in voor een andere host of voor Vite op localhost. `OVD_TRANSIT_USER_AGENT` kan worden ingesteld op een eigen herkenbare naam met contactadres.
 
-De buslaag gebruikt [OVapi GTFS-Realtime](https://gtfs.ovapi.nl/nl/) via [openOV](https://openov.nl/) (CC0). De dienst koppelt de realtime posities aan het routetype in `routes.txt` van dezelfde GTFS-publicatie. De eerste verwerking vereist een tijdelijke download van het landelijke GTFS-archief. De dienst vernieuwt de kaartposities om de 30 seconden en sluit busposities ouder dan twee minuten uit. Treinposities komen uit de NS Virtual Train API en worden om de 15 seconden opgehaald. Bij NS is het getoonde tijdstip de ophaaltijd. Het aanbod hangt af van de voertuigen die de bron publiceert.
+De buslaag gebruikt [OVapi GTFS-Realtime](https://gtfs.ovapi.nl/nl/) via [openOV](https://openov.nl/) (CC0). De dienst koppelt de realtime posities aan het routetype in `routes.txt` van dezelfde GTFS-publicatie. De eerste verwerking vereist een tijdelijke download van het landelijke GTFS-archief. De dienst vernieuwt de kaartposities om de 30 seconden en sluit busposities ouder dan twee minuten uit.
+
+De treinlaag gebruikt de openbare [NDOV-treinfeed](https://govi.nu/realtime.html) voor NS-materieel. De dienst verwerkt nieuwe berichten zodra ze binnenkomen en kiest per trein de meest recente GPS-positie uit de rijtuigen. Posities ouder dan 90 seconden vallen weg. Het tijdstip op de kaart is het tijdstip van de GPS-meting.
