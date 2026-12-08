@@ -17,6 +17,8 @@ try{
   await expect(page.getByText('Huidig modeltijdvak')).toBeVisible({timeout:23000})
   const time=await page.getByText(/modelgegevens$/, {exact:false}).first().textContent()
   console.log('Open-Meteo: '+time)
+  await page.getByRole('button',{name:'Incidentlocatie plaatsen',exact:true}).click()
+  await page.getByRole('button',{name:'Gebruik geselecteerde locatie',exact:true}).click()
   await page.getByRole('button',{name:'Omgevingsanalyse',exact:true}).click()
   await page.getByRole('button',{name:'Omgeving analyseren'}).click()
   await expect(page.locator('.environment-summary')).toBeVisible({timeout:80000})

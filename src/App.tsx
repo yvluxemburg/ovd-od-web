@@ -55,6 +55,7 @@ export default function App(){
   const [measurement,setMeasurement]=useState('')
   const [areas,setAreas]=useState<Area[]>([])
   const [weather,setWeather]=useState<Weather|null>(null)
+  const [weatherTarget,setWeatherTarget]=useState<Coordinate|null>(null)
   const [stationMarker,setStationMarker]=useState<{position:Coordinate;label:string}|null>(null)
   const [waterMode,setWaterMode]=useState<'measurements'|'incident'>('measurements')
   const [waterOverlay,setWaterOverlay]=useState<WaterOverlay|null>(null)
@@ -103,6 +104,7 @@ export default function App(){
   const mapIncident=data.mapIncident
   const draft=mapIncident&&'location' in mapIncident?mapIncident:null
   const pinned=mapIncident&&'id' in mapIncident?data.incidents.find(i=>i.id===mapIncident.id):draft
+  const incidentPosition=pinned?.location??null
   useEffect(()=>{
     let mounted=true
     void readLocal().then(saved=>{
@@ -138,7 +140,7 @@ export default function App(){
   const select=(position:Coordinate,label='')=>{
     setSelected(position);setAddress(label)
     if(!equal(position,selected))setWaterOverlay(null)
-    weatherJob.current?.abort();setWeatherLoading(false);setWeatherError('')
+    if(!equal(weatherTarget,incidentPosition))resetWeatherRequest()
   }
   const go=(position:Coordinate,label='',zoom=15)=>{select(position,label);mapApi?.go(position,zoom)}
   const update=(config:Config)=>setData(prev=>({...prev,config}))
@@ -158,11 +160,15 @@ export default function App(){
   }
   const focusIncident=(i:Incident|null)=>{
     setFocused(i?.id??'');setPlacingIncident(false)
-    if(i){setData(prev=>({...prev,mapIncident:{id:i.id}}));go(i.location,i.address)}
+    if(i){
+      changeAnalysisOrigin(i.location)
+      setData(prev=>({...prev,mapIncident:{id:i.id}}));go(i.location,i.address)
+    }
   }
   const placeIncident=(location:Coordinate,label='')=>{
     setPlacingIncident(false)
     const newAddress=label||(equal(location,active?.location)?active?.address??'':'')
+    changeAnalysisOrigin(location)
     if(active)saveIncident({...active,location,address:newAddress})
     else setData(prev=>({...prev,mapIncident:{location,address:newAddress}}))
     select(location,newAddress)
@@ -182,8 +188,17 @@ export default function App(){
     return ()=>window.removeEventListener('keydown',cancel)
   },[placingIncident])
   const saveComplaint=(complaint:Complaint)=>{setData(prev=>({...prev,complaints:[complaint,...prev.complaints]}));setStatus('Testklacht lokaal opgeslagen')}
+  function resetWeatherRequest(){
+    weatherJob.current?.abort();setWeatherLoading(false);setWeatherError('');setWeatherTarget(null)
+  }
+  function changeAnalysisOrigin(next:Coordinate){
+    if(equal(incidentPosition,next))return
+    analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');setAnalysis(null)
+    if(equal(weatherTarget,incidentPosition))resetWeatherRequest()
+  }
   async function fetchWeather(position:Coordinate){
-    weatherJob.current?.abort();setWeatherError('')
+    resetWeatherRequest()
+    setWeatherTarget(position)
     if(!cfg.weather||offline){setWeatherError(offline?'Open-Meteo is offline.':'Open-Meteo is uitgeschakeld in Beheer.');return null}
     const request=new AbortController();weatherJob.current=request;setWeatherLoading(true);setWeatherIndex(0)
     try{
@@ -197,7 +212,7 @@ export default function App(){
   function showWeather(position:Coordinate){
     openTab('weather');void fetchWeather(position)
   }
-  async function runAnalysis(radius:number,sector?:WindSector,position=selected){
+  async function runAnalysis(position:Coordinate|null,radius:number,sector?:WindSector){
     if(!position||!Number.isFinite(radius)||radius<10||radius>20000)return
     analysisJob.current?.abort();setAnalysisError('')
     if(offline){setAnalysisError('Externe analysebronnen vereisen verbinding.');return}
@@ -215,21 +230,24 @@ export default function App(){
     const hasWind=wind&&wind.speed>=1&&!isStale(wind)
     const affectedByWind=['incident-0','incident-1','incident-5','incident-6','incident-8','incident-9'].includes(incident.type)
     const sector:WindSector|undefined=hasWind&&affectedByWind?{mode:'downwind',direction:downwind(wind.direction),angle:60,weatherAt:wind.at}:undefined
-    await runAnalysis(radius,sector,incident.location)
+    await runAnalysis(incident.location,radius,sector)
   }
   const currentWeather=cfg.weather&&weather&&equal(weather.position,selected??center)?weather:null
+  const incidentWeather=cfg.weather&&weather&&equal(weather.position,incidentPosition)?weather:null
+  const incidentWeatherRequested=equal(weatherTarget,incidentPosition)
+  const locationWeatherRequested=equal(weatherTarget,selected??center)
   const sample=currentWeather?[currentWeather.current,...currentWeather.hours][weatherIndex]:null
   const windFrame=windGrid?Math.min(windIndex,windGrid.frames.length-1):0
   const windTime=windGrid?.times[windFrame]
   const gridFresh=!!windGrid&&Math.abs(clock-Date.parse(windGrid.times[0]))<=90*60_000
   const windValues=windOn&&cfg.weather&&!offline&&gridFresh?windGrid.frames[windFrame]:undefined
   const vectors=useMemo(()=>currentWeather&&sample&&!isStale(currentWeather.current,clock)?[{position:currentWeather.position,direction:downwind(sample.direction),speed:windSpeed(sample.speed,cfg.units)}]:[],[currentWeather,sample,clock,cfg.units])
-  const selectedAnalysis=analysis&&equal(analysis.center,selected)?analysis:null
+  const incidentAnalysis=analysis&&equal(analysis.center,incidentPosition)?analysis:null
   const selectedWater=waterOverlay&&equal(waterOverlay.result.center,selected)?waterOverlay:null
   const analysisOverlay=useMemo(()=>({
-    ring:selectedAnalysis?{center:selectedAnalysis.center,radius:selectedAnalysis.radius,direction:selectedAnalysis.sector?.direction,angle:selectedAnalysis.sector?.angle}:null,
-    results:selectedAnalysis?summarizeEnvironment(selectedAnalysis).mapObjects.map(r=>r.position):[],
-  }),[selectedAnalysis])
+    ring:incidentAnalysis?{center:incidentAnalysis.center,radius:incidentAnalysis.radius,direction:incidentAnalysis.sector?.direction,angle:incidentAnalysis.sector?.angle}:null,
+    results:incidentAnalysis?summarizeEnvironment(incidentAnalysis).mapObjects.map(r=>r.position):[],
+  }),[incidentAnalysis])
   const activeLayers=cfg.layers.filter(l=>l.active&&!l.base)
   const baseLayer=cfg.layers.find(l=>l.id===cfg.baseline)
   const baseStatus=health[cfg.baseline]
@@ -237,6 +255,7 @@ export default function App(){
   const clearLocal=async()=>{
     await persist.current
     await storeLocal(undefined)
+    analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');resetWeatherRequest()
     setData(initial);setFocused('');setPlacingIncident(false);setAreas([]);setAnalysis(null);setSelected(null);setAddress('');setWeather(null);mapApi?.clear();mapApi?.go(defaults.center,defaults.zoom)
   }
   const reportWeather=active&&weather&&equal(weather.position,active.location)&&!isStale(weather.current,clock)?weather:null
@@ -271,7 +290,7 @@ export default function App(){
         {ready&&<MapPanel ref={setMapApi} config={cfg} selected={selected} onSelect={select} tool={tool}
           incidentLocation={pinned?.location} onPlaceIncident={placingIncident?placeIncident:undefined}
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
-          results={analysisOverlay.results} facilityAttribution={selectedAnalysis?.results.some(item=>['schools','childcare','care'].includes(item.layerId))??false}
+          results={analysisOverlay.results} facilityAttribution={incidentAnalysis?.results.some(item=>['schools','childcare','care'].includes(item.layerId))??false}
           weather={windOn?[]:vectors} windField={windValues} windPaused={windPaused} stationMarker={stationMarker} vehicles={transit.vehicles} status={setStatus}
           waterOverlay={tab==='water'&&waterMode==='incident'?selectedWater:null}
           onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open}
@@ -310,7 +329,7 @@ export default function App(){
         <div className="panel-body" key={tab}>
           {tab==='layers'&&<><TransitPanel transit={transit} offline={offline}/><LayerPanel config={cfg} update={update} health={health} offline={offline}/></>}
           {tab==='tools'&&<ToolsPanel location={selected} address={address} tool={tool} setTool={drawing} measurement={measurement} map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}/>}
-          {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={weatherLoading} error={weatherError} units={cfg.units}
+          {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={locationWeatherRequested&&weatherLoading} error={locationWeatherRequested?weatherError:''} units={cfg.units}
             wind={{enabled:windOn,available:cfg.weather&&!offline,active:windFrame,times:windGrid?.times??[],status:windStatus,
               toggle:()=>{setWindOn(v=>!v);setWindIndex(0);if(!windOn&&matchMedia('(max-width: 929px)').matches)setOpen(false)},
               setFrame:setWindIndex,refresh:()=>setWindRevision(v=>v+1)}}/>}
@@ -332,17 +351,19 @@ export default function App(){
             onFocus={incident=>{focusIncident(incident);const profile=cfg.incidentTypes.find(type=>type.id===incident?.type);if(profile)applyProfile(profile)}} onProfile={applyProfile}
             onWeather={()=>{if(active){go(active.location,active.address);showWeather(active.location)}}} onReport={()=>openTab('reports')}
             overview={openLog=>active&&<IncidentOverview key={active.id+':'+active.location.join(',')} incident={active} config={cfg} clock={clock}
-              profile={cfg.incidentTypes.find(type=>type.id===active.type)} weather={cfg.weather&&weather&&equal(weather.position,active.location)?weather:null}
-              analysis={reportAnalysis} busy={weatherLoading||analysisBusy} offline={offline} weatherError={weatherError} analysisError={analysisError}
+              profile={cfg.incidentTypes.find(type=>type.id===active.type)} weather={incidentWeather}
+              analysis={reportAnalysis} busy={(incidentWeatherRequested&&weatherLoading)||analysisBusy} offline={offline} weatherError={incidentWeatherRequested?weatherError:''} analysisError={analysisError}
               refresh={radius=>refreshIncident(active,radius)} focus={position=>mapApi?.go(position,17)}
-              openAnalysis={()=>{if(!equal(selected,active.location))go(active.location,active.address);openTab('environment')}}
+              openAnalysis={()=>{mapApi?.go(active.location,15);openTab('environment')}}
               openWater={()=>{if(!equal(selected,active.location))go(active.location,active.address);setWaterMode('incident');openTab('water')}} openLog={openLog}/>}/>}
           {tab==='complaints'&&<ComplaintPanel config={cfg} location={selected} address={address} items={data.complaints} save={saveComplaint} focus={c=>go(c.location,c.address)}
             profile={profile=>{applyProfile(profile);if(selected&&cfg.weather&&!offline&&(!currentWeather||isStale(currentWeather.current,clock)))void fetchWeather(selected)}}
             weather={()=>showWeather(selected??center)} environment={()=>openTab('environment')} weatherData={selected?currentWeather:null}
-            weatherStatus={weatherLoading?'Weerbron wordt opgehaald…':weatherError} analysisCount={analysis&&equal(analysis.center,selected)?analysis.results.length:undefined}/>}
-          {tab==='environment'&&<AnalysisPanel location={selected} config={cfg} analysis={selectedAnalysis} busy={analysisBusy} error={analysisError} run={runAnalysis}
-            weather={selected?currentWeather:null} refreshWeather={()=>{if(selected)void fetchWeather(selected)}} weatherLoading={weatherLoading} weatherError={weatherError}
+            weatherStatus={locationWeatherRequested?(weatherLoading?'Weerbron wordt opgehaald…':weatherError):''} analysisCount={incidentAnalysis&&equal(incidentPosition,selected)?incidentAnalysis.results.length:undefined}/>}
+          {tab==='environment'&&<AnalysisPanel location={incidentPosition} address={pinned?.address??''} config={cfg} analysis={incidentAnalysis} busy={analysisBusy} error={analysisError}
+            run={(radius,sector)=>void runAnalysis(incidentPosition,radius,sector)}
+            weather={incidentWeather} refreshWeather={()=>{if(incidentPosition)void fetchWeather(incidentPosition)}}
+            weatherLoading={incidentWeatherRequested&&weatherLoading} weatherError={incidentWeatherRequested?weatherError:''}
             cancel={()=>{analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('Analyse geannuleerd.')}} focus={p=>mapApi?.go(p,17)}/>}
           {tab==='areas'&&<AreaPanel location={selected} weather={currentWeather} areas={areas} save={setAreas} map={mapApi} draw={()=>drawing('effect-polygon')}/>}
           {tab==='reports'&&<>

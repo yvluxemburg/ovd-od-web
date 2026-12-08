@@ -39,7 +39,7 @@ export function ToolsPanel({location,address,tool,setTool,measurement,map,status
     <button className="outline-wide" onClick={openAreas}>Indicatieve aandachtsgebieden ({areas.length})</button>
   </>
 }
-export function AnalysisPanel({location,config,analysis,busy,error,run,cancel,focus,weather,refreshWeather,weatherLoading,weatherError}:{location:Coordinate|null;config:Config;analysis:Analysis|null;
+export function AnalysisPanel({location,address,config,analysis,busy,error,run,cancel,focus,weather,refreshWeather,weatherLoading,weatherError}:{location:Coordinate|null;address:string;config:Config;analysis:Analysis|null;
   busy:boolean;error:string;run:(m:number,sector?:WindSector)=>void;cancel:()=>void;focus:(p:Coordinate)=>void;
   weather:Weather|null;refreshWeather:()=>void;weatherLoading:boolean;weatherError:string}){
   const [preset,setPreset]=useState(String(config.distances.includes(500)?500:config.distances[0]))
@@ -47,13 +47,13 @@ export function AnalysisPanel({location,config,analysis,busy,error,run,cancel,fo
   const [mode,setMode]=useState('circle')
   const [angle,setAngle]=useState(60)
   const wind=weather&&!isStale(weather.current)?weather.current:null
+  if(!location)return <Notice>Plaats eerst een incidentlocatie met de zwevende knop op de kaart.</Notice>
   const form=<form className="card form-stack" onSubmit={e=>{
       e.preventDefault()
       const radius=Number(preset==='other'?custom:preset)
       if(mode==='circle')run(radius)
       else if(wind)run(radius,{mode:mode==='upwind'?'upwind':'downwind',direction:mode==='upwind'?wind.direction:downwind(wind.direction),angle,weatherAt:wind.at})
     }}>
-      <div className="location-mini"><MapPin size={16}/>{location?coordinateLabel(location):'Selecteer een onderzoekslocatie'}</div>
       <Field label="Onderzoeksafstand"><select value={preset} onChange={e=>setPreset(e.target.value)}>
         {config.distances.map((m,i)=><option key={i} value={m}>{displayDistance(m,config.units)}</option>)}<option value="other">Eigen afstand</option>
       </select></Field>
@@ -62,14 +62,15 @@ export function AnalysisPanel({location,config,analysis,busy,error,run,cancel,fo
       {mode!=='circle'&&<>
         <Notice>Indicatieve selectie voor eerste beeldvorming. Geen gevalideerde verspreidingsberekening of vaststelling van de emissiebron. De herkomstsector zoekt geregistreerde REV-activiteiten. De verspreidingssector zoekt objecten in de aangesloten vectorbronnen.</Notice>
         <Field label="Openingshoek in graden"><input required type="number" min="1" max="180" value={angle} onChange={e=>setAngle(Number(e.target.value))}/></Field>
-        <button type="button" disabled={!location||weatherLoading} onClick={refreshWeather}>{weatherLoading?'Wind ophalen…':'Windmodel op locatie ophalen'}</button>
+        <button type="button" disabled={weatherLoading} onClick={refreshWeather}>{weatherLoading?'Wind ophalen…':'Windmodel op locatie ophalen'}</button>
         {weatherError&&<Notice>{weatherError}</Notice>}
         {wind&&<p className="help">Open-Meteo · {dateTime(wind.at)} · uit {wind.direction}° · naar {downwind(wind.direction)}°</p>}
       </>}
-      <button className="primary" disabled={!location||busy||(mode!=='circle'&&!wind)}>{busy?'Bronnen onderzoeken…':'Omgeving analyseren'}</button>
+      <button className="primary" disabled={busy||(mode!=='circle'&&!wind)}>{busy?'Bronnen onderzoeken…':'Omgeving analyseren'}</button>
       {busy&&<button type="button" onClick={cancel}>Analyse annuleren</button>}
     </form>
   return <>
+    <div className="location-mini"><MapPin size={16}/>Incidentlocatie · {address&&address!==coordinateLabel(location)?address+' · ':''}{coordinateLabel(location)}</div>
     {!analysis&&form}
     {error&&<Notice>{error}</Notice>}
     {analysis&&<>

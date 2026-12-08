@@ -3,6 +3,7 @@
 ## Vaste incidentlocatie
 
 - Zet een incidentlocatie vast met de zwevende kaartknop. De kaartselectie en de opgeslagen locatie van het incident kunnen onafhankelijk worden gebruikt.
+- De omgevingsanalyse en het bijbehorende windmodel gebruiken de vastgezette incidentlocatie als onderzoekspunt.
 
 ## Waterincidentanalyse
 

@@ -171,19 +171,34 @@ test('adresresultaat, klacht, meteorologie en incidentrapport',async({page})=>{
   await expect(report.getByText('Testlocatie Utrecht',{exact:true})).toBeVisible()
   await expect(report.getByText('14 km/u uit 270°',{exact:true})).toBeVisible()
 })
-test('bovenwindse REV-inschatting en eigen kaartprofiel',async({page})=>{
+test('bovenwindse REV-inschatting volgt het vaste incidentpunt en eigen kaartprofielen werken',async({page})=>{
   const now=new Date().toISOString().slice(0,16)
-  await page.route('https://api.open-meteo.com/**',route=>route.fulfill({json:{
-    current:{time:now,wind_speed_10m:14,wind_gusts_10m:21,wind_direction_10m:270,temperature_2m:10,precipitation:0,relative_humidity_2m:75},
-    hourly:{time:[]},
-  }}))
+  const search=async (coordinates:string)=>{
+    await page.getByLabel('Zoek adres, postcode of coördinaten').fill(coordinates)
+    await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  }
+  const mobile=(page.viewportSize()?.width??0)<930
+  await page.route('https://api.open-meteo.com/**',route=>{
+    const params=new URL(route.request().url()).searchParams
+    expect([params.get('latitude'),params.get('longitude')]).toEqual(['52.092','5.121'])
+    return route.fulfill({json:{
+      current:{time:now,wind_speed_10m:14,wind_gusts_10m:21,wind_direction_10m:270,temperature_2m:10,precipitation:0,relative_humidity_2m:75},
+      hourly:{time:[]},
+    }})
+  })
   await page.route('https://rev-portaal.nl/geoserver/wfs?**',route=>route.fulfill({json:{type:'FeatureCollection',features:[
     {type:'Feature',properties:{naam:'Testlocatie west'},geometry:{type:'Point',coordinates:[5.118,52.092]}},
     {type:'Feature',properties:{naam:'Testlocatie oost'},geometry:{type:'Point',coordinates:[5.124,52.092]}},
   ]}}))
-  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.092, 5.121')
-  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await search('52.092, 5.121')
   await page.getByRole('button',{name:'Omgevingsanalyse',exact:true}).click()
+  await expect(page.getByText('Plaats eerst een incidentlocatie met de zwevende knop op de kaart.')).toBeVisible()
+  await expect(page.getByRole('button',{name:'Omgeving analyseren'})).toHaveCount(0)
+  if(mobile)await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
+  await pinSelection(page)
+  await search('52.121, 5.201')
+  await page.getByRole('button',{name:'Omgevingsanalyse',exact:true}).click()
+  await expect(page.locator('.location-mini')).toContainText('52.09200, 5.12100')
   await page.getByLabel('Analysevorm').selectOption('upwind')
   await page.getByRole('button',{name:'Windmodel op locatie ophalen'}).click()
   await page.getByRole('button',{name:'Omgeving analyseren'}).click()
@@ -191,6 +206,14 @@ test('bovenwindse REV-inschatting en eigen kaartprofiel',async({page})=>{
   await expect(page.getByRole('heading',{name:'Aandachtspunten gevonden'})).toBeVisible()
   await expect(page.getByText('Dichtstbij', {exact:false})).toBeVisible()
   await expect(page.getByText('Testlocatie oost',{exact:true})).toHaveCount(0)
+  await search('52.130, 5.190')
+  await expect(page.getByText('Testlocatie west',{exact:true})).toBeVisible()
+  if(mobile)await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
+  await page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true}).click()
+  await page.getByRole('button',{name:'Gebruik geselecteerde locatie',exact:true}).click()
+  await page.getByRole('button',{name:'Omgevingsanalyse',exact:true}).click()
+  await expect(page.locator('.location-mini')).toContainText('52.13000, 5.19000')
+  await expect(page.getByText('Testlocatie west',{exact:true})).toHaveCount(0)
   await page.getByRole('button',{name:'Kaartlagen',exact:true}).click()
   await page.getByLabel('Kaartprofiel',{exact:true}).selectOption('kaart-water')
   await page.getByRole('button',{name:'Activeer profiel',exact:true}).click()
