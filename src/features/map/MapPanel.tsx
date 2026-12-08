@@ -27,14 +27,18 @@ import type {WindVector} from '../weather/windField'
 import {createWindLayer} from '../weather/windLayer'
 import type {Vehicle} from '../transit'
 import {transitStyles,updateTransitMarkers,vehicleKey} from './transitLayer'
+import {EnvironmentObjectCard} from './EnvironmentObjectCard'
+import {environmentGroups,type EnvironmentMarker} from '../summarizeEnvironment'
 export type Tool='point'|'line'|'polygon'|'circle'|'distance'|'area'|'effect-polygon'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number}; gps:(onLocated?:()=>void)=>void;
   windPoints:()=>Coordinate[];
+  showEnvironmentObject:(item:EnvironmentMarker)=>void; showEnvironmentArea:()=>void;
   clear:()=>void; exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
   incidentLocation?:Coordinate; onPlaceIncident?:(position:Coordinate)=>void;
-  areas:Area[]; searchRing:{center:Coordinate;radius:number;direction?:number;angle?:number}|null; results:Coordinate[]; weather:{position:Coordinate;direction:number;speed:string}[];
+  areas:Area[]; searchRing:{center:Coordinate;radius:number;direction?:number;angle?:number}|null;
+  analysisAt?:string; results:EnvironmentMarker[]; onEnvironmentPopup:()=>void; weather:{position:Coordinate;direction:number;speed:string}[];
   stationMarker?:{position:Coordinate;label:string}|null;
   waterOverlay?:WaterOverlay|null;
   vehicles:Vehicle[];
@@ -45,6 +49,10 @@ type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>vo
 const style=(color:string,fill:string)=>new Style({stroke:new Stroke({color,width:2}),fill:new Fill({color:fill}),image:new Dot({radius:6,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:2})})})
 const userStyle=style('#087f70','#087f7038')
 const resultStyle=style('#6d41b8','#6d41b830')
+const environmentMarkerStyles=new globalThis.Map(environmentGroups.map(group=>[group.id,[
+  new Style({image:new Dot({radius:7,fill:new Fill({color:group.color}),stroke:new Stroke({color:'#fff',width:2})}),zIndex:4}),
+  new Style({image:new Dot({radius:10,fill:new Fill({color:group.color}),stroke:new Stroke({color:'#142b3e',width:3})}),zIndex:9}),
+]]))
 const selectedStyle=new Style({image:new Dot({radius:9,fill:new Fill({color:'#087f70'}),stroke:new Stroke({color:'#ffffff',width:3})})})
 const incidentStyle=new Style({
   image:new RegularShape({points:4,radius:14,fill:new Fill({color:'#ae2241'}),stroke:new Stroke({color:'#fff',width:3})}),
@@ -101,7 +109,9 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const [rotation,setRotation]=useState(0)
   const [accuracy,setAccuracy]=useState<number>()
   const [pickedVehicle,setPickedVehicle]=useState<string>()
+  const [pickedEnvironment,setPickedEnvironment]=useState<{at:string;item:EnvironmentMarker;nearby:EnvironmentMarker[]}>()
   const vehicle=pickedVehicle?props.vehicles.find(item=>vehicleKey(item)===pickedVehicle):undefined
+  const environmentObject=pickedEnvironment&&pickedEnvironment.at===props.analysisAt?pickedEnvironment:undefined
   const watch=useRef<number|undefined>(undefined)
   const gpsRequest=useRef(0)
   const go=(p:Coordinate,z?:number)=>{
@@ -166,6 +176,23 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         if(p.every(Number.isFinite)&&Math.abs(p[0])<=180&&Math.abs(p[1])<=85)positions.set(p.join(','),p)
       }
       return [...positions.values()]
+    },
+    showEnvironmentObject:(item)=>{
+      const at=values.current.analysisAt
+      if(!at)return
+      setPickedVehicle(undefined)
+      setPickedEnvironment({at,item,nearby:[item]})
+      go(item.position,17)
+    },
+    showEnvironmentArea:()=>{
+      const area=values.current.searchRing
+      if(!area)return
+      setPickedEnvironment(undefined)
+      setPickedVehicle(undefined)
+      const view=mapRef.current?.getView()
+      view?.cancelAnimations()
+      view?.fit(new Polygon([ring(area.center,area.radius,area.direction,area.angle).map(point=>fromLonLat(point))]),
+        {padding:[65,54,94,34],maxZoom:17})
     },
     exportFeatures:(areasOnly=false)=>{
       const combined=[...drawings.current.getFeatures(),...overlays.current.getFeatures().filter(f=>f.get('kind')==='aandachtsgebied')]
@@ -240,13 +267,26 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       if(values.current.tool||!values.current.onPlaceIncident)return
       placementEvent=e.originalEvent
       setPickedVehicle(undefined)
+      setPickedEnvironment(undefined)
       values.current.onPlaceIncident(toLonLat(e.coordinate) as Coordinate)
     })
     map.on('dblclick',e=>{if(e.originalEvent===placementEvent)return false})
     map.on('singleclick',e=>{
       if(values.current.tool||values.current.onPlaceIncident||e.originalEvent===placementEvent)return
-      const vehicle=map.forEachFeatureAtPixel(e.pixel,feature=>feature.get('vehicle') as Vehicle|undefined,{hitTolerance:6})
+      const nearby:EnvironmentMarker[]=[]
+      const vehicle=map.forEachFeatureAtPixel(e.pixel,feature=>{
+        const item=feature.get('environmentObject') as EnvironmentMarker|undefined
+        if(item&&!nearby.some(marker=>marker.markerId===item.markerId))nearby.push(item)
+        return feature.get('vehicle') as Vehicle|undefined
+      },{hitTolerance:6})
       setPickedVehicle(vehicle?vehicleKey(vehicle):undefined)
+      const at=values.current.analysisAt
+      if(!vehicle&&at&&nearby.length){
+        setPickedEnvironment({at,item:nearby[0],nearby})
+        values.current.onEnvironmentPopup()
+        return
+      }
+      setPickedEnvironment(undefined)
       if(!vehicle)values.current.onSelect(toLonLat(e.coordinate) as Coordinate)
     })
     map.on('moveend',()=>{const v=map.getView();setRotation(v.getRotation());values.current.onView(toLonLat(v.getCenter()!) as Coordinate)})
@@ -340,7 +380,14 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       source.addFeature(feature)
     })
     if(props.searchRing){const {center,radius,direction=0,angle=360}=props.searchRing;const f=shape(center,radius,direction,angle);f.setStyle(resultStyle);source.addFeature(f)}
-    props.results.forEach(p=>{const f=new Feature(new Point(fromLonLat(p)));f.setStyle(resultStyle);source.addFeature(f)})
+    const activeMarker=environmentObject?.item
+    const markers=activeMarker&&!props.results.some(item=>item.markerId===activeMarker.markerId)?[...props.results,activeMarker]:props.results
+    markers.forEach(item=>{
+      const marker=new Feature(new Point(fromLonLat(item.position)))
+      marker.set('environmentObject',item)
+      marker.setStyle(environmentMarkerStyles.get(item.group.id)?.[item.markerId===activeMarker?.markerId?1:0])
+      source.addFeature(marker)
+    })
     if(props.waterOverlay){
       const {result,focus}=props.waterOverlay
       const searchArea=shape(result.center,result.radius,0,360)
@@ -378,7 +425,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       ])
       source.addFeature(f)
     })
-  },[props.selected,props.incidentLocation,props.areas,props.searchRing,props.results,props.weather,props.stationMarker,props.waterOverlay])
+  },[props.selected,props.incidentLocation,props.areas,props.searchRing,props.results,props.weather,props.stationMarker,props.waterOverlay,environmentObject])
   useEffect(()=>{
     if(mapRef.current)return updateTransitMarkers(mapRef.current,transitSource.current,props.vehicles)
   },[props.vehicles])
@@ -392,6 +439,8 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const zoomBy=(step:number)=>{const v=mapRef.current?.getView();if(v)v.setZoom((v.getZoom()??10)+step)}
   return <div className="map-shell">
     <div ref={node} className={'map'+(props.onPlaceIncident?' placing-incident':'')} aria-label="Interactieve kaart" tabIndex={0}/>
+    {environmentObject&&<EnvironmentObjectCard item={environmentObject.item} nearby={environmentObject.nearby} units={props.config.units}
+      select={item=>setPickedEnvironment({...environmentObject,item})} close={()=>setPickedEnvironment(undefined)}/>}
     {vehicle&&<section className="vehicle-card" aria-label="Voertuiginformatie" aria-live="polite">
       <header>{vehicle.mode==='bus'?<BusFront size={19}/>:<TrainFront size={19}/>}<strong>{vehicle.label}</strong>
         <button className="plain" aria-label="Voertuiginformatie sluiten" onClick={()=>setPickedVehicle(undefined)}><X size={17}/></button>

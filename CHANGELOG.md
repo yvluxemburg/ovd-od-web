@@ -1,5 +1,9 @@
 # Changelog
 
+## Leesbare omgevingsanalyse
+
+- Analyse en kaart gebruiken dezelfde kleuren per categorie. Open broninformatie, afstand en objectdetails via een kaartpunt of de resultatenlijst.
+
 ## Vaste incidentlocatie
 
 - Zet een incidentlocatie vast met de zwevende kaartknop. De kaartselectie en de opgeslagen locatie van het incident kunnen onafhankelijk worden gebruikt.

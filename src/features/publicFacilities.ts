@@ -4,10 +4,10 @@ import {json,query} from '../services/network'
 import type {Coverage,Result} from './environment'
 import {distance} from './geometry'
 
-export const facilityGroups={
-  schools:{label:'Scholen (OSM)',type:'School'},
-  childcare:{label:'Kinderopvang (OSM)',type:'Kinderopvang'},
-  care:{label:'Zorglocaties (OSM)',type:'Zorglocatie'},
+const facilityGroups={
+  schools:'School',
+  childcare:'Kinderopvang',
+  care:'Zorglocatie',
 } as const
 type Facility=keyof typeof facilityGroups
 type SourcePoint={lat?:number;lon?:number;center?:{lat:number;lon:number};tags?:Record<string,string>}
@@ -20,6 +20,7 @@ function category(tags:Record<string,string>):Facility|undefined{
   if(['hospital','clinic','nursing_home'].includes(tags.amenity)||['hospital','clinic','nursing_home'].includes(tags.healthcare)
     ||tags.amenity==='social_facility'&&['nursing_home','assisted_living'].includes(tags.social_facility))return 'care'
 }
+const facilityType=new Map(Object.entries({hospital:'Ziekenhuis',clinic:'Kliniek',nursing_home:'Verpleeghuis',assisted_living:'Woonzorglocatie',kindergarten:'Peuter- of kleuteropvang'}))
 
 export async function queryPublicFacilities(center:Coordinate,radius:number,polygon:number[][],signal:AbortSignal){
   if(radius>5000)return {results:[],coverage:errorCoverage('OSM-voorzieningen worden bevraagd tot 5 km.')}
@@ -54,7 +55,8 @@ export async function queryPublicFacilities(center:Coordinate,radius:number,poly
       const key=[layerId,name,...position.map(p=>p.toFixed(5))].join('|')
       if(meters>radius||!booleanIntersects(area,geometry)||seen.has(key))continue
       seen.add(key)
-      results.push({layerId,type:facilityGroups[layerId].type,name,position,meters,source,updated:'Onbekend',geometry})
+      const type=[tags.healthcare,tags.social_facility,tags.amenity].map(tag=>facilityType.get(tag)).find(Boolean)??facilityGroups[layerId]
+      results.push({layerId,type,name,position,meters,source,updated:'Onbekend',geometry})
     }
     const coverage:Coverage[]=Object.keys(facilityGroups).map(layerId=>({layerId,source,updated,coverage:'partial',
       status:limited?'Deelresultaat · bronlimiet of onderbroken bevraging.':'OSM-selectie · dekking varieert, kaartpunten kunnen bij benadering liggen.'}))

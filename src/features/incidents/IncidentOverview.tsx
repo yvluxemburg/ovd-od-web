@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import type {Config,Coordinate,Profile} from '../../config'
+import type {Config,Profile} from '../../config'
 import {Field,Notice} from '../../components/common'
 import {isStale,type Weather} from '../../services/sources'
 import type {Incident} from '../../storage'
@@ -7,12 +7,12 @@ import type {Analysis} from '../environment'
 import {displayDistance,compass,downwind} from '../geometry'
 import {LocationContext} from '../LocationContext'
 import {dateTime} from '../reports'
-import {summarizeEnvironment} from '../summarizeEnvironment'
+import {environmentObjectType,summarizeEnvironment,type EnvironmentMarker} from '../summarizeEnvironment'
 import {windSpeed} from '../weather/WeatherPanel'
 
 export function IncidentOverview({incident,profile,config,weather,analysis,clock,busy,offline,weatherError,analysisError,refresh,focus,openAnalysis,openWater,openLog}:{
   incident:Incident;profile?:Profile;config:Config;weather:Weather|null;analysis:Analysis|null;clock:number;busy:boolean;offline:boolean;
-  weatherError:string;analysisError:string;refresh:(radius:number)=>Promise<void>;focus:(position:Coordinate)=>void;openAnalysis:()=>void;openWater:()=>void;openLog:()=>void;
+  weatherError:string;analysisError:string;refresh:(radius:number)=>Promise<void>;focus:(item:EnvironmentMarker)=>void;openAnalysis:()=>void;openWater:()=>void;openLog:()=>void;
 }){
   const [radius,setRadius]=useState(config.distances.includes(500)?500:config.distances[0])
   const [revision,setRevision]=useState(0)
@@ -47,7 +47,7 @@ export function IncidentOverview({incident,profile,config,weather,analysis,clock
         <dl className="incident-partners">{summary.attention.map(group=>{
           const nearest=group.objects[0]
           return <div key={group.id}><dt>{group.label}</dt><dd>
-            {nearest?<button className="plain link" onClick={()=>focus(nearest.position)}>{nearest.name||nearest.type} · {displayDistance(nearest.meters,config.units)}</button>:<span>{group.coverage==='returned'?'Geen treffer in de bevraagde selectie':group.coverage==='partial'?'Geen treffer in het deelresultaat':'Bron onbeschikbaar of buiten bereik'}</span>}
+            {nearest?<button className="plain link" onClick={()=>focus(nearest)}>{nearest.name||environmentObjectType(nearest)} · {displayDistance(nearest.meters,config.units)}</button>:<span>{group.coverage==='returned'?'Geen treffer in de bevraagde selectie':group.coverage==='partial'?'Geen treffer in het deelresultaat':'Bron onbeschikbaar of buiten bereik'}</span>}
             <small>{group.source??'Bron'} · {group.coverage==='returned'?'bevraagde selectie':group.status}</small>
             {nearest&&<small>Objectstand {nearest.updated==='Onbekend'?'onbekend':dateTime(nearest.updated)}</small>}
             {group.updated&&<small>Bronstand {dateTime(group.updated)}</small>}

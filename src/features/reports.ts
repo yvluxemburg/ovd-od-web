@@ -25,8 +25,8 @@ export const dateTime=(s:string)=>s?new Date(s).toLocaleString('nl-NL'):'—'
 export const logRows=(incident:Incident)=>[['ID','Tijdstip','Categorie','Notitie','Correctie op'],...incident.log.map(e=>[e.id,e.at,e.category,e.text,e.correctionOf])]
 export const resultRows=(analysis:Analysis)=>[
   ...(analysis.sector?[['Indicatieve sector',analysis.sector.mode==='upwind'?'Herkomst':'Verspreiding'],['Richting naar (°)',analysis.sector.direction],['Openingshoek (°)',analysis.sector.angle],['Open-Meteo modeltijd',analysis.sector.weatherAt],['Doel','Eerste beeldvorming'],[]]:[]),
-  ['Type','Naam','Afstand (m)','Lengtegraad','Breedtegraad','Bron','Actualiteit'],
-  ...analysis.results.map(r=>[r.type,r.name,r.meters,...r.position,r.source,r.updated]),
+  ['Type','Naam','Afstand (m)','Lengtegraad','Breedtegraad','Bron','Actualiteit','Bron-ID'],
+  ...analysis.results.map(r=>[r.type,r.name,r.meters,...r.position,r.source,r.updated,r.reference]),
   [],['Dekking','Bron','Status'],...analysis.coverage.map(c=>['Bronstatus',c.source,c.status])]
 export function reportRows(config:Config,incident:Incident,weather:Weather|null,analysis:Analysis|null){
   return [

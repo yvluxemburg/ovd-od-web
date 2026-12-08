@@ -9,6 +9,7 @@ import {analysisFeatures,asCsv,asJson,clickDownload,dateTime,resultRows} from '.
 import {isStale,type Weather} from '../services/sources'
 import {LocationContext} from './LocationContext'
 import {EnvironmentOverview} from './EnvironmentOverview'
+import type {EnvironmentGroupId,EnvironmentMarker} from './summarizeEnvironment'
 export function ToolsPanel({location,address,tool,setTool,measurement,map,status,areas,openAreas}:{location:Coordinate|null;address:string;tool:Tool;
   setTool:(t:Tool)=>void;measurement:string;map:MapApi|null;status:(s:string)=>void;areas:Area[];openAreas:()=>void}){
   const [info,setInfo]=useState<string[]>([])
@@ -39,8 +40,9 @@ export function ToolsPanel({location,address,tool,setTool,measurement,map,status
     <button className="outline-wide" onClick={openAreas}>Indicatieve aandachtsgebieden ({areas.length})</button>
   </>
 }
-export function AnalysisPanel({location,address,config,analysis,busy,error,run,cancel,focus,weather,refreshWeather,weatherLoading,weatherError}:{location:Coordinate|null;address:string;config:Config;analysis:Analysis|null;
-  busy:boolean;error:string;run:(m:number,sector?:WindSector)=>void;cancel:()=>void;focus:(p:Coordinate)=>void;
+export function AnalysisPanel({location,address,config,analysis,busy,error,run,cancel,focus,showArea,expandedMapGroups,toggleMapGroup,weather,refreshWeather,weatherLoading,weatherError}:{location:Coordinate|null;address:string;config:Config;analysis:Analysis|null;
+  busy:boolean;error:string;run:(m:number,sector?:WindSector)=>void;cancel:()=>void;focus:(item:EnvironmentMarker)=>void;
+  showArea:()=>void;expandedMapGroups:EnvironmentGroupId[];toggleMapGroup:(id:EnvironmentGroupId)=>void;
   weather:Weather|null;refreshWeather:()=>void;weatherLoading:boolean;weatherError:string}){
   const [preset,setPreset]=useState(String(config.distances.includes(500)?500:config.distances[0]))
   const [custom,setCustom]=useState('500')
@@ -76,7 +78,8 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
     {analysis&&<>
       <p className="help">{coordinateLabel(analysis.center)} · {displayDistance(analysis.radius,config.units)} · {dateTime(analysis.at)}</p>
       {analysis.sector&&<Notice>Indicatieve {analysis.sector.mode==='upwind'?'herkomstsector':'verspreidingssector'} naar {analysis.sector.direction}° · {analysis.sector.angle}° openingshoek · modeltijd {dateTime(analysis.sector.weatherAt)}.</Notice>}
-      <EnvironmentOverview key={analysis.at} analysis={analysis} units={config.units} focus={focus}/>
+      <EnvironmentOverview key={analysis.at} analysis={analysis} units={config.units} focus={focus} showArea={showArea}
+        expandedMapGroups={expandedMapGroups} toggleMapGroup={toggleMapGroup}/>
       <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage,sector:analysis.sector})}>GeoJSON</button></ActionRow>
       <details className="card"><summary>Brondekking en beperkingen</summary>
         {analysis.coverage.map(c=><p key={c.source}>{c.source} <small>{c.status}</small></p>)}

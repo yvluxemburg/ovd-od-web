@@ -10,13 +10,16 @@
 .environment-summary p:last-child{margin-bottom:0}
 .environment-groups,.environment-details{display:grid;gap:7px}
 .environment-item{padding:9px 10px;background:var(--surface);border:1px solid var(--border);border-radius:8px}
-.environment-item-title{display:flex;align-items:baseline;gap:6px;justify-content:space-between}
-.environment-item-title small{flex-shrink:0;color:var(--sub)}
+.environment-item-title{display:flex;align-items:baseline;gap:6px 12px;justify-content:space-between;flex-wrap:wrap}
+.environment-item-title strong{display:flex;align-items:center;gap:8px}
+.environment-item-title small{color:var(--sub)}
+.environment-dot{display:inline-block;width:14px;height:14px;flex:0 0 14px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 0 1px #526777}
+.environment-actions{display:flex;flex-wrap:wrap;gap:0 12px}
+.environment-actions button{min-height:44px;padding-inline:0;text-align:left}
 .environment-found{border-left:4px solid #b96822}
 .environment-count{font-variant-numeric:tabular-nums;margin:5px 0}
-.environment-item>.link{min-height:33px;padding-left:0}
 .environment-details>.result-row{justify-content:flex-start}
-.environment-details>.result-row span{flex:1}
+.environment-details>.result-row span:not(.environment-dot){flex:1}
 body{margin:0}
 button,input,textarea,select{font:inherit}
 button,a.button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 11px;text-decoration:none;cursor:pointer;font-weight:650;font-size:13px;line-height:1.2}
@@ -74,6 +77,14 @@ h3{font-size:14px}h4{font-size:11px}
 .vehicle-card{position:absolute;z-index:3;left:15px;bottom:112px;width:min(290px,calc(100% - 78px));padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:var(--shadow);overflow-wrap:anywhere}
 .vehicle-card header{display:flex;align-items:center;gap:8px}.vehicle-card header button{margin-left:auto;min-width:36px}
 .vehicle-card p{margin:4px 0}.vehicle-card small{color:var(--sub)}
+.environment-object-card{bottom:112px;width:min(330px,calc(100% - 78px));max-height:calc(100% - 178px);overflow:auto;font-size:13px}
+.environment-object-card header strong{min-width:0}
+.environment-nearby{display:grid;gap:4px;margin:9px 0;font-weight:650}
+.environment-nearby select{min-width:0;width:100%}
+.environment-object-data{display:grid;gap:6px;margin:9px 0 0}
+.environment-object-data div{display:grid;gap:1px}
+.environment-object-data dt{color:var(--sub);font-size:11px}
+.environment-object-data dd{margin:0}
 .incident-partners{display:grid;gap:8px;margin:0}
 .incident-partners>div{padding-block:7px;border-bottom:1px solid var(--border)}
 .incident-partners dt{font-weight:700}

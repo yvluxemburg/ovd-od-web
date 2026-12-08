@@ -171,6 +171,60 @@ test('adresresultaat, klacht, meteorologie en incidentrapport',async({page})=>{
   await expect(report.getByText('Testlocatie Utrecht',{exact:true})).toBeVisible()
   await expect(report.getByText('14 km/u uit 270°',{exact:true})).toBeVisible()
 })
+test('omgevingspunten tonen kleuren, gewone namen en details op de kaart',async({page},testInfo)=>{
+  const coordinates=[5.123,52.093]
+  await page.route(/api\.pdok\.nl\/.*\/items\?/,route=>route.fulfill({json:{type:'FeatureCollection',features:[]}}))
+  await page.route(/service\.pdok\.nl\/.*\/wfs\//,route=>route.fulfill({json:{type:'FeatureCollection',features:[]}}))
+  await page.route('https://ovp.dresel.systems/**',route=>route.fulfill({json:{elements:[
+    {lon:coordinates[0],lat:coordinates[1],tags:{name:'Voorbeeldschool',amenity:'school'}},
+    {lon:coordinates[0],lat:coordinates[1],tags:{name:'Voorbeeldzorg',amenity:'nursing_home'}},
+  ]}}))
+  await page.route('https://rev-portaal.nl/geoserver/wfs?**',route=>{
+    const type=new URL(route.request().url()).searchParams.get('typeNames')
+    return route.fulfill({json:{type:'FeatureCollection',features:type==='rev_public:kgl_public'?[{
+      type:'Feature',id:'kgl-demo',geometry:{type:'Point',coordinates},
+      properties:{categorie_kwetsbaarheid:'zeer kwetsbaar',meest_kwetsbare_gebruiksfunctie:'gezondheidszorgfunctie',
+        tijdstip_registratie:'2026-02-01T10:00:00Z'},
+    }]:[]}})
+  })
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.092, 5.121')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
+  await page.getByRole('button',{name:'Omgevingsanalyse',exact:true}).click()
+  await page.getByRole('button',{name:'Omgeving analyseren'}).click()
+  await expect(page.getByRole('heading',{name:'Aandachtspunten gevonden'})).toBeVisible({timeout:20000})
+  const detail=page.getByRole('region',{name:'Informatie over kaartpunt'})
+  const schools=page.locator('.environment-item').filter({has:page.getByText('Scholen',{exact:true})})
+  const care=page.locator('.environment-item').filter({has:page.getByText('Zorglocaties',{exact:true})})
+  await expect(schools).toContainText('1 van 1 op de kaart')
+  await expect(care).toContainText('1 van 1 op de kaart')
+  const schoolColor=await schools.locator('.environment-dot').getAttribute('style')
+  const careColor=await care.locator('.environment-dot').getAttribute('style')
+  expect(schoolColor).not.toBe(careColor)
+  await schools.getByRole('button',{name:'Scholen – locaties bekijken',exact:true}).click()
+  await schools.getByRole('button',{name:/Voorbeeldschool/}).click()
+  await expect(detail).toContainText('Voorbeeldschool')
+  await expect(detail.locator('.environment-dot')).toHaveAttribute('style',schoolColor!)
+  await detail.getByRole('button',{name:'Kaartpuntinformatie sluiten'}).click()
+  const map=page.getByLabel('Interactieve kaart')
+  await expect(async()=>{
+    const box=await map.boundingBox()
+    if(!box)throw Error('Kaartvlak ontbreekt')
+    const position={x:box.width/2,y:box.height/2}
+    if(testInfo.project.use.hasTouch)await map.tap({position})
+    else await map.click({position})
+    await expect(detail.getByLabel('Kaartpunten op deze plek (3)')).toBeVisible({timeout:1500})
+  }).toPass({timeout:8000,intervals:[300,700]})
+  await detail.getByLabel('Kaartpunten op deze plek (3)').selectOption({label:'Verpleeghuis · Voorbeeldzorg'})
+  await expect(detail).toContainText('Afstand vanaf incident')
+  await expect(detail).toContainText('OpenStreetMap')
+  await expect(detail.locator('.environment-dot')).toHaveAttribute('style',careColor!)
+  await detail.getByLabel('Kaartpunten op deze plek (3)').selectOption({label:'Geregistreerde kwetsbare plek'})
+  await expect(detail).toContainText('zeer kwetsbaar')
+  await expect(detail).toContainText('Gezondheidszorg')
+  await expect(detail).toContainText('kgl-demo')
+  await expect(page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})).toHaveAttribute('title','Incidentlocatie · 52.09200, 5.12100')
+})
 test('bovenwindse REV-inschatting volgt het vaste incidentpunt en eigen kaartprofielen werken',async({page})=>{
   const now=new Date().toISOString().slice(0,16)
   const search=async (coordinates:string)=>{

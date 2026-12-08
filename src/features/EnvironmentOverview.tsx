@@ -1,13 +1,14 @@
 import {useEffect,useRef,useState} from 'react'
-import {AlertTriangle,ArrowUpRight,MapPin} from 'lucide-react'
-import type {Config,Coordinate} from '../config'
-import type {Analysis, Result} from './environment'
-import {summarizeEnvironment,type EnvironmentSection} from './summarizeEnvironment'
-import {coordinateLabel,displayDistance} from './geometry'
+import {AlertTriangle,ArrowUpRight} from 'lucide-react'
+import type {Config} from '../config'
+import type {Analysis} from './environment'
+import {environmentMapCount,environmentObjectType,summarizeEnvironment,type EnvironmentGroupId,type EnvironmentMarker,type EnvironmentSection} from './summarizeEnvironment'
+import {displayDistance} from './geometry'
 
-const coverageLabels={returned:'Bron bevraagd',partial:'Deelresultaat',unavailable:'Geen dekking','outside-scope':'Buiten zoekopdracht'}
+const coverageLabels={returned:'Bron geraadpleegd',partial:'Onvolledig overzicht',unavailable:'Bron niet beschikbaar','outside-scope':'Buiten zoekopdracht'}
 
-export function EnvironmentOverview({analysis,units,focus}:{analysis:Analysis;units:Config['units'];focus:(position:Coordinate)=>void}){
+export function EnvironmentOverview({analysis,units,focus,showArea,expandedMapGroups,toggleMapGroup}:{analysis:Analysis;units:Config['units'];
+  focus:(item:EnvironmentMarker)=>void;showArea:()=>void;expandedMapGroups:EnvironmentGroupId[];toggleMapGroup:(id:EnvironmentGroupId)=>void}){
   const [expanded,setExpanded]=useState('')
   const [showAll,setShowAll]=useState(false)
   const summary=useRef<HTMLElement>(null)
@@ -17,8 +18,12 @@ export function EnvironmentOverview({analysis,units,focus}:{analysis:Analysis;un
   const section=(group:EnvironmentSection)=>{
     const distance=group.objects[0]?.meters
     const reveal=expanded===group.id
+    const allOnMap=expandedMapGroups.includes(group.id)
+    const count=environmentMapCount(group,allOnMap)
+    const canToggle=environmentMapCount(group,false)<group.objects.length
     return <article className={'environment-item'+(group.priority&&group.objects.length?' environment-found':'')} key={group.id}>
-      <div className="environment-item-title"><strong>{group.label}</strong><small>{coverageLabels[group.coverage]}</small></div>
+      <div className="environment-item-title"><strong><span className="environment-dot" aria-hidden="true" style={{backgroundColor:group.color}}/>{group.label}</strong><small>{coverageLabels[group.coverage]}</small></div>
+      <p className="help">{group.description}</p>
       {group.objects.length>0?<p className="environment-count">
         {group.objects.length} {group.coverage==='partial'?'in deelresultaat':'gevonden'}
         {distance!==undefined&&<> · {distance===0?'Raakt onderzoekslocatie':'Dichtstbij '+displayDistance(distance,units)}</>}
@@ -26,11 +31,19 @@ export function EnvironmentOverview({analysis,units,focus}:{analysis:Analysis;un
       {group.priority&&group.objects[0]?.name&&<p className="help">{group.objects[0].name}</p>}
       {group.source&&<p className="help">{group.source}{group.updated&&' · bronstand '+new Date(group.updated).toLocaleString('nl-NL')}</p>}
       {group.objects.length>0&&group.coverage!=='returned'&&<p className="help">{group.status}</p>}
-      {group.objects.length>0&&<button className="plain link" aria-expanded={reveal} onClick={()=>{
-        setExpanded(reveal?'':group.id);setShowAll(false)
-      }}>{reveal?'Objectdetails sluiten':'Objectdetails bekijken'}</button>}
+      {group.objects.length>0&&<>
+        <p className="help">{count} van {group.objects.length} op de kaart</p>
+        <div className="environment-actions">
+          <button className="plain link" aria-expanded={reveal} aria-label={group.label+' – '+(reveal?'locaties verbergen':'locaties bekijken')} onClick={()=>{
+            setExpanded(reveal?'':group.id);setShowAll(false)
+          }}>{reveal?'Locaties verbergen':'Locaties bekijken'}</button>
+          {canToggle&&<button className="plain link" aria-pressed={allOnMap}
+            aria-label={group.label+' – '+(allOnMap?'extra punten verbergen':'alle punten op de kaart')}
+            onClick={()=>toggleMapGroup(group.id)}>{allOnMap?'Extra punten verbergen':'Alle punten op de kaart'}</button>}
+        </div>
+      </>}
       {reveal&&<div className="environment-details">
-        {(showAll?group.objects:group.objects.slice(0,12)).map((r,i)=><ResultRow key={i} item={r} units={units} focus={focus}/>)}
+        {(showAll?group.objects:group.objects.slice(0,12)).map(r=><ResultRow key={r.markerId} item={r} units={units} focus={focus}/>)}
         {!showAll&&group.objects.length>12&&<button onClick={()=>setShowAll(true)}>Toon alle {group.objects.length} objecten in deze categorie</button>}
       </div>}
     </article>
@@ -39,8 +52,10 @@ export function EnvironmentOverview({analysis,units,focus}:{analysis:Analysis;un
   return <>
     <section ref={summary} className={'card environment-summary'+(hasAttention?' environment-found':'')}>
       <div className="card-heading"><AlertTriangle size={18}/><h3>{headline}</h3></div>
-      <p>{limited?'Het bronbeeld is beperkt. Controleer onvolledige of ontbrekende bronnen hieronder.':'De getoonde bronnen zijn binnen de zoekopdracht bevraagd.'}</p>
-      <p className="help">Dit overzicht geeft aan wat er rond de locatie is gevonden. Risico hangt ook af van het incident, de stof en de verspreiding.</p>
+      <p>{limited?'Voor sommige categorieën ontbreken gegevens of zijn er maar gedeeltelijke resultaten.':'De getoonde bronnen zijn binnen de zoekopdracht bevraagd.'}</p>
+      <p className="help">Tik op een gekleurd kaartpunt of kies een locatie uit de lijst. Bij een gebied, weg of watergang geeft het punt de dichtstbijzijnde plek van het kaartobject weer.</p>
+      <p className="help">Wat dit voor het incident betekent, hangt ook af van de stof en de verspreiding.</p>
+      <button onClick={showArea}>Toon onderzoeksgebied op kaart</button>
     </section>
     <div className="environment-groups">{attention.map(section)}</div>
     {context.length>0&&<details className="card">
@@ -50,11 +65,14 @@ export function EnvironmentOverview({analysis,units,focus}:{analysis:Analysis;un
     </details>}
   </>
 }
-function ResultRow({item,units,focus}:{item:Result;units:Config['units'];focus:(p:Coordinate)=>void}){
-  return <button className="result-row" onClick={()=>focus(item.position)}>
-    <MapPin size={16}/><span><strong>{item.name||item.type}</strong>
-      <small>{item.meters===0?'Raakt onderzoekslocatie':displayDistance(item.meters,units)} · {coordinateLabel(item.position)}</small>
-      <small>{item.source} · actualiteit {item.updated.toLowerCase()}</small>
+function ResultRow({item,units,focus}:{item:EnvironmentMarker;units:Config['units'];focus:(item:EnvironmentMarker)=>void}){
+  const type=environmentObjectType(item)
+  const closest=item.meters===0?'Op de incidentlocatie':displayDistance(item.meters,units)
+  return <button className="result-row" onClick={()=>focus(item)}>
+    <span className="environment-dot" aria-hidden="true" style={{backgroundColor:item.group.color}}/>
+    <span><strong>{item.name||type}</strong>
+      <small>{item.name&&item.name!==type?type+' · ':''}{closest}</small>
+      {!!item.details?.length&&<small>{item.details[0].label} · {item.details[0].value}</small>}
     </span><ArrowUpRight size={14}/>
   </button>
 }

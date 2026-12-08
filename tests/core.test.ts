@@ -5,7 +5,7 @@ import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../sr
 import {isStale} from '../src/services/sources'
 import {airFreshness,latestAirMeasurement} from '../src/services/air'
 import {normalizeWaterReading,waterFreshness} from '../src/services/water'
-import {summarizeEnvironment} from '../src/features/summarizeEnvironment'
+import {environmentMapCount,summarizeEnvironment} from '../src/features/summarizeEnvironment'
 import {normalizeWindGrid} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
 describe('coördinaten en indicatieve gebieden',()=>{
@@ -45,7 +45,10 @@ describe('configuratie en uitwisseling',()=>{
     const overview=summarizeEnvironment(analysis)
     expect(overview.attention[0].objects.map(r=>r.meters)).toEqual([25,55])
     expect(overview.context.find(group=>group.id==='roads')?.objects).toHaveLength(250)
-    expect(overview.mapObjects.map(r=>r.layerId)).toEqual(['vulnerable','vulnerable'])
+    expect(overview.attention.flatMap(g=>g.objects.slice(0,environmentMapCount(g,false))).map(r=>r.layerId)).toEqual(['vulnerable','vulnerable'])
+    const roads=overview.context.find(group=>group.id==='roads')!
+    expect(environmentMapCount(roads,false)).toBe(0)
+    expect(environmentMapCount(roads,true)).toBe(250)
     expect(overview).toMatchObject({limited:true,hasAttention:true,hasCoverage:true})
     const empty=summarizeEnvironment({...analysis,results:[],coverage:[]})
     expect(empty).toMatchObject({limited:true,hasAttention:false,hasCoverage:false})

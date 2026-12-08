@@ -18,7 +18,7 @@ import type {WaterOverlay} from './services/waterIncident'
 import {TransitPanel,useTransit} from './features/transit'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
 import {analyze,type Analysis,type WindSector} from './features/environment'
-import {summarizeEnvironment} from './features/summarizeEnvironment'
+import {environmentMapCount,summarizeEnvironment,type EnvironmentGroupId,type EnvironmentMarker} from './features/summarizeEnvironment'
 import {coordinateLabel,downwind} from './features/geometry'
 import {asCsv,asJson,printReport,reportGeo,reportRows,reserveReport} from './features/reports'
 import {getWeather,isStale,resources,type Weather} from './services/sources'
@@ -71,6 +71,7 @@ export default function App(){
   const windLastRequest=useRef(0)
   const [clock,setClock]=useState(Date.now())
   const [analysis,setAnalysis]=useState<Analysis|null>(null)
+  const [expandedMapGroups,setExpandedMapGroups]=useState<EnvironmentGroupId[]>([])
   const [analysisError,setAnalysisError]=useState('')
   const [analysisBusy,setAnalysisBusy]=useState(false)
   const weatherJob=useRef<AbortController|null>(null)
@@ -217,7 +218,10 @@ export default function App(){
     analysisJob.current?.abort();setAnalysisError('')
     if(offline){setAnalysisError('Externe analysebronnen vereisen verbinding.');return}
     const request=new AbortController();analysisJob.current=request;setAnalysisBusy(true)
-    try{const results=await analyze(position,radius,cfg.layers,request.signal,sector);if(!request.signal.aborted)setAnalysis(results)}
+    try{
+      const results=await analyze(position,radius,cfg.layers,request.signal,sector)
+      if(!request.signal.aborted){setExpandedMapGroups([]);setAnalysis(results)}
+    }
     catch(e){if(!request.signal.aborted)setAnalysisError(message(e))}
     finally{if(!request.signal.aborted)setAnalysisBusy(false)}
   }
@@ -244,10 +248,25 @@ export default function App(){
   const vectors=useMemo(()=>currentWeather&&sample&&!isStale(currentWeather.current,clock)?[{position:currentWeather.position,direction:downwind(sample.direction),speed:windSpeed(sample.speed,cfg.units)}]:[],[currentWeather,sample,clock,cfg.units])
   const incidentAnalysis=analysis&&equal(analysis.center,incidentPosition)?analysis:null
   const selectedWater=waterOverlay&&equal(waterOverlay.result.center,selected)?waterOverlay:null
-  const analysisOverlay=useMemo(()=>({
-    ring:incidentAnalysis?{center:incidentAnalysis.center,radius:incidentAnalysis.radius,direction:incidentAnalysis.sector?.direction,angle:incidentAnalysis.sector?.angle}:null,
-    results:incidentAnalysis?summarizeEnvironment(incidentAnalysis).mapObjects.map(r=>r.position):[],
-  }),[incidentAnalysis])
+  const analysisOverlay=useMemo(()=>{
+    if(!incidentAnalysis)return {ring:null,results:[]}
+    const {attention,context}=summarizeEnvironment(incidentAnalysis)
+    return {
+      ring:{center:incidentAnalysis.center,radius:incidentAnalysis.radius,direction:incidentAnalysis.sector?.direction,angle:incidentAnalysis.sector?.angle},
+      results:[...attention,...context].flatMap(group=>group.objects.slice(0,environmentMapCount(group,expandedMapGroups.includes(group.id)))),
+    }
+  },[incidentAnalysis,expandedMapGroups])
+  const revealEnvironmentMap=()=>{
+    if(matchMedia('(max-width: 929px)').matches)setOpen(false)
+  }
+  const showEnvironmentObject=(item:EnvironmentMarker)=>{
+    mapApi?.showEnvironmentObject(item)
+    revealEnvironmentMap()
+  }
+  const showEnvironmentArea=()=>{
+    mapApi?.showEnvironmentArea()
+    revealEnvironmentMap()
+  }
   const activeLayers=cfg.layers.filter(l=>l.active&&!l.base)
   const baseLayer=cfg.layers.find(l=>l.id===cfg.baseline)
   const baseStatus=health[cfg.baseline]
@@ -290,7 +309,8 @@ export default function App(){
         {ready&&<MapPanel ref={setMapApi} config={cfg} selected={selected} onSelect={select} tool={tool}
           incidentLocation={pinned?.location} onPlaceIncident={placingIncident?placeIncident:undefined}
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
-          results={analysisOverlay.results} facilityAttribution={incidentAnalysis?.results.some(item=>['schools','childcare','care'].includes(item.layerId))??false}
+          analysisAt={incidentAnalysis?.at} results={analysisOverlay.results} onEnvironmentPopup={revealEnvironmentMap}
+          facilityAttribution={incidentAnalysis?.results.some(item=>['schools','childcare','care'].includes(item.layerId))??false}
           weather={windOn?[]:vectors} windField={windValues} windPaused={windPaused} stationMarker={stationMarker} vehicles={transit.vehicles} status={setStatus}
           waterOverlay={tab==='water'&&waterMode==='incident'?selectedWater:null}
           onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open}
@@ -353,7 +373,7 @@ export default function App(){
             overview={openLog=>active&&<IncidentOverview key={active.id+':'+active.location.join(',')} incident={active} config={cfg} clock={clock}
               profile={cfg.incidentTypes.find(type=>type.id===active.type)} weather={incidentWeather}
               analysis={reportAnalysis} busy={(incidentWeatherRequested&&weatherLoading)||analysisBusy} offline={offline} weatherError={incidentWeatherRequested?weatherError:''} analysisError={analysisError}
-              refresh={radius=>refreshIncident(active,radius)} focus={position=>mapApi?.go(position,17)}
+              refresh={radius=>refreshIncident(active,radius)} focus={showEnvironmentObject}
               openAnalysis={()=>{mapApi?.go(active.location,15);openTab('environment')}}
               openWater={()=>{if(!equal(selected,active.location))go(active.location,active.address);setWaterMode('incident');openTab('water')}} openLog={openLog}/>}/>}
           {tab==='complaints'&&<ComplaintPanel config={cfg} location={selected} address={address} items={data.complaints} save={saveComplaint} focus={c=>go(c.location,c.address)}
@@ -364,7 +384,9 @@ export default function App(){
             run={(radius,sector)=>void runAnalysis(incidentPosition,radius,sector)}
             weather={incidentWeather} refreshWeather={()=>{if(incidentPosition)void fetchWeather(incidentPosition)}}
             weatherLoading={incidentWeatherRequested&&weatherLoading} weatherError={incidentWeatherRequested?weatherError:''}
-            cancel={()=>{analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('Analyse geannuleerd.')}} focus={p=>mapApi?.go(p,17)}/>}
+            cancel={()=>{analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('Analyse geannuleerd.')}} focus={showEnvironmentObject}
+            showArea={showEnvironmentArea} expandedMapGroups={expandedMapGroups} toggleMapGroup={id=>setExpandedMapGroups(groups=>
+              groups.includes(id)?groups.filter(group=>group!==id):[...groups,id])}/>}
           {tab==='areas'&&<AreaPanel location={selected} weather={currentWeather} areas={areas} save={setAreas} map={mapApi} draw={()=>drawing('effect-polygon')}/>}
           {tab==='reports'&&<>
             <Field label="Incident"><select value={focused} onChange={e=>focusIncident(data.incidents.find(i=>i.id===e.target.value)??null)}><option value="">Selecteer een incident</option>{data.incidents.map(i=><option key={i.id} value={i.id}>{i.number} · {cfg.incidentTypes.find(t=>t.id===i.type)?.name??i.type}</option>)}</select></Field>
