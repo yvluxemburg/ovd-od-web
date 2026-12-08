@@ -10,9 +10,9 @@ import {dateTime} from '../reports'
 import {summarizeEnvironment} from '../summarizeEnvironment'
 import {windSpeed} from '../weather/WeatherPanel'
 
-export function IncidentOverview({incident,profile,config,weather,analysis,clock,busy,offline,weatherError,analysisError,refresh,focus,openAnalysis,openLog}:{
+export function IncidentOverview({incident,profile,config,weather,analysis,clock,busy,offline,weatherError,analysisError,refresh,focus,openAnalysis,openWater,openLog}:{
   incident:Incident;profile?:Profile;config:Config;weather:Weather|null;analysis:Analysis|null;clock:number;busy:boolean;offline:boolean;
-  weatherError:string;analysisError:string;refresh:(radius:number)=>Promise<void>;focus:(position:Coordinate)=>void;openAnalysis:()=>void;openLog:()=>void;
+  weatherError:string;analysisError:string;refresh:(radius:number)=>Promise<void>;focus:(position:Coordinate)=>void;openAnalysis:()=>void;openWater:()=>void;openLog:()=>void;
 }){
   const [radius,setRadius]=useState(config.distances.includes(500)?500:config.distances[0])
   const [revision,setRevision]=useState(0)
@@ -29,6 +29,7 @@ export function IncidentOverview({incident,profile,config,weather,analysis,clock
       <button className="primary" disabled={busy||offline} onClick={()=>{setRevision(n=>n+1);void refresh(radius)}}>
         {busy?'Incidentbeeld wordt opgehaald…':'Incidentbeeld actualiseren'}
       </button>
+      <button onClick={openWater}>Waterincidentanalyse openen</button>
       {offline&&<Notice>Offline. De kaartbronnen zijn bereikbaar zodra er weer verbinding is.</Notice>}
     </section>
     <section className="card">

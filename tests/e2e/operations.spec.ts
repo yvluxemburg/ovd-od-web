@@ -189,6 +189,46 @@ test('watermetingen houden de incidentlocatie vast en verbergen oude reeksen',as
   await expect(page.getByRole('status')).toContainText('Testmeetpunt dichtbij')
   await expect(page.locator('.map-breadcrumb')).toContainText('52.092, 5.121')
 })
+test('waterincidentanalyse onderscheidt objectbeheer, waterschap en beperkte dekking',async({page})=>{
+  await page.route(/api\.pdok\.nl\/hwh\/waterschappen-(oppervlaktewateren|kunstwerken)-imwa\/.*\/items/,route=>{
+    const url=new URL(route.request().url())
+    const id=url.pathname.split('/').at(-2)
+    if(id==='sluis')return route.fulfill({status:403})
+    const channel={type:'Feature',id:'w1',geometry:{type:'LineString',coordinates:[[5.122,52.091],[5.122,52.093]]},
+      properties:{naam:'Testwatergang',waterbeheerder:'Geregistreerde beheerder',tijdstipregistratie:'2026-02-01T10:00:00Z'}}
+    const pump={type:'Feature',id:'g1',geometry:{type:'Point',coordinates:[5.125,52.092]},properties:{naam:'Testgemaal'}}
+    return route.fulfill({json:{type:'FeatureCollection',features:id==='waterdeel'?[channel]:id==='gemaal'?[pump]:[],
+      links:id==='waterdeel'?[{rel:'next'}]:[]}})
+  })
+  await page.route(/waterschappen-waterschapsgrenzen-imso\/wms/,route=>route.fulfill({json:{features:[{properties:{naam:'Territoriaal waterschap'}}]}}))
+  await page.route(/geo\.rijkswaterstaat\.nl\/services\/ogc\/hws\/DDAPI20\/ows\?/,route=>{
+    const waterHeight=route.request().url().includes('WATHTE')
+    return route.fulfill({json:{type:'FeatureCollection',features:waterHeight?[{
+      geometry:{type:'Point',coordinates:[5.151,52.092]},properties:{NAAM:'Meetpunt buiten objectcirkel',CODE:'m1',
+        GROOTHEIDCODE:'WATHTE',WAARDE_LAATSTE_METING:12,HOEDANIGHEIDCODE:'NAP',EENHEIDCODE:'cm',KWALITEITSWAARDE_CODE:'00',
+        TIJDSTIP_LAATSTE_METING:'2003-01-01T10:00:00Z'},
+    }]:[]}})
+  })
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.092, 5.121')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await page.getByRole('button',{name:'Watermetingen',exact:true}).click()
+  await page.getByRole('button',{name:'Waterincidentanalyse',exact:true}).click()
+  await page.getByRole('button',{name:'Waterincidentanalyse uitvoeren'}).click()
+  await expect(page.getByText('Territoriaal waterschap',{exact:true})).toBeVisible()
+  await expect(page.getByText('Geregistreerde waterbeheerder · Geregistreerde beheerder',{exact:true})).toBeVisible()
+  await expect(page.locator('summary').filter({hasText:'Sluizen'})).toContainText('Bron onbereikbaar')
+  await expect(page.locator('summary').filter({hasText:'Waterdelen'})).toContainText('1 object · deelresultaat')
+  await page.locator('summary').filter({hasText:'Waterhoogte'}).click()
+  await expect(page.getByText(/Meetpunt buiten objectcirkel/)).toBeVisible()
+  await expect(page.getByText(/12 cm t.o.v. NAP.*verouderd/)).toBeVisible()
+  await page.getByRole('button',{name:/Testwatergang ·/}).click()
+  await expect(page.locator('.map-breadcrumb')).toContainText('52.092, 5.121')
+  await page.getByRole('button',{name:'Watermetingen',exact:true}).click()
+  await page.locator('summary').filter({hasText:'Waterdelen'}).click()
+  await page.getByRole('button',{name:'Gebruik als onderzoekspunt'}).click()
+  await expect(page.locator('.map-breadcrumb')).toContainText('Testwatergang')
+  await expect(page.getByText('Waterbeeld rond de locatie')).toHaveCount(0)
+})
 test('adres verschijnt tijdens typen en wordt met een tik gekozen',async({page})=>{
   await page.route(/locatieserver.*\/suggest\?/,route=>route.fulfill({json:{response:{docs:[
     {id:'adres-test',weergavenaam:'Teststraat 1, Utrecht'},

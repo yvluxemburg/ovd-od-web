@@ -1,11 +1,9 @@
 import {useEffect,useRef,useState} from 'react'
-import {fromLonLat} from 'ol/proj'
 import {Notice} from '../components/common'
 import type {Coordinate} from '../config'
-import {fetchBounded,query} from '../services/network'
+import {boundaryNames,waterboards} from '../services/boundaries'
 
 const boundaries='https://service.pdok.nl/kadaster/brk-bestuurlijke-gebieden/wms/v1_0'
-const waterboards='https://service.pdok.nl/hwh/waterschappen-waterschapsgrenzen-imso/wms/v2_0'
 const atlas='https://data.rivm.nl/geo/alo/wms'
 const safety='https://service.pdok.nl/cbs/gebiedsindelingen/2025/wms/v1_0'
 const sources=[
@@ -32,18 +30,9 @@ export function LocationContext({position,revision=0}:{position:Coordinate;revis
     const control=new AbortController()
     job.current=control
     setBusy(true)
-    const [x,y]=fromLonLat([lon,lat])
     void Promise.all(sources.map(async ([label,url,layer,source,key,directory]):Promise<Row>=>{
       try{
-        const endpoint=query(url,{SERVICE:'WMS',VERSION:'1.3.0',REQUEST:'GetFeatureInfo',CRS:'EPSG:3857',
-          BBOX:[x-50,y-50,x+50,y+50].join(','),WIDTH:101,HEIGHT:101,I:50,J:50,FORMAT:'image/png',
-          INFO_FORMAT:'application/json',FEATURE_COUNT:5,LAYERS:layer,QUERY_LAYERS:layer,buffer:0})
-        const data=JSON.parse(await fetchBounded(endpoint,control.signal,5_000_000,0))
-        if(!Array.isArray(data.features))throw Error('Ongeldig bronantwoord')
-        const names=[...new Set<string>(data.features.flatMap((f:{properties?:Record<string,unknown>})=>{
-          const value=f.properties?.[key]
-          return typeof value==='string'&&value.trim()?[value.trim()]:[]
-        }))]
+        const names=await boundaryNames([lon,lat],url,layer,key,control.signal)
         const value=names.join(', ')
         return {label,value,source,contact:localContacts[label+':'+value]??directory,status:value?'Bevraagd':'Geen treffer'}
       }catch{return {label,value:'',source,contact:directory,status:'Onbeschikbaar'}}

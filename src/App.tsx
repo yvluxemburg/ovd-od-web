@@ -13,6 +13,8 @@ import {WeatherPanel,WindScale,windSpeed} from './features/weather/WeatherPanel'
 import {fetchWindGrid,type WindGrid} from './features/weather/windField'
 import {AirPanel} from './features/AirPanel'
 import {WaterPanel} from './features/WaterPanel'
+import {WaterIncidentPanel} from './features/WaterIncidentPanel'
+import type {WaterOverlay} from './services/waterIncident'
 import {TransitPanel,useTransit} from './features/transit'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
 import {analyze,type Analysis,type WindSector} from './features/environment'
@@ -53,6 +55,8 @@ export default function App(){
   const [areas,setAreas]=useState<Area[]>([])
   const [weather,setWeather]=useState<Weather|null>(null)
   const [stationMarker,setStationMarker]=useState<{position:Coordinate;label:string}|null>(null)
+  const [waterMode,setWaterMode]=useState<'measurements'|'incident'>('measurements')
+  const [waterOverlay,setWaterOverlay]=useState<WaterOverlay|null>(null)
   const [weatherError,setWeatherError]=useState('')
   const [weatherLoading,setWeatherLoading]=useState(false)
   const [weatherIndex,setWeatherIndex]=useState(0)
@@ -128,6 +132,7 @@ export default function App(){
   const openTab=(next:Tab)=>{setTab(next);setOpen(true);if(next!=='tools')setTool(null)}
   const select=(position:Coordinate,label='')=>{
     setSelected(position);setAddress(label)
+    if(!equal(position,selected))setWaterOverlay(null)
     weatherJob.current?.abort();setWeatherLoading(false);setWeatherError('')
   }
   const go=(position:Coordinate,label='',zoom=15)=>{select(position,label);mapApi?.go(position,zoom)}
@@ -190,6 +195,7 @@ export default function App(){
   const windValues=windOn&&cfg.weather&&!offline&&gridFresh?windGrid.frames[windFrame]:undefined
   const vectors=useMemo(()=>currentWeather&&sample&&!isStale(currentWeather.current,clock)?[{position:currentWeather.position,direction:downwind(sample.direction),speed:windSpeed(sample.speed,cfg.units)}]:[],[currentWeather,sample,clock,cfg.units])
   const selectedAnalysis=analysis&&equal(analysis.center,selected)?analysis:null
+  const selectedWater=waterOverlay&&equal(waterOverlay.result.center,selected)?waterOverlay:null
   const analysisOverlay=useMemo(()=>({
     ring:selectedAnalysis?{center:selectedAnalysis.center,radius:selectedAnalysis.radius,direction:selectedAnalysis.sector?.direction,angle:selectedAnalysis.sector?.angle}:null,
     results:selectedAnalysis?summarizeEnvironment(selectedAnalysis).mapObjects.map(r=>r.position):[],
@@ -236,6 +242,7 @@ export default function App(){
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
           results={analysisOverlay.results} facilityAttribution={selectedAnalysis?.results.some(item=>['schools','childcare','care'].includes(item.layerId))??false}
           weather={windOn?[]:vectors} windField={windValues} windPaused={windPaused} stationMarker={stationMarker} vehicles={transit.vehicles} status={setStatus}
+          waterOverlay={tab==='water'&&waterMode==='incident'?selectedWater:null}
           onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open} onPanel={()=>setOpen(true)} reload={retry}
           onView={setCenter}/>}
         <SearchBox onPlace={p=>go(p.coordinate,p.label)} offline={offline} onLocate={()=>{
@@ -268,7 +275,19 @@ export default function App(){
               toggle:()=>{setWindOn(v=>!v);setWindIndex(0);if(!windOn&&matchMedia('(max-width: 929px)').matches)setOpen(false)},
               setFrame:setWindIndex,refresh:()=>setWindRevision(v=>v+1)}}/>}
           {tab==='air'&&<AirPanel offline={offline} clock={clock} locate={showStation}/>}
-          {tab==='water'&&<WaterPanel key={selected?.join(',')??'none'} center={selected} offline={offline} clock={clock} showOnMap={showStation}/>}
+          {tab==='water'&&<>
+            <div className="water-modes">
+              <button aria-pressed={waterMode==='measurements'} onClick={()=>setWaterMode('measurements')}>Metingen</button>
+              <button aria-pressed={waterMode==='incident'} onClick={()=>setWaterMode('incident')}>Waterincidentanalyse</button>
+            </div>
+            {waterMode==='measurements'?<WaterPanel key={selected?.join(',')??'none'} center={selected} offline={offline} clock={clock} showOnMap={showStation}/>:
+              <WaterIncidentPanel key={selected?.join(',')??'none'} center={selected} offline={offline} clock={clock} overlay={selectedWater} setOverlay={setWaterOverlay}
+                focus={item=>{
+                  if(selectedWater)setWaterOverlay({...selectedWater,focus:item})
+                  mapApi?.go(item.position,17);setStatus('Locatie op kaart · '+item.name)
+                  if(matchMedia('(max-width: 929px)').matches)setOpen(false)
+                }} useOrigin={(position,label)=>go(position,label,17)}/>}
+          </>}
           {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={selected} address={address} onSave={saveIncident}
             onFocus={incident=>{focusIncident(incident);const profile=cfg.incidentTypes.find(type=>type.id===incident?.type);if(profile)applyProfile(profile)}} onProfile={applyProfile}
             onWeather={()=>{if(active){go(active.location,active.address);showWeather(active.location)}}} onReport={()=>openTab('reports')}
@@ -276,7 +295,8 @@ export default function App(){
               profile={cfg.incidentTypes.find(type=>type.id===active.type)} weather={cfg.weather&&weather&&equal(weather.position,active.location)?weather:null}
               analysis={reportAnalysis} busy={weatherLoading||analysisBusy} offline={offline} weatherError={weatherError} analysisError={analysisError}
               refresh={radius=>refreshIncident(active,radius)} focus={position=>mapApi?.go(position,17)}
-              openAnalysis={()=>{if(!equal(selected,active.location))go(active.location,active.address);openTab('environment')}} openLog={openLog}/>}/>}
+              openAnalysis={()=>{if(!equal(selected,active.location))go(active.location,active.address);openTab('environment')}}
+              openWater={()=>{if(!equal(selected,active.location))go(active.location,active.address);setWaterMode('incident');openTab('water')}} openLog={openLog}/>}/>}
           {tab==='complaints'&&<ComplaintPanel config={cfg} location={selected} address={address} items={data.complaints} save={saveComplaint} focus={c=>go(c.location,c.address)}
             profile={profile=>{applyProfile(profile);if(selected&&cfg.weather&&!offline&&(!currentWeather||isStale(currentWeather.current,clock)))void fetchWeather(selected)}}
             weather={()=>showWeather(selected??center)} environment={()=>openTab('environment')} weatherData={selected?currentWeather:null}

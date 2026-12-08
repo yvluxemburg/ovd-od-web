@@ -14,6 +14,7 @@ De publieke PWA gebruikt openbare bronnen. Kaartprofielen en demonstratiegegeven
 | 2 | Terrein | Landelijk maaiveld uit AHN/DTM als kaartlaag. |
 | 1 | Luchtmeetnet | Landelijke stationslijst met zoekfunctie. De gekozen locatie is op de kaart te tonen. Vraag per ondersteunde stof de laatste stationmeting op. |
 | 1 | Watermetingen | Zoek rond een kaartlocatie naar waterhoogte of afvoer uit Rijkswaterstaat WaterWebservices. Toon een meetpunt op de kaart en exporteer de getoonde reeksen als CSV. |
+| 1 | Waterincidentanalyse | Zoek rond een kaart- of incidentlocatie naar oppervlaktewater, gemalen, stuwen, sluizen, duikers en Rijkswaterstaat-meetreeksen. Bekijk het territoriale waterschap en de geregistreerde waterbeheerder per object. |
 
 De windsector is een vlakke, indicatieve zoekselectie met een vaste straal, openingshoek en modelwindrichting. Er wordt geen concentratie, aankomsttijd, verspreidingssnelheid of veiligheidsafstand berekend. Een snijresultaat zegt alleen dat de geometrie de zoeksector raakt. De getoonde afstand en marker gebruiken het objectpunt dat het dichtst bij de incidentlocatie ligt. Open-Meteo levert modelgegevens. De registratie van brand-, explosie- en gifwolkaandachtsgebieden komt afzonderlijk uit REV en heeft een andere betekenis.
 
@@ -50,6 +51,14 @@ De openbare API `https://api.luchtmeetnet.nl/open_api` geeft HTTP 200 en browser
 ### Watermetingen
 
 De openbare Rijkswaterstaat-WFS `https://geo.rijkswaterstaat.nl/services/ogc/hws/DDAPI20/ows` levert GeoJSON met CORS voor `locatiesmetlaatstewaarneming`. De app filtert per opvraag op oppervlaktewater, waterhoogte (`WATHTE`) of debiet (`Q`) en een zoekrechthoek, begrensd tot 150 bronrecords. De app filtert de cirkel en berekent hemelsbrede afstanden lokaal. Waterhoogte behoudt de oorspronkelijke eenheid en referentiehoogte. Het overzicht toont de bronstatus en kwaliteitscode; onbruikbare waarden worden onderdrukt. Reeksen ouder dan twee uur staan standaard uit. De API kan oudere, ongecontroleerde of ontbrekende waarden teruggeven. Gebruiksrecht voor de WaterWebservices-data is CC0. [Rijkswaterstaat Waterdata](https://rijkswaterstaatdata.nl/waterdata/)
+
+### Waterincidentanalyse
+
+Selecteer een onderzoekslocatie via kaart, zoekbalk of GPS. Open **Watermetingen → Waterincidentanalyse** of kies **Waterincidentanalyse openen** bij een incident. Kies 250 m tot 5 km voor waterobjecten. De zoekafstand voor Rijkswaterstaat-metingen is 10 km. Kies **Toon op kaart** voor het individuele object of **Gebruik als onderzoekspunt** om de selectie te verplaatsen naar het dichtstbijzijnde punt van een waterobject.
+
+- De [oppervlaktewatercollecties van PDOK](https://api.pdok.nl/hwh/waterschappen-oppervlaktewateren-imwa/ogc/v1/collections) leveren `waterdeel` en `oppervlaktewaterlichaam`. De [kunstwerkcollecties van PDOK](https://api.pdok.nl/hwh/waterschappen-kunstwerken-imwa/ogc/v2/collections) leveren `gemaal`, `stuw`, `sluis` en `duiker`. De app gebruikt `/collections/{id}/items?f=json&bbox=…&limit=100`. Beide datasets komen van de waterschappen via Het Waterschapshuis en vallen onder CC BY-SA 4.0. [Metadata oppervlaktewater](https://data.overheid.nl/en/dataset/54318-waterschappen-oppervlaktewateren-imwa), [metadata kunstwerken](https://data.overheid.nl/dataset/81623-waterschappen-kunstwerken-imwa).
+- Bronantwoorden zijn begrensd. Waterschappen kunnen verschillende objecten en kenmerken aanleveren. De opgegeven objectbeheerder komt uit `waterbeheerder`. De naam uit de [waterschapsgrenzen](https://www.pdok.nl/ogc-webservices/-/article/waterschappen-waterschapsgrenzen-imso) geeft het gebied van de gekozen locatie aan. Controleer het beheer van rijkswateren en de actuele situatie bij de bronhouder.
+- De afstanden zijn hemelsbreed. Hydrologische verbindingen, stromingsrichting, bediening van kunstwerken en een stroomafwaartse route zijn met deze bevragingen onbekend. Meetpunten kunnen bij een ander water horen. De analyse gebruikt alleen locatie en zoekbegrenzing in bronvragen en bewaart de resultaten in het geheugen van de geopende app.
 
 ## Resterende ontwikkelfasen
 

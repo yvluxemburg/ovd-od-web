@@ -1,5 +1,10 @@
 # Changelog
 
+## Waterincidentanalyse
+
+- Zoek vanuit de kaart of een incident naar waterobjecten, gemalen, stuwen, sluizen, duikers en meetpunten. Bekijk de geregistreerde objectbeheerder en het territoriale waterschap.
+- Markeer resultaten op de kaart. Zoek opnieuw vanaf het dichtstbijzijnde punt van een gevonden waterobject.
+
 ## Utrechtse kaartbronnen
 
 - Vier openbare WMS-lagen van Provincie Utrecht met bronmetadata en uitleg over dekking of peiljaar.

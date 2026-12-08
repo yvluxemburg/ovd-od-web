@@ -22,6 +22,7 @@ import type {Config,Coordinate,Layer} from '../../config'
 import {createLayer,geojson} from './layers'
 import {displayDistance,ring} from '../geometry'
 import {fetchBounded} from '../../services/network'
+import {surfaceWaterSource,waterinfoSource,waterworksSource,type WaterOverlay} from '../../services/waterIncident'
 import type {WindVector} from '../weather/windField'
 import {createWindLayer} from '../weather/windLayer'
 import type {Vehicle} from '../transit'
@@ -34,6 +35,7 @@ export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{pos
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
   areas:Area[]; searchRing:{center:Coordinate;radius:number;direction?:number;angle?:number}|null; results:Coordinate[]; weather:{position:Coordinate;direction:number;speed:string}[];
   stationMarker?:{position:Coordinate;label:string}|null;
+  waterOverlay?:WaterOverlay|null;
   vehicles:Vehicle[];
   facilityAttribution:boolean;
   windField?:WindVector[]; windPaused:boolean;
@@ -44,6 +46,8 @@ const userStyle=style('#087f70','#087f7038')
 const resultStyle=style('#6d41b8','#6d41b830')
 const selectedStyle=new Style({image:new Dot({radius:9,fill:new Fill({color:'#087f70'}),stroke:new Stroke({color:'#ffffff',width:3})})})
 const gpsStyle=style('#1877d2','#1877d235')
+const waterStyles={water:style('#0673b5','#0673b533'),works:style('#b65013','#b6501333'),measurement:resultStyle}
+const waterRadiusStyle=new Style({stroke:new Stroke({color:'#0673b5',width:2,lineDash:[7,4]}),fill:new Fill({color:'#0673b514'})})
 const areaColors=[['#cf6516','#f593573e'],['#9b37aa','#aa50bd3e'],['#ba3d57','#aa3d573e']]
 function vector(){return new VectorSource()}
 function exportImage(map:Map, credits:string){
@@ -172,6 +176,12 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       if(values.current.windField?.length||values.current.weather.length)credits.unshift('Open-Meteo · CC BY 4.0')
       if(values.current.vehicles.length)credits.unshift('OV-posities · OVapi / NDOV / NS')
       if(values.current.facilityAttribution)credits.unshift('© OpenStreetMap-bijdragers · ODbL')
+      if(values.current.waterOverlay?.result.groups.some(group=>group.objects.length&&group.kind!=='measurement')){
+        credits.unshift('Waterschappen · PDOK · CC BY-SA 4.0')
+      }
+      if(values.current.waterOverlay?.result.groups.some(group=>group.objects.length&&group.kind==='measurement')){
+        credits.unshift('Rijkswaterstaat WaterWebservices · CC0')
+      }
       return exportImage(mapRef.current,credits.join(' | '))
     },
     async inspect(){
@@ -312,6 +322,29 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     })
     if(props.searchRing){const {center,radius,direction=0,angle=360}=props.searchRing;const f=shape(center,radius,direction,angle);f.setStyle(resultStyle);source.addFeature(f)}
     props.results.forEach(p=>{const f=new Feature(new Point(fromLonLat(p)));f.setStyle(resultStyle);source.addFeature(f)})
+    if(props.waterOverlay){
+      const {result,focus}=props.waterOverlay
+      const searchArea=shape(result.center,result.radius,0,360)
+      searchArea.setStyle(waterRadiusStyle)
+      source.addFeature(searchArea)
+      result.groups.forEach(group=>{
+        group.objects.slice(0,4).forEach(item=>{
+          const point=new Feature(new Point(fromLonLat(item.position)))
+          point.setStyle(waterStyles[group.kind])
+          source.addFeature(point)
+        })
+      })
+      if(focus){
+        if(focus.geometry){
+          const feature=new Feature(geojson.readGeometry(focus.geometry,{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'})??undefined)
+          feature.setStyle(userStyle);source.addFeature(feature)
+        }
+        const marker=new Feature(new Point(fromLonLat(focus.position)))
+        marker.setStyle(new Style({image:new Dot({radius:8,fill:new Fill({color:'#087f70'}),stroke:new Stroke({color:'#fff',width:3})}),
+          text:new Text({text:focus.name,offsetY:-19,font:'bold 12px system-ui',fill:new Fill({color:'#213949'}),stroke:new Stroke({color:'#fff',width:3})})}))
+        source.addFeature(marker)
+      }
+    }
     if(props.stationMarker){
       const marker=new Feature(new Point(fromLonLat(props.stationMarker.position)))
       marker.setStyle(new Style({image:new Dot({radius:8,fill:new Fill({color:'#6645a0'}),stroke:new Stroke({color:'#fff',width:3})}),
@@ -326,7 +359,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       ])
       source.addFeature(f)
     })
-  },[props.selected,props.areas,props.searchRing,props.results,props.weather,props.stationMarker])
+  },[props.selected,props.areas,props.searchRing,props.results,props.weather,props.stationMarker,props.waterOverlay])
   useEffect(()=>{
     if(mapRef.current)return updateTransitMarkers(mapRef.current,transitSource.current,props.vehicles)
   },[props.vehicles])
@@ -357,6 +390,11 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       <button className={following?'is-active':''} aria-label="GPS volgen" aria-pressed={following} onClick={()=>following?stopGps():locate(true)}><LocateFixed size={19}/></button>
     </div>
     {accuracy!==undefined&&<span className="gps-indicator">GPS ±{Math.round(accuracy)} m</span>}
-    {props.facilityAttribution&&<a className="facility-attribution" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap-bijdragers</a>}
+    {(props.facilityAttribution||props.waterOverlay)&&<div className="facility-attribution">
+      {props.facilityAttribution&&<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap-bijdragers</a>}
+      {props.waterOverlay?.result.groups.some(group=>group.objects.length&&group.kind==='water')&&<a href={surfaceWaterSource} target="_blank" rel="noreferrer">Oppervlaktewater · Waterschappen / PDOK</a>}
+      {props.waterOverlay?.result.groups.some(group=>group.objects.length&&group.kind==='works')&&<a href={waterworksSource} target="_blank" rel="noreferrer">Kunstwerken · Waterschappen / PDOK</a>}
+      {props.waterOverlay?.result.groups.some(group=>group.objects.length&&group.kind==='measurement')&&<a href={waterinfoSource} target="_blank" rel="noreferrer">Rijkswaterstaat Waterinfo</a>}
+    </div>}
   </div>
 })
