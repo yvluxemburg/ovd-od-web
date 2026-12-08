@@ -86,6 +86,8 @@ h3{font-size:14px}h4{font-size:11px}
 .water-results summary{cursor:pointer;min-height:32px;line-height:32px}
 .water-results summary span{float:right;font-size:.8rem;margin-left:5px}
 .water-result{border-top:1px solid var(--border);padding:10px 0}
+.water-authority{padding:12px;border:1px solid var(--border);border-left:4px solid var(--link);border-radius:8px;background:var(--surface)}
+.water-authority h4,.water-authority p{margin:0}
 .selection-quick,.drawing-banner{left:14px;bottom:67px}
 .map-notice{left:16px;top:74px;right:70px;flex-wrap:wrap;width:max-content;max-width:calc(100% - 86px)}
 .map-notice button,.drawing-banner button{min-height:30px}

@@ -189,6 +189,44 @@ test('watermetingen houden de incidentlocatie vast en verbergen oude reeksen',as
   await expect(page.getByRole('status')).toContainText('Testmeetpunt dichtbij')
   await expect(page.locator('.map-breadcrumb')).toContainText('52.092, 5.121')
 })
+test('ketenpartners tonen het watergezag alleen op het gekozen watervlak',async({page})=>{
+  const at=[5.07619,52.10089]
+  const geometry={type:'Polygon',coordinates:[[
+    [5.076,52.100],[5.077,52.100],[5.077,52.102],[5.076,52.102],[5.076,52.100],
+  ]]}
+  const collection=(properties:Record<string,string>,area=geometry)=>({type:'FeatureCollection',features:[{type:'Feature',geometry:area,properties}]})
+  let national=true
+  await page.route(/api\.pdok\.nl\/lv\/bgt\/ogc\/v1\/collections\/waterdeel\/items/,route=>route.fulfill({json:collection({type:'waterloop',status:'bestaand'})}))
+  await page.route(/api\.pdok\.nl\/hwh\/waterschappen-oppervlaktewateren-imwa\/ogc\/v1\/collections\/(waterdeel|oppervlaktewaterlichaam)\/items/,route=>{
+    const area=route.request().url().includes('/oppervlaktewaterlichaam/')?{type:'Polygon',coordinates:[[
+      [5.076,52.100],[5.08,52.100],[5.08,52.102],[5.076,52.102],[5.076,52.100],
+    ]]}:geometry
+    return route.fulfill({json:collection({statusobject:'gerealiseerd',waterbeheerder:'Hoogheemraadschap De Stichtse Rijnlanden'},area)})
+  })
+  let requests=0
+  await page.route(/geo\.rijkswaterstaat\.nl\/services\/ogc\/gdr\/omgevingswet\/ows/,route=>{
+    ++requests
+    const filter=new URL(route.request().url()).searchParams.get('FILTER')
+    expect(filter).toContain(at.join(' '))
+    return route.fulfill({contentType:'application/xml',body:
+      '<wfs:FeatureCollection xmlns:wfs="http://www.opengis.net/wfs/2.0" numberMatched="'+(national?1:0)+'"/>'})
+  })
+  const find=async (coordinate:string)=>{
+    await page.getByLabel('Zoek adres, postcode of coördinaten').fill(coordinate)
+    await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+    await page.getByRole('button',{name:'Kaarttools',exact:true}).click()
+  }
+  const card=page.getByRole('region',{name:'Bevoegd gezag op het water'})
+  await find('52.10089, 5.07619')
+  await expect(card).toContainText('Rijkswaterstaat namens de minister')
+  national=false
+  await page.getByRole('button',{name:'Bestuurlijke locatieanalyse uitvoeren'}).click()
+  await expect(card).toContainText('Hoogheemraadschap De Stichtse Rijnlanden')
+  await find('52.10089, 5.0771')
+  await expect(page.getByText('Waterligging en waterbeheer controleren…')).toHaveCount(0)
+  await expect(card).toHaveCount(0)
+  expect(requests).toBe(2)
+})
 test('waterincidentanalyse onderscheidt objectbeheer, waterschap en beperkte dekking',async({page})=>{
   await page.route(/api\.pdok\.nl\/hwh\/waterschappen-(oppervlaktewateren|kunstwerken)-imwa\/.*\/items/,route=>{
     const url=new URL(route.request().url())

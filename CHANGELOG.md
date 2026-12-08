@@ -2,6 +2,7 @@
 
 ## Waterincidentanalyse
 
+- Toon bij ketenpartners automatisch het bevoegde gezag voor een directe lozing wanneer de gekozen locatie op een geregistreerd watervlak ligt.
 - Zoek vanuit de kaart of een incident naar waterobjecten, gemalen, stuwen, sluizen, duikers en meetpunten. Bekijk de geregistreerde objectbeheerder en het territoriale waterschap.
 - Markeer resultaten op de kaart. Zoek opnieuw vanaf het dichtstbijzijnde punt van een gevonden waterobject.
 

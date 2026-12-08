@@ -2,6 +2,8 @@ import {useEffect,useRef,useState} from 'react'
 import {Notice} from '../components/common'
 import type {Coordinate} from '../config'
 import {boundaryNames,waterboards} from '../services/boundaries'
+import {fetchWaterAuthority,nationalWaterMetadata,waterAuthorityGuidance,type WaterAuthority} from '../services/waterAuthority'
+import {surfaceWaterSource} from '../services/waterIncident'
 
 const boundaries='https://service.pdok.nl/kadaster/brk-bestuurlijke-gebieden/wms/v1_0'
 const atlas='https://data.rivm.nl/geo/alo/wms'
@@ -21,9 +23,20 @@ const localContacts:Record<string,string>={
 export function LocationContext({position,revision=0}:{position:Coordinate;revision?:number}){
   const [results,setResults]=useState<{rows:Row[];at:number}|null>(null)
   const [busy,setBusy]=useState(false)
+  const [water,setWater]=useState<WaterAuthority|null>(null)
   const job=useRef<AbortController|null>(null)
   const [attempt,setAttempt]=useState(0)
   const [lon,lat]=position
+  useEffect(()=>{
+    const control=new AbortController()
+    setWater(null)
+    void fetchWaterAuthority([lon,lat],control.signal).then(result=>{
+      if(!control.signal.aborted)setWater(result)
+    }).catch(()=>{
+      if(!control.signal.aborted)setWater({status:'unavailable'})
+    })
+    return ()=>control.abort()
+  },[lon,lat,attempt,revision])
   useEffect(()=>{
     if(!revision&&!attempt)return
     job.current?.abort()
@@ -43,6 +56,7 @@ export function LocationContext({position,revision=0}:{position:Coordinate;revis
   },[lon,lat,attempt,revision])
   return <section className="card form-stack">
     <h3>Ketenpartners op locatie</h3>
+    <WaterAuthorityDetails water={water}/>
     <button onClick={()=>setAttempt(n=>n+1)} disabled={busy}>{busy?'Grenzen opvragen…':'Bestuurlijke locatieanalyse uitvoeren'}</button>
     {results&&<><p className="help">Bronnen bevraagd om {new Date(results.at).toLocaleTimeString('nl-NL')}</p>
       <dl className="incident-partners">{results.rows.map(r=><div key={r.label}><dt>{r.label}</dt>
@@ -55,3 +69,26 @@ export function LocationContext({position,revision=0}:{position:Coordinate;revis
   </section>
 }
 
+function WaterAuthorityDetails({water}:{water:WaterAuthority|null}){
+  if(!water)return <p className="help" aria-live="polite">Waterligging en waterbeheer controleren…</p>
+  if(water.status==='none')return null
+  if(water.status==='unavailable')return <p className="help" aria-live="polite">Waterligging onbekend. Een of meer waterbronnen geven geen volledig antwoord.</p>
+  const authority=water.status==='national'?'Rijkswaterstaat namens de minister van Infrastructuur en Waterstaat':
+    water.status==='regional'?water.managers[0]:'Bevoegd gezag op het water nog te verifiëren'
+  return <section className="water-authority form-stack" aria-label="Bevoegd gezag op het water">
+    <h4>Bevoegd gezag op het water</h4>
+    <strong>{authority}</strong>
+    {water.status==='national'?<>
+      <p className="help">Waterkwaliteitsbeheer bij een directe lozing op deze locatie.</p>
+      <a target="_blank" rel="noreferrer" href="https://www.rijkswaterstaat.nl/over-ons/contact">Contact Rijkswaterstaat</a>
+      <a target="_blank" rel="noreferrer" href={nationalWaterMetadata}>Bron Rijkswaterstaat · Omgevingsregeling</a>
+    </>:<>
+      {water.status==='regional'?<p className="help">Het dagelijks bestuur van dit waterschap is doorgaans bevoegd gezag bij een directe lozing op deze locatie.</p>:
+        <p className="help">{water.managers.length?'Geregistreerd waterbeheer: '+water.managers.join(' / '):'Geregistreerde waterbeheerder ontbreekt voor dit water.'}
+          {!water.nationalChecked&&' De kaart voor rijkswaterbeheer is onbereikbaar.'}</p>}
+      <a target="_blank" rel="noreferrer" href="https://waterschappen.nl/mijn-waterschap/">Contact of werkgebied waterschap</a>
+      <a target="_blank" rel="noreferrer" href={surfaceWaterSource}>Bron Waterschappen · PDOK</a>
+    </>}
+    <a target="_blank" rel="noreferrer" href={waterAuthorityGuidance}>Toepasselijke bevoegdheden bij lozingen · IPLO</a>
+  </section>
+}

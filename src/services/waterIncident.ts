@@ -9,7 +9,7 @@ import {fetchWater,waterKinds,type WaterReading} from './water'
 export const surfaceWaterSource='https://www.pdok.nl/ogc-webservices/-/article/waterschappen-oppervlaktewateren-imwa'
 export const waterworksSource='https://www.pdok.nl/ogc-apis/-/article/waterschappen-kunstwerken-imwa'
 export const waterinfoSource='https://waterinfo.rws.nl/'
-const surface='https://api.pdok.nl/hwh/waterschappen-oppervlaktewateren-imwa/ogc/v1/collections'
+export const surfaceWaterCollections='https://api.pdok.nl/hwh/waterschappen-oppervlaktewateren-imwa/ogc/v1/collections'
 const works='https://api.pdok.nl/hwh/waterschappen-kunstwerken-imwa/ogc/v2/collections'
 const limit=100
 const format=new GeoJSON()
@@ -57,8 +57,8 @@ export async function fetchWaterIncident(center:Coordinate,radius:number,signal:
   const bbox=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)].join(',')
   const measurementRadius=Math.max(radius,10000)
   const collections=[
-    ['waterdeel','Waterdelen','Waterdeel','water',surface,surfaceWaterSource],
-    ['oppervlaktewaterlichaam','Oppervlaktewaterlichamen','Oppervlaktewaterlichaam','water',surface,surfaceWaterSource],
+    ['waterdeel','Waterdelen','Waterdeel','water',surfaceWaterCollections,surfaceWaterSource],
+    ['oppervlaktewaterlichaam','Oppervlaktewaterlichamen','Oppervlaktewaterlichaam','water',surfaceWaterCollections,surfaceWaterSource],
     ['gemaal','Gemalen','Gemaal','works',works,waterworksSource],
     ['stuw','Stuwen','Stuw','works',works,waterworksSource],
     ['sluis','Sluizen','Sluis','works',works,waterworksSource],
