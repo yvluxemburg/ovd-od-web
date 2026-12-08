@@ -24,6 +24,7 @@ import {displayDistance,ring} from '../geometry'
 import {fetchBounded} from '../../services/network'
 import type {WindVector} from '../weather/windField'
 import {createWindLayer} from '../weather/windLayer'
+import type {Vehicle} from '../transit'
 export type Tool='point'|'line'|'polygon'|'circle'|'distance'|'area'|'effect-polygon'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number}; gps:(onLocated?:()=>void)=>void;
@@ -32,6 +33,7 @@ export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{pos
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
   areas:Area[]; searchRing:{center:Coordinate;radius:number;direction?:number;angle?:number}|null; results:Coordinate[]; weather:{position:Coordinate;direction:number;speed:string}[];
   stationMarker?:{position:Coordinate;label:string}|null;
+  vehicles:Vehicle[];
   windField?:WindVector[]; windPaused:boolean;
   status:(s:string)=>void; onHealth:(id:string,status:string)=>void; onPanel:()=>void; panelOpen:boolean; reload:number;
   onView:(p:Coordinate)=>void}
@@ -40,6 +42,10 @@ const userStyle=style('#087f70','#087f7038')
 const resultStyle=style('#6d41b8','#6d41b830')
 const selectedStyle=new Style({image:new Dot({radius:9,fill:new Fill({color:'#087f70'}),stroke:new Stroke({color:'#ffffff',width:3})})})
 const gpsStyle=style('#1877d2','#1877d235')
+const transitStyles=Object.fromEntries([['bus','B','#08716e'],['train','T','#593aa4']].map(([mode,label,color])=>[mode,new Style({
+  image:new Dot({radius:8,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:1.6})}),
+  text:new Text({text:label,font:'bold 10px sans-serif',fill:new Fill({color:'#fff'})}),
+})]))
 const areaColors=[['#cf6516','#f593573e'],['#9b37aa','#aa50bd3e'],['#ba3d57','#aa3d573e']]
 function vector(){return new VectorSource()}
 function exportImage(map:Map, credits:string){
@@ -79,6 +85,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const drawings=useRef(vector())
   const overlays=useRef(vector())
   const gpsSource=useRef(vector())
+  const transitSource=useRef(vector())
   const layers=useRef(new globalThis.Map<string,{signature:string;control:AbortController;layer?:BaseLayer}>())
   const selectedRef=useRef<Coordinate|null>(null)
   const inspector=useRef<AbortController|null>(null)
@@ -163,6 +170,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       }
       const credits=displayed.map(l=>[l.credit,l.license].filter(Boolean).join(' · '))
       if(values.current.windField?.length||values.current.weather.length)credits.unshift('Open-Meteo · CC BY 4.0')
+      if(values.current.vehicles.length)credits.unshift('OV-posities · OVapi / NS')
       return exportImage(mapRef.current,credits.join(' | '))
     },
     async inspect(){
@@ -174,6 +182,8 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       const pixel=map.getPixelFromCoordinate(fromLonLat(point))
       const results:string[]=[]
       map.forEachFeatureAtPixel(pixel,(feature,layer)=>{
+        const vehicle=feature.get('vehicle') as Vehicle|undefined
+        if(vehicle&&results.length<12)results.push(vehicle.label+' · '+(vehicle.mode==='bus'?'OVapi':'NS')+' · '+new Date(vehicle.at).toLocaleTimeString('nl-NL'))
         const id=layer?.get('sourceId')
         if(!id||results.length>=12)return
         const title=values.current.config.layers.find(item=>item.id===id)?.name??id
@@ -205,7 +215,8 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     const map=new Map({target:node.current!,view:new View({center:fromLonLat(cfg.center),zoom:cfg.zoom,minZoom:2,maxZoom:21,constrainResolution:false}),
       controls:controls({zoom:false,rotate:false,attributionOptions:{collapsible:false}}).extend([new ScaleLine()]),
       interactions:interactions({altShiftDragRotate:true,pinchRotate:true}),
-      layers:[new VectorLayer({source:overlays.current,zIndex:300}),new VectorLayer({source:drawings.current,style:userStyle,zIndex:310}),new VectorLayer({source:gpsSource.current,style:gpsStyle,zIndex:320})]})
+      layers:[new VectorLayer({source:overlays.current,zIndex:300}),new VectorLayer({source:drawings.current,style:userStyle,zIndex:310}),new VectorLayer({source:gpsSource.current,style:gpsStyle,zIndex:320}),
+        new VectorLayer({source:transitSource.current,style:feature=>transitStyles[(feature.get('vehicle') as Vehicle).mode],zIndex:298,minZoom:6})]})
     mapRef.current=map
     map.on('singleclick',e=>{if(!values.current.tool)values.current.onSelect(toLonLat(e.coordinate) as Coordinate)})
     map.on('moveend',()=>{const v=map.getView();setRotation(v.getRotation());values.current.onView(toLonLat(v.getCenter()!) as Coordinate)})
@@ -310,6 +321,11 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       source.addFeature(f)
     })
   },[props.selected,props.areas,props.searchRing,props.results,props.weather,props.stationMarker])
+  useEffect(()=>{
+    const source=transitSource.current
+    source.clear()
+    source.addFeatures(props.vehicles.map(vehicle=>new Feature({geometry:new Point(fromLonLat(vehicle.position)),vehicle})))
+  },[props.vehicles])
   useEffect(()=>{
     const map=mapRef.current
     if(!map||!props.windField?.length)return

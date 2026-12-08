@@ -5,6 +5,23 @@ test.beforeEach(async({page})=>{
   await page.goto('/ovd-od/')
   await expect(page.getByLabel('Interactieve kaart')).toBeVisible()
 })
+test('OV-lagen tonen alleen actuele posities en werken onafhankelijk',async({page})=>{
+  await page.route('https://ov-test.example/*',route=>{
+    const mode=route.request().url().endsWith('/bus')?'bus':'train'
+    const vehicle={mode,id:'1',label:mode==='bus'?'Bus 8':'Trein 1234',at:Date.now(),position:[5.15,52.09]}
+    return route.fulfill({json:{vehicles:[vehicle,{...vehicle,id:'old',at:Date.now()-300_000}]}})
+  })
+  await page.getByRole('button',{name:'Kaartlagen',exact:true}).click()
+  await page.getByLabel('Adres van de OV-datadienst').fill('https://ov-test.example')
+  await page.getByRole('button',{name:'Datadienst instellen'}).click()
+  const bus=page.getByRole('checkbox',{name:/Bussen/})
+  const train=page.getByRole('checkbox',{name:/Treinen/})
+  await bus.check()
+  await train.check()
+  await expect(page.getByText('1 recente positie',{exact:true})).toHaveCount(2)
+  await bus.uncheck()
+  await expect(page.getByText('1 recente positie',{exact:true})).toHaveCount(1)
+})
 test('coordinaat, incident, logboek en offline herladen',async({page,context})=>{
   await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.092, 5.121')
   await page.getByRole('button',{name:'Zoeken',exact:true}).click()

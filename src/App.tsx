@@ -12,6 +12,7 @@ import {WeatherPanel,WindScale,windSpeed} from './features/weather/WeatherPanel'
 import {fetchWindGrid,type WindGrid} from './features/weather/windField'
 import {AirPanel} from './features/AirPanel'
 import {WaterPanel} from './features/WaterPanel'
+import {TransitPanel,useTransit} from './features/transit'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
 import {analyze,type Analysis,type WindSector} from './features/environment'
 import {summarizeEnvironment} from './features/summarizeEnvironment'
@@ -34,6 +35,7 @@ export default function App(){
   const [storageFailed,setStorageFailed]=useState(false)
   const [offlineReady,setOfflineReady]=useState(false)
   const [offline,setOffline]=useState(!navigator.onLine)
+  const transit=useTransit(offline)
   const [systemDark,setSystemDark]=useState(matchMedia('(prefers-color-scheme: dark)').matches)
   const [tab,setTab]=useState<Tab>('layers')
   const [open,setOpen]=useState(matchMedia('(min-width: 930px)').matches)
@@ -218,7 +220,7 @@ export default function App(){
       <main className="map-region" aria-label="Operationele kaart">
         {ready&&<MapPanel ref={setMapApi} config={cfg} selected={selected} onSelect={select} tool={tool}
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
-          results={analysisOverlay.results} weather={windOn?[]:vectors} windField={windValues} windPaused={windPaused} stationMarker={stationMarker} status={setStatus}
+          results={analysisOverlay.results} weather={windOn?[]:vectors} windField={windValues} windPaused={windPaused} stationMarker={stationMarker} vehicles={transit.vehicles} status={setStatus}
           onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open} onPanel={()=>setOpen(true)} reload={retry}
           onView={setCenter}/>}
         <SearchBox onPlace={p=>go(p.coordinate,p.label)} offline={offline} onLocate={()=>{
@@ -244,7 +246,7 @@ export default function App(){
           <button className="plain icon-btn close-panel" aria-label="Paneel sluiten" onClick={()=>setOpen(false)}><X size={21}/></button>
         </div>
         <div className="panel-body" key={tab}>
-          {tab==='layers'&&<LayerPanel config={cfg} update={update} health={health} offline={offline}/>}
+          {tab==='layers'&&<><TransitPanel transit={transit} offline={offline}/><LayerPanel config={cfg} update={update} health={health} offline={offline}/></>}
           {tab==='tools'&&<ToolsPanel location={selected} address={address} tool={tool} setTool={drawing} measurement={measurement} map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}/>}
           {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={weatherLoading} error={weatherError} units={cfg.units}
             wind={{enabled:windOn,available:cfg.weather&&!offline,active:windFrame,times:windGrid?.times??[],status:windStatus,

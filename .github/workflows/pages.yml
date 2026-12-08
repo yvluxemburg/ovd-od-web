@@ -21,6 +21,8 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
+        env:
+          VITE_TRANSIT_URL: ${{ vars.VITE_TRANSIT_URL }}
       - run: pnpm test:e2e
         env:
           OVD_TEST_BROWSER: chrome
