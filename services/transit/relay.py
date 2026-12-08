@@ -1,6 +1,7 @@
 """Serve a narrow JSON API for the OVd-OD transit layers."""
 import csv
 import gzip
+import hashlib
 import io
 import json
 import math
@@ -17,6 +18,7 @@ from xml.etree import ElementTree
 
 import zmq
 from google.transit import gtfs_realtime_pb2
+from timetable import load_train_routes, train_route
 
 OVAPI = "https://gtfs.ovapi.nl/nl/"
 TRAIN_FEED = "tcp://pubsub.besteffort.ndovloket.nl:7664"
@@ -24,6 +26,7 @@ TRAIN_TOPIC = b"/RIG/NStreinpositiesInterface5"
 ORIGIN = os.getenv("OVD_TRANSIT_ORIGIN", "https://yvluxemburg.github.io")
 USER_AGENT = os.getenv("OVD_TRANSIT_USER_AGENT", "OvD-OD (+https://github.com/yvluxemburg/ovd-od-web)")
 snapshots = {}
+train_timetable = None
 
 
 def request(url, headers=None, timeout=15):
@@ -63,7 +66,7 @@ def bus_routes():
         archive.write(raw)
         with zipfile.ZipFile(archive) as source, source.open("routes.txt") as table:
             rows = csv.DictReader(io.TextIOWrapper(table, encoding="utf-8-sig"))
-            return {r["route_id"]: r["route_short_name"] for r in rows
+            return {r["route_id"]: (r["route_short_name"], r["route_long_name"], r["agency_id"]) for r in rows
                     if r["route_type"] == "3" or 700 <= int(r["route_type"] or 0) <= 799}
 
 
@@ -90,10 +93,13 @@ def buses(routes):
             continue
         if not vehicle.position.HasField("latitude") or not vehicle.position.HasField("longitude"):
             continue
-        identifier = vehicle.vehicle.id or entity.id
-        label = "Bus " + routes[route] if routes[route] else "Bus " + identifier
+        line, description, agency = routes[route]
+        vehicle_id = vehicle.vehicle.id or entity.id
+        identifier = f"{agency}:{vehicle_id}"
+        label = "Bus " + (line or vehicle_id)
         item = point("bus", identifier, label, vehicle.position.longitude, vehicle.position.latitude, vehicle.timestamp)
         if item and 0 <= time.time() - vehicle.timestamp <= 120 and item["at"] > vehicles.get(identifier, {}).get("at", 0):
+            item.update(line=line, route=description, vehicleNumber=vehicle_id)
             vehicles[identifier] = item
     return list(vehicles.values())
 
@@ -118,12 +124,28 @@ def decode_trains(compressed, now):
                 continue
             item = point("train", identifier, "Trein " + str(identifier), lon, lat, timestamp.timestamp())
             if item and item["at"] > vehicles.get(identifier, {}).get("at", 0):
+                item.update(train_route(train_timetable, identifier, timestamp.timestamp()) or {})
                 vehicles[identifier] = item
     return list(vehicles.values())
 
 
 def publish(mode, vehicles):
-    snapshots[mode] = (time.monotonic(), json.dumps({"vehicles": vehicles}, ensure_ascii=False).encode())
+    raw = json.dumps({"vehicles": vehicles}, ensure_ascii=False, separators=(",", ":")).encode()
+    tag = 'W/"' + hashlib.sha256(raw).hexdigest() + '"'
+    previous = snapshots.get(mode)
+    compressed = previous[3] if previous and previous[1] == tag else gzip.compress(raw, compresslevel=3, mtime=0)
+    snapshots[mode] = (time.monotonic(), tag, raw, compressed)
+
+
+def refresh_train_timetable():
+    global train_timetable
+    while True:
+        try:
+            train_timetable = load_train_routes(request)
+            time.sleep(6 * 3600)
+        except Exception as error:
+            print(f"timetable: {type(error).__name__}", flush=True)
+            time.sleep(300)
 
 
 def refresh_trains():
@@ -180,6 +202,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         mode = self.path.removeprefix("/")
         snapshot = snapshots.get(mode)
+        tag = None
+        compressed = False
         if mode == "healthz":
             code, body = 200, b'{"ok":true}'
         elif mode not in ("bus", "train"):
@@ -187,11 +211,23 @@ class Handler(BaseHTTPRequestHandler):
         elif not snapshot or time.monotonic() - snapshot[0] > 60:
             code, body = 503, b"{}"
         else:
-            code, body = 200, snapshot[1]
+            _, tag, body, gzip_body = snapshot
+            if self.headers.get("If-None-Match") == tag:
+                code, body = 304, b""
+            else:
+                code = 200
+                compressed = "gzip" in self.headers.get("Accept-Encoding", "").split(", ")
+                if compressed:
+                    body = gzip_body
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "no-cache" if tag else "no-store")
+        if tag:
+            self.send_header("ETag", tag)
+            self.send_header("Vary", "Accept-Encoding")
+        if compressed:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Access-Control-Allow-Origin", ORIGIN)
         self.end_headers()
         self.wfile.write(body)
@@ -200,6 +236,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     threading.Thread(target=refresh_buses, daemon=True).start()
     threading.Thread(target=refresh_trains, daemon=True).start()
+    threading.Thread(target=refresh_train_timetable, daemon=True).start()
     host = os.getenv("OVD_TRANSIT_HOST", "127.0.0.1")
     port = int(os.getenv("OVD_TRANSIT_PORT", os.getenv("PORT", "8787")))
     ThreadingHTTPServer((host, port), Handler).serve_forever()

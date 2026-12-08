@@ -71,6 +71,9 @@ h3{font-size:14px}h4{font-size:11px}
 .map-breadcrumb,.gps-indicator,.selection-quick,.map-notice,.drawing-banner{position:absolute;background:var(--surface);border:1px solid var(--border);border-radius:7px;box-shadow:0 2px 6px #19313e20;font-size:12px;padding:7px 10px;display:flex;align-items:center;gap:7px;z-index:2}
 .map-breadcrumb{bottom:12px;left:15px;max-width:67%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gps-indicator{right:16px;bottom:28px}
+.vehicle-card{position:absolute;z-index:3;left:15px;bottom:112px;width:min(290px,calc(100% - 78px));padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:var(--shadow);overflow-wrap:anywhere}
+.vehicle-card header{display:flex;align-items:center;gap:8px}.vehicle-card header button{margin-left:auto;min-width:36px}
+.vehicle-card p{margin:4px 0}.vehicle-card small{color:var(--sub)}
 .selection-quick,.drawing-banner{left:14px;bottom:67px}
 .map-notice{left:16px;top:74px;right:70px;flex-wrap:wrap;width:max-content;max-width:calc(100% - 86px)}
 .map-notice button,.drawing-banner button{min-height:30px}

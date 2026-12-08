@@ -1,5 +1,5 @@
 import {forwardRef,useEffect,useImperativeHandle,useRef,useState} from 'react'
-import {LocateFixed,Minus,Plus,Navigation,PanelRightOpen} from 'lucide-react'
+import {BusFront,LocateFixed,Minus,Plus,Navigation,PanelRightOpen,TrainFront,X} from 'lucide-react'
 import Map from 'ol/Map'
 import View from 'ol/View'
 import Feature from 'ol/Feature'
@@ -25,6 +25,7 @@ import {fetchBounded} from '../../services/network'
 import type {WindVector} from '../weather/windField'
 import {createWindLayer} from '../weather/windLayer'
 import type {Vehicle} from '../transit'
+import {transitStyles,updateTransitMarkers,vehicleKey} from './transitLayer'
 export type Tool='point'|'line'|'polygon'|'circle'|'distance'|'area'|'effect-polygon'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number}; gps:(onLocated?:()=>void)=>void;
@@ -42,10 +43,6 @@ const userStyle=style('#087f70','#087f7038')
 const resultStyle=style('#6d41b8','#6d41b830')
 const selectedStyle=new Style({image:new Dot({radius:9,fill:new Fill({color:'#087f70'}),stroke:new Stroke({color:'#ffffff',width:3})})})
 const gpsStyle=style('#1877d2','#1877d235')
-const transitStyles=Object.fromEntries([['bus','B','#08716e'],['train','T','#593aa4']].map(([mode,label,color])=>[mode,new Style({
-  image:new Dot({radius:8,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:1.6})}),
-  text:new Text({text:label,font:'bold 10px sans-serif',fill:new Fill({color:'#fff'})}),
-})]))
 const areaColors=[['#cf6516','#f593573e'],['#9b37aa','#aa50bd3e'],['#ba3d57','#aa3d573e']]
 function vector(){return new VectorSource()}
 function exportImage(map:Map, credits:string){
@@ -85,13 +82,15 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const drawings=useRef(vector())
   const overlays=useRef(vector())
   const gpsSource=useRef(vector())
-  const transitSource=useRef(vector())
+  const transitSource=useRef(new VectorSource<Feature<Point>>())
   const layers=useRef(new globalThis.Map<string,{signature:string;control:AbortController;layer?:BaseLayer}>())
   const selectedRef=useRef<Coordinate|null>(null)
   const inspector=useRef<AbortController|null>(null)
   const [following,setFollowing]=useState(false)
   const [rotation,setRotation]=useState(0)
   const [accuracy,setAccuracy]=useState<number>()
+  const [pickedVehicle,setPickedVehicle]=useState<string>()
+  const vehicle=pickedVehicle?props.vehicles.find(item=>vehicleKey(item)===pickedVehicle):undefined
   const watch=useRef<number|undefined>(undefined)
   const gpsRequest=useRef(0)
   const go=(p:Coordinate,z?:number)=>{
@@ -216,9 +215,14 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       controls:controls({zoom:false,rotate:false,attributionOptions:{collapsible:false}}).extend([new ScaleLine()]),
       interactions:interactions({altShiftDragRotate:true,pinchRotate:true}),
       layers:[new VectorLayer({source:overlays.current,zIndex:300}),new VectorLayer({source:drawings.current,style:userStyle,zIndex:310}),new VectorLayer({source:gpsSource.current,style:gpsStyle,zIndex:320}),
-        new VectorLayer({source:transitSource.current,style:feature=>transitStyles[(feature.get('vehicle') as Vehicle).mode],zIndex:298,minZoom:6})]})
+        new VectorLayer({source:transitSource.current,style:feature=>transitStyles[(feature.get('vehicle') as Vehicle).mode],zIndex:301,minZoom:6})]})
     mapRef.current=map
-    map.on('singleclick',e=>{if(!values.current.tool)values.current.onSelect(toLonLat(e.coordinate) as Coordinate)})
+    map.on('singleclick',e=>{
+      if(values.current.tool)return
+      const vehicle=map.forEachFeatureAtPixel(e.pixel,feature=>feature.get('vehicle') as Vehicle|undefined,{hitTolerance:6})
+      setPickedVehicle(vehicle?vehicleKey(vehicle):undefined)
+      if(!vehicle)values.current.onSelect(toLonLat(e.coordinate) as Coordinate)
+    })
     map.on('moveend',()=>{const v=map.getView();setRotation(v.getRotation());values.current.onView(toLonLat(v.getCenter()!) as Coordinate)})
     return ()=>{
       gpsRequest.current++
@@ -322,9 +326,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     })
   },[props.selected,props.areas,props.searchRing,props.results,props.weather,props.stationMarker])
   useEffect(()=>{
-    const source=transitSource.current
-    source.clear()
-    source.addFeatures(props.vehicles.map(vehicle=>new Feature({geometry:new Point(fromLonLat(vehicle.position)),vehicle})))
+    if(mapRef.current)return updateTransitMarkers(mapRef.current,transitSource.current,props.vehicles)
   },[props.vehicles])
   useEffect(()=>{
     const map=mapRef.current
@@ -336,6 +338,16 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const zoomBy=(step:number)=>{const v=mapRef.current?.getView();if(v)v.setZoom((v.getZoom()??10)+step)}
   return <div className="map-shell">
     <div ref={node} className="map" aria-label="Interactieve kaart" tabIndex={0}/>
+    {vehicle&&<section className="vehicle-card" aria-label="Voertuiginformatie" aria-live="polite">
+      <header>{vehicle.mode==='bus'?<BusFront size={19}/>:<TrainFront size={19}/>}<strong>{vehicle.label}</strong>
+        <button className="plain" aria-label="Voertuiginformatie sluiten" onClick={()=>setPickedVehicle(undefined)}><X size={17}/></button>
+      </header>
+      {vehicle.mode==='bus'?<>
+        <p>{vehicle.route||'Routeomschrijving niet beschikbaar'}</p>
+        {vehicle.vehicleNumber&&<p>Voertuig {vehicle.vehicleNumber}</p>}
+      </>:<p>{vehicle.origin&&vehicle.destination?'Geplande route · '+vehicle.origin+' → '+vehicle.destination:'Geplande route niet beschikbaar'}</p>}
+      <small>{vehicle.mode==='bus'?'OVapi':'NDOV / NS'} · GPS {new Date(vehicle.at).toLocaleTimeString('nl-NL')}</small>
+    </section>}
     <div className="map-controls">
       {!props.panelOpen&&<button title="Paneel openen" aria-label="Paneel openen" onClick={props.onPanel}><PanelRightOpen size={19}/></button>}
       <button title="Noord boven" aria-label="Noord boven" className="compass" onClick={()=>mapRef.current?.getView().setRotation(0)}><Navigation size={19} style={{transform:'rotate('+(rotation-Math.PI/4)+'rad)'}}/><small>N</small></button>

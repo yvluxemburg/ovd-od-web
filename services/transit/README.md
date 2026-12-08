@@ -16,3 +16,5 @@ De browserherkomst voor CORS staat standaard op `https://yvluxemburg.github.io`.
 De buslaag gebruikt [OVapi GTFS-Realtime](https://gtfs.ovapi.nl/nl/) via [openOV](https://openov.nl/) (CC0). De dienst koppelt de realtime posities aan het routetype in `routes.txt` van dezelfde GTFS-publicatie. Het ZIP-bestand wordt gedeeltelijk gelezen om alleen de benodigde routetabel op te halen. De dienst vernieuwt de kaartposities om de 30 seconden en sluit busposities ouder dan twee minuten uit.
 
 De treinlaag gebruikt de openbare [NDOV-treinfeed](https://govi.nu/realtime.html) voor NS-materieel. De dienst verwerkt nieuwe berichten zodra ze binnenkomen en kiest per trein de meest recente GPS-positie uit de rijtuigen. Posities ouder dan 90 seconden vallen weg. Het tijdstip op de kaart is het tijdstip van de GPS-meting.
+
+De kaart controleert elke vijf seconden of er een nieuwe positie is. De OVapi-bron wordt centraal om de 30 seconden bevraagd. De treinroute komt uit de [geplande IFF-dienstregeling](https://data.ndovloket.nl/ns/) wanneer het ritnummer en de kalender één route opleveren. De buskaart toont het lijnnummer en de beschikbare lijnomschrijving van OVapi.
