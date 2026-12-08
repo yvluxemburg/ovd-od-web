@@ -120,8 +120,10 @@ export function createWindLayer(vectors:WindVector[],paused:boolean){
         const magnitude=Math.hypot(u,v)
         if(magnitude<.5)continue
         const wind= Math.max(0,Math.min(speed,80))
-        const ease=wind*wind/(wind+18)
-        const pixelsPerSecond=.5+ease*.16
+        // Cubic response leaves calm and light winds nearly still, then
+        // increasingly opens the scale as the forecast wind strengthens.
+        const progress=Math.max(0,Math.min(1,wind/60))
+        const pixelsPerSecond=.08+Math.pow(progress,2.4)*3.2
         particle.x+=u/magnitude*pixelsPerSecond*seconds*60
         particle.y+=v/magnitude*pixelsPerSecond*seconds*60
 
