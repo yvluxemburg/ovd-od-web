@@ -5,13 +5,13 @@ import io
 import json
 import math
 import os
-import shutil
 import tempfile
 import threading
 import time
 import zipfile
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
@@ -30,9 +30,37 @@ def request(url, headers=None, timeout=15):
     return urlopen(Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})}), timeout=timeout)
 
 
+def schedule_range(value, limit, etag=None):
+    headers = {"Range": value}
+    if etag:
+        headers["If-Range"] = etag
+    with request(OVAPI + "gtfs-nl.zip", headers) as response:
+        if response.status != 206 or (etag and response.headers.get("ETag") != etag):
+            raise ValueError("Unexpected GTFS range response")
+        span, total = response.headers["Content-Range"].removeprefix("bytes ").split("/")
+        start, end = map(int, span.split("-"))
+        raw = response.read(limit + 1)
+        if len(raw) != end - start + 1 or len(raw) > limit:
+            raise ValueError("Invalid GTFS range length")
+        return start, int(total), response.headers.get("ETag"), raw
+
+
 def bus_routes():
-    with tempfile.TemporaryFile() as archive, request(OVAPI + "gtfs-nl.zip", timeout=45) as response:
-        shutil.copyfileobj(response, archive)
+    tail_start, total, etag, tail = schedule_range("bytes=-65557", 65557)
+    with tempfile.TemporaryFile() as archive:
+        archive.seek(tail_start)
+        archive.write(tail)
+        with zipfile.ZipFile(archive) as source:
+            entry = source.getinfo("routes.txt")
+        if entry.file_size > 4_000_000 or entry.compress_size > 1_000_000:
+            raise ValueError("GTFS routes table exceeds size limit")
+        # A ZIP local header can have two variable fields of up to 65535 bytes.
+        end = min(total - 1, entry.header_offset + 30 + 2 * 65535 + entry.compress_size)
+        start, same_total, _, raw = schedule_range(f"bytes={entry.header_offset}-{end}", end-entry.header_offset+1, etag)
+        if start != entry.header_offset or same_total != total:
+            raise ValueError("Unexpected routes table offset")
+        archive.seek(start)
+        archive.write(raw)
         with zipfile.ZipFile(archive) as source, source.open("routes.txt") as table:
             rows = csv.DictReader(io.TextIOWrapper(table, encoding="utf-8-sig"))
             return {r["route_id"]: r["route_short_name"] for r in rows
@@ -118,6 +146,7 @@ def refresh_buses():
     routes = {}
     next_schedule = 0
     while True:
+        interval = 30
         try:
             if time.monotonic() >= next_schedule:
                 try:
@@ -128,9 +157,13 @@ def refresh_buses():
                     if not routes:
                         raise
             publish("bus", buses(routes))
+        except HTTPError as error:
+            print(f"bus: HTTP {error.code}", flush=True)
+            if error.code == 429:
+                interval = 60
         except Exception as error:
             print(f"bus: {type(error).__name__}", flush=True)
-        time.sleep(30)
+        time.sleep(interval)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -147,7 +180,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         mode = self.path.removeprefix("/")
         snapshot = snapshots.get(mode)
-        if mode not in ("bus", "train"):
+        if mode == "healthz":
+            code, body = 200, b'{"ok":true}'
+        elif mode not in ("bus", "train"):
             code, body = 404, b"{}"
         elif not snapshot or time.monotonic() - snapshot[0] > 60:
             code, body = 503, b"{}"

@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: ovd-od-transit
+    runtime: docker
+    plan: free
+    region: frankfurt
+    rootDir: services/transit
+    healthCheckPath: /healthz
+    autoDeployTrigger: off
