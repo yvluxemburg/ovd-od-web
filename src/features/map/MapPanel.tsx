@@ -15,7 +15,7 @@ import VectorSource from 'ol/source/Vector'
 import TileWMS from 'ol/source/TileWMS'
 import {defaults as controls,ScaleLine} from 'ol/control'
 import {defaults as interactions} from 'ol/interaction'
-import {Fill,Stroke,Style,Circle as Dot,Text} from 'ol/style'
+import {Fill,Stroke,Style,Circle as Dot,RegularShape,Text} from 'ol/style'
 import {fromLonLat,toLonLat} from 'ol/proj'
 import {getArea,getLength} from 'ol/sphere'
 import type {Config,Coordinate,Layer} from '../../config'
@@ -33,6 +33,7 @@ export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{pos
   windPoints:()=>Coordinate[];
   clear:()=>void; exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
+  incidentLocation?:Coordinate; onPlaceIncident?:(position:Coordinate)=>void;
   areas:Area[]; searchRing:{center:Coordinate;radius:number;direction?:number;angle?:number}|null; results:Coordinate[]; weather:{position:Coordinate;direction:number;speed:string}[];
   stationMarker?:{position:Coordinate;label:string}|null;
   waterOverlay?:WaterOverlay|null;
@@ -45,6 +46,11 @@ const style=(color:string,fill:string)=>new Style({stroke:new Stroke({color,widt
 const userStyle=style('#087f70','#087f7038')
 const resultStyle=style('#6d41b8','#6d41b830')
 const selectedStyle=new Style({image:new Dot({radius:9,fill:new Fill({color:'#087f70'}),stroke:new Stroke({color:'#ffffff',width:3})})})
+const incidentStyle=new Style({
+  image:new RegularShape({points:4,radius:14,fill:new Fill({color:'#ae2241'}),stroke:new Stroke({color:'#fff',width:3})}),
+  text:new Text({text:'Incidentlocatie',offsetY:-24,font:'bold 13px system-ui',fill:new Fill({color:'#7a1430'}),stroke:new Stroke({color:'#fff',width:4})}),
+  zIndex:10,
+})
 const gpsStyle=style('#1877d2','#1877d235')
 const waterStyles={water:style('#0673b5','#0673b533'),works:style('#b65013','#b6501333'),measurement:resultStyle}
 const waterRadiusStyle=new Style({stroke:new Stroke({color:'#0673b5',width:2,lineDash:[7,4]}),fill:new Fill({color:'#0673b514'})})
@@ -231,6 +237,11 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     mapRef.current=map
     map.on('singleclick',e=>{
       if(values.current.tool)return
+      if(values.current.onPlaceIncident){
+        setPickedVehicle(undefined)
+        values.current.onPlaceIncident(toLonLat(e.coordinate) as Coordinate)
+        return
+      }
       const vehicle=map.forEachFeatureAtPixel(e.pixel,feature=>feature.get('vehicle') as Vehicle|undefined,{hitTolerance:6})
       setPickedVehicle(vehicle?vehicleKey(vehicle):undefined)
       if(!vehicle)values.current.onSelect(toLonLat(e.coordinate) as Coordinate)
@@ -313,6 +324,11 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     const source=overlays.current
     source.clear()
     if(props.selected){const f=new Feature(new Point(fromLonLat(props.selected)));f.setStyle(selectedStyle);source.addFeature(f)}
+    if(props.incidentLocation){
+      const marker=new Feature(new Point(fromLonLat(props.incidentLocation)))
+      marker.setStyle(incidentStyle)
+      source.addFeature(marker)
+    }
     const shape=(c:Coordinate,r:number,d:number,a:number)=>new Feature(new Polygon([ring(c,r,d,a).map(p=>fromLonLat(p))]))
     props.areas.forEach((area,i)=>{
       const feature=shape(area.center,area.radius,area.direction,area.angle)
@@ -359,7 +375,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       ])
       source.addFeature(f)
     })
-  },[props.selected,props.areas,props.searchRing,props.results,props.weather,props.stationMarker,props.waterOverlay])
+  },[props.selected,props.incidentLocation,props.areas,props.searchRing,props.results,props.weather,props.stationMarker,props.waterOverlay])
   useEffect(()=>{
     if(mapRef.current)return updateTransitMarkers(mapRef.current,transitSource.current,props.vehicles)
   },[props.vehicles])
@@ -372,7 +388,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   },[props.windField,props.windPaused])
   const zoomBy=(step:number)=>{const v=mapRef.current?.getView();if(v)v.setZoom((v.getZoom()??10)+step)}
   return <div className="map-shell">
-    <div ref={node} className="map" aria-label="Interactieve kaart" tabIndex={0}/>
+    <div ref={node} className={'map'+(props.onPlaceIncident?' placing-incident':'')} aria-label="Interactieve kaart" tabIndex={0}/>
     {vehicle&&<section className="vehicle-card" aria-label="Voertuiginformatie" aria-live="polite">
       <header>{vehicle.mode==='bus'?<BusFront size={19}/>:<TrainFront size={19}/>}<strong>{vehicle.label}</strong>
         <button className="plain" aria-label="Voertuiginformatie sluiten" onClick={()=>setPickedVehicle(undefined)}><X size={17}/></button>

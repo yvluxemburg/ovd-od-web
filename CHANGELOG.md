@@ -1,5 +1,9 @@
 # Changelog
 
+## Vaste incidentlocatie
+
+- Zet een incidentlocatie vast met de zwevende kaartknop. De kaartselectie en de opgeslagen locatie van het incident kunnen onafhankelijk worden gebruikt.
+
 ## Waterincidentanalyse
 
 - Toon bij ketenpartners automatisch het bevoegde gezag voor een directe lozing wanneer de gekozen locatie op een geregistreerd watervlak ligt.

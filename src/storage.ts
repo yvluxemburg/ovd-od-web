@@ -5,7 +5,8 @@ export type Incident={id:string; number:string; date:string; start:string; type:
   status:string; escalation:string; organizations:string; actions:string; observations:string; decisions:string; concerns:string;
   closed:string; log:Entry[]; checklist:string[]}
 export type Complaint={id:string; type:string; location:Coordinate; address:string; at:string; observations:string; checklist:string[]}
-export type LocalData={config:Config; incidents:Incident[]; complaints:Complaint[]}
+export type IncidentLocation={location:Coordinate;address:string}
+export type LocalData={config:Config; incidents:Incident[]; complaints:Complaint[]; mapIncident?:IncidentLocation|{id:string}}
 const dbName='ovd-od-demo-'+location.pathname.replace(/index\.html$/,'').replace(/\/$/,'')
 let database:Promise<IDBDatabase>|undefined
 function open(){

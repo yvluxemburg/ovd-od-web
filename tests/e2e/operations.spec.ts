@@ -1,10 +1,14 @@
-import {expect,test} from '@playwright/test'
+import {expect,test,type Page} from '@playwright/test'
 test.beforeEach(async({page})=>{
   // Deterministic browser checks. The public services are verified separately.
   await page.context().route('https://**',route=>route.abort())
   await page.goto('/ovd-od/')
   await expect(page.getByLabel('Interactieve kaart')).toBeVisible()
 })
+async function pinSelection(page:Page){
+  await page.getByRole('button',{name:'Incidentlocatie plaatsen',exact:true}).click()
+  await page.getByRole('button',{name:'Gebruik geselecteerde locatie',exact:true}).click()
+}
 test('incidentoverzicht bundelt windsector, voorzieningen en ketenpartners',async({page})=>{
   const now=new Date().toISOString().slice(0,16)
   await page.route('https://api.open-meteo.com/**',route=>route.fulfill({json:{
@@ -23,6 +27,7 @@ test('incidentoverzicht bundelt windsector, voorzieningen en ketenpartners',asyn
   await page.route(/https:\/\/data\.rivm\.nl\/geo\/alo\/wms/,route=>route.fulfill({json:{features:[{properties:{od_naam:'Omgevingsdienst Utrecht'}}]}}))
   await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.09, 5.20')
   await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
   await page.getByRole('button',{name:'Incidenten',exact:true}).click()
   await page.getByRole('button',{name:'Nieuw incident'}).click()
   await page.getByRole('button',{name:'Incident registreren'}).click()
@@ -52,9 +57,49 @@ test('OV-lagen tonen alleen actuele posities en werken onafhankelijk',async({pag
   await bus.uncheck()
   await expect(page.getByText('1 recente positie',{exact:true})).toHaveCount(1)
 })
+test('incidentmarkering blijft vast tot de zwevende knop een nieuwe plaatsing activeert',async({page})=>{
+  const search=async (coordinate:string)=>{
+    await page.getByLabel('Zoek adres, postcode of coördinaten').fill(coordinate)
+    await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  }
+  const map=page.getByLabel('Interactieve kaart')
+  const moving=page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})
+  const breadcrumb=page.locator('.map-breadcrumb')
+  await search('52.092, 5.121')
+  await pinSelection(page)
+  await expect(moving).toHaveAttribute('title','Incidentlocatie · 52.09200, 5.12100')
+  await map.click({position:{x:105,y:155}})
+  await expect(breadcrumb).not.toContainText('52.09200, 5.12100')
+  await expect(moving).toHaveAttribute('title','Incidentlocatie · 52.09200, 5.12100')
+
+  await page.getByRole('button',{name:'Incidenten',exact:true}).click()
+  await page.getByRole('button',{name:'Nieuw incident'}).click()
+  await expect(page.locator('.location-mini')).toContainText('52.09200, 5.12100')
+  await page.getByRole('button',{name:'Incident registreren'}).click()
+  if((page.viewportSize()?.width??0)<930)await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
+
+  await moving.click()
+  await page.keyboard.press('Escape')
+  await expect(moving).toHaveAttribute('title','Incidentlocatie · 52.09200, 5.12100')
+  await moving.click()
+  await map.click({position:{x:140,y:175}})
+  await expect(moving).toHaveAttribute('aria-pressed','false')
+  const position=(await moving.getAttribute('title'))?.replace('Incidentlocatie · ','')??''
+  expect(position).not.toBe('52.09200, 5.12100')
+  expect(position).toMatch(/^\d+\.\d+, \d+\.\d+$/)
+  await expect(breadcrumb).toContainText(position)
+
+  await search('52.095, 5.134')
+  await expect(moving).toHaveAttribute('title','Incidentlocatie · '+position)
+  await page.reload()
+  await expect(moving).toHaveAttribute('title','Incidentlocatie · '+position)
+  await page.getByRole('button',{name:'Incidenten',exact:true}).click()
+  await expect(page.getByText(position,{exact:true})).toBeVisible()
+})
 test('coordinaat, incident, logboek en offline herladen',async({page,context})=>{
   await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.092, 5.121')
   await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
   await page.getByRole('button',{name:'Incidenten',exact:true}).click()
   await page.getByRole('button',{name:'Nieuw incident'}).click()
   await page.getByLabel('Omschrijving').fill('Testmelding zonder persoonsgegevens')
@@ -68,7 +113,6 @@ test('coordinaat, incident, logboek en offline herladen',async({page,context})=>
   await context.setOffline(true)
   await page.reload()
   await page.getByRole('button',{name:'Incidenten',exact:true}).click()
-  await page.getByRole('button',{name:/Bedrijfsbrand.*OVD-/}).click()
   await page.getByRole('button',{name:'Logboek (1)',exact:true}).click()
   await expect(page.getByText('Testwaarneming',{exact:true})).toBeVisible()
   await page.getByLabel('Logboeknotitie').fill('Offline test')
@@ -109,6 +153,8 @@ test('adresresultaat, klacht, meteorologie en incidentrapport',async({page})=>{
   await expect(page.getByRole('heading',{name:'Opgeslagen klachten'})).toBeVisible()
   await page.getByRole('button',{name:'Weer opvragen',exact:true}).click()
   await expect(page.getByText('Uit W (270°) · naar O (90°)')).toBeVisible()
+  if((page.viewportSize()?.width??0)<930)await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
+  await pinSelection(page)
   await page.getByRole('button',{name:'Incidenten',exact:true}).click()
   await page.getByRole('button',{name:'Nieuw incident'}).click()
   await page.getByRole('button',{name:'Incident registreren'}).click()

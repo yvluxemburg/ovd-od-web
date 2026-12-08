@@ -1,4 +1,4 @@
-import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe2,Layers3,MapPin,Pause,Play,Radio,ScanLine,Settings2,ShieldCheck,Wind,X} from 'lucide-react'
+import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe2,Layers3,MapPin,MapPinPlus,Pause,Play,Radio,ScanLine,Settings2,ShieldCheck,Wind,X} from 'lucide-react'
 import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
 import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type Profile} from './config'
 import {Field,Empty,Notice,ActionRow} from './components/common'
@@ -51,6 +51,7 @@ export default function App(){
   const [focused,setFocused]=useState('')
   const [status,setStatus]=useState('')
   const [tool,setTool]=useState<Tool>(null)
+  const [placingIncident,setPlacingIncident]=useState(false)
   const [measurement,setMeasurement]=useState('')
   const [areas,setAreas]=useState<Area[]>([])
   const [weather,setWeather]=useState<Weather|null>(null)
@@ -99,6 +100,9 @@ export default function App(){
   }
   const dark=cfg.theme==='dark'||(cfg.theme==='system'&&systemDark)
   const active=data.incidents.find(i=>i.id===focused)??null
+  const mapIncident=data.mapIncident
+  const draft=mapIncident&&'location' in mapIncident?mapIncident:null
+  const pinned=mapIncident&&'id' in mapIncident?data.incidents.find(i=>i.id===mapIncident.id):draft
   useEffect(()=>{
     let mounted=true
     void readLocal().then(saved=>{
@@ -108,6 +112,7 @@ export default function App(){
       const valid={...saved,config}
       if(config===validated)skipSave.current=valid
       setData(valid);setCenter(config.center)
+      if(saved.mapIncident&&'id' in saved.mapIncident)setFocused(saved.mapIncident.id)
     }).catch(()=>{if(mounted)setStorageFailed(true)}).finally(()=>{if(mounted)setReady(true)})
     const check=()=>setOffline(!navigator.onLine)
     const media=matchMedia('(prefers-color-scheme: dark)')
@@ -129,7 +134,7 @@ export default function App(){
     const id=setTimeout(()=>setStatus(''),5500)
     return ()=>clearTimeout(id)
   },[status])
-  const openTab=(next:Tab)=>{setTab(next);setOpen(true);if(next!=='tools')setTool(null)}
+  const openTab=(next:Tab)=>{setTab(next);setOpen(true);setPlacingIncident(false);if(next!=='tools')setTool(null)}
   const select=(position:Coordinate,label='')=>{
     setSelected(position);setAddress(label)
     if(!equal(position,selected))setWaterOverlay(null)
@@ -148,9 +153,34 @@ export default function App(){
   }
   const saveIncident=(incident:Incident)=>{
     setFocused(incident.id)
-    setData(prev=>({...prev,incidents:prev.incidents.some(i=>i.id===incident.id)?prev.incidents.map(i=>i.id===incident.id?incident:i):[incident,...prev.incidents]}))
+    setData(prev=>({...prev,mapIncident:{id:incident.id},
+      incidents:prev.incidents.some(i=>i.id===incident.id)?prev.incidents.map(i=>i.id===incident.id?incident:i):[incident,...prev.incidents]}))
   }
-  const focusIncident=(i:Incident|null)=>{setFocused(i?.id??'');if(i)go(i.location,i.address)}
+  const focusIncident=(i:Incident|null)=>{
+    setFocused(i?.id??'');setPlacingIncident(false)
+    if(i){setData(prev=>({...prev,mapIncident:{id:i.id}}));go(i.location,i.address)}
+  }
+  const placeIncident=(location:Coordinate,label='')=>{
+    setPlacingIncident(false)
+    const newAddress=label||(equal(location,active?.location)?active?.address??'':'')
+    if(active)saveIncident({...active,location,address:newAddress})
+    else setData(prev=>({...prev,mapIncident:{location,address:newAddress}}))
+    select(location,newAddress)
+    setStatus(active?'Incidentlocatie verplaatst':'Incidentlocatie vastgezet')
+  }
+  const toggleIncidentPlacement=()=>{
+    if(!placingIncident){
+      setTool(null)
+      if(matchMedia('(max-width: 929px)').matches)setOpen(false)
+    }
+    setPlacingIncident(!placingIncident)
+  }
+  useEffect(()=>{
+    if(!placingIncident)return
+    const cancel=(event:KeyboardEvent)=>{if(event.key==='Escape')setPlacingIncident(false)}
+    window.addEventListener('keydown',cancel)
+    return ()=>window.removeEventListener('keydown',cancel)
+  },[placingIncident])
   const saveComplaint=(complaint:Complaint)=>{setData(prev=>({...prev,complaints:[complaint,...prev.complaints]}));setStatus('Testklacht lokaal opgeslagen')}
   async function fetchWeather(position:Coordinate){
     weatherJob.current?.abort();setWeatherError('')
@@ -207,7 +237,7 @@ export default function App(){
   const clearLocal=async()=>{
     await persist.current
     await storeLocal(undefined)
-    setData(initial);setFocused('');setAreas([]);setAnalysis(null);setSelected(null);setAddress('');setWeather(null);mapApi?.clear();mapApi?.go(defaults.center,defaults.zoom)
+    setData(initial);setFocused('');setPlacingIncident(false);setAreas([]);setAnalysis(null);setSelected(null);setAddress('');setWeather(null);mapApi?.clear();mapApi?.go(defaults.center,defaults.zoom)
   }
   const reportWeather=active&&weather&&equal(weather.position,active.location)&&!isStale(weather.current,clock)?weather:null
   const reportAnalysis=active&&analysis&&equal(analysis.center,active.location)?analysis:null
@@ -221,10 +251,10 @@ export default function App(){
     }
     printReport(report,cfg,active,image,reportWeather,reportAnalysis)
   }
-  const drawing=(t:Tool)=>{setTool(t);setMeasurement('');if(t&&matchMedia('(max-width: 929px)').matches)setOpen(false)}
+  const drawing=(t:Tool)=>{setTool(t);setPlacingIncident(false);setMeasurement('');if(t&&matchMedia('(max-width: 929px)').matches)setOpen(false)}
   return <div className={'app '+(dark?'dark':'')} style={{'--accent':cfg.primary,'--header':cfg.secondary} as CSSProperties}>
     <header className="topbar">
-      <button className="brand" onClick={()=>{setOpen(false);mapApi?.go(cfg.center,cfg.zoom)}} aria-label="Naar de overzichtskaart">
+      <button className="brand" onClick={()=>{setOpen(false);setPlacingIncident(false);mapApi?.go(cfg.center,cfg.zoom)}} aria-label="Naar de overzichtskaart">
         {cfg.logo?<img src={cfg.logo} alt=""/>:<span className="brandmark"><Compass size={24}/></span>}
         <span><strong>{cfg.name}</strong><small>Operationele omgevingskaart</small></span>
       </button>
@@ -239,11 +269,13 @@ export default function App(){
       </nav>
       <main className="map-region" aria-label="Operationele kaart">
         {ready&&<MapPanel ref={setMapApi} config={cfg} selected={selected} onSelect={select} tool={tool}
+          incidentLocation={pinned?.location} onPlaceIncident={placingIncident?placeIncident:undefined}
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
           results={analysisOverlay.results} facilityAttribution={selectedAnalysis?.results.some(item=>['schools','childcare','care'].includes(item.layerId))??false}
           weather={windOn?[]:vectors} windField={windValues} windPaused={windPaused} stationMarker={stationMarker} vehicles={transit.vehicles} status={setStatus}
           waterOverlay={tab==='water'&&waterMode==='incident'?selectedWater:null}
-          onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open} onPanel={()=>setOpen(true)} reload={retry}
+          onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open}
+          onPanel={()=>{setOpen(true);setPlacingIncident(false)}} reload={retry}
           onView={setCenter}/>}
         <SearchBox onPlace={p=>go(p.coordinate,p.label)} offline={offline} onLocate={()=>{
           if(!mapApi){setStatus('De kaart wordt nog geladen. Probeer het zo opnieuw.');return}
@@ -259,8 +291,16 @@ export default function App(){
         {offline&&<div className="map-notice">Offline · kaartdiensten niet beschikbaar</div>}
         {!offline&&baseStatus&&baseStatus!=='Laden…'&&baseStatus!=='Beschikbaar'&&<div className="map-notice">Achtergrondkaart onbereikbaar <button onClick={()=>{setHealth({});setRetry(v=>v+1)}}>Opnieuw laden</button>{cfg.layers.some(l=>l.id==='osm')&&cfg.baseline!=='osm'&&<button onClick={()=>update({...cfg,baseline:'osm'})}>OpenStreetMap</button>}</div>}
         <div className="map-breadcrumb"><MapPin size={14}/>{selected?(address||coordinateLabel(selected)):'Nederland · Utrecht'}</div>
+        {ready&&<button className="incident-pin-control" aria-pressed={placingIncident}
+          title={pinned?'Incidentlocatie · '+coordinateLabel(pinned.location):'Plaats een incidentlocatie op de kaart'}
+          aria-label={placingIncident?'Plaatsen incidentlocatie annuleren':pinned?'Incidentlocatie verplaatsen':'Incidentlocatie plaatsen'}
+          onClick={toggleIncidentPlacement}><MapPinPlus size={21}/><span>Incidentlocatie</span></button>}
+        {placingIncident&&<div className="incident-placement">
+          <strong>Tik op de kaart om de incidentlocatie vast te zetten.</strong>
+          {selected&&<button onClick={()=>placeIncident(selected,address)}>Gebruik geselecteerde locatie</button>}
+        </div>}
         {tool&&<div className="drawing-banner"><span>{['line','polygon','distance','area','effect-polygon'].includes(tool)?'Tik op ieder punt en dubbeltik om af te ronden.':'Tik op de kaart om te tekenen.'}</span><button onClick={()=>setTool(null)}>Stoppen</button></div>}
-        {selected&&!open&&!tool&&<button className="selection-quick" onClick={()=>openTab('tools')}><MapPin size={16}/> Locatiegegevens</button>}
+        {selected&&!open&&!tool&&!placingIncident&&<button className="selection-quick" onClick={()=>openTab('tools')}><MapPin size={16}/> Locatiegegevens</button>}
       </main>
       {open&&<aside className="panel" aria-label={nav.find(([id])=>id===tab)?.[1]}>
         <div className="panel-head"><span className="panel-icon"><PanelIcon size={22}/></span>
@@ -288,10 +328,10 @@ export default function App(){
                   if(matchMedia('(max-width: 929px)').matches)setOpen(false)
                 }} useOrigin={(position,label)=>go(position,label,17)}/>}
           </>}
-          {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={selected} address={address} onSave={saveIncident}
+          {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={draft?.location??null} address={draft?.address??''} onSave={saveIncident}
             onFocus={incident=>{focusIncident(incident);const profile=cfg.incidentTypes.find(type=>type.id===incident?.type);if(profile)applyProfile(profile)}} onProfile={applyProfile}
             onWeather={()=>{if(active){go(active.location,active.address);showWeather(active.location)}}} onReport={()=>openTab('reports')}
-            onGps={()=>mapApi?.gps()} overview={openLog=>active&&<IncidentOverview key={active.id} incident={active} config={cfg} clock={clock}
+            overview={openLog=>active&&<IncidentOverview key={active.id+':'+active.location.join(',')} incident={active} config={cfg} clock={clock}
               profile={cfg.incidentTypes.find(type=>type.id===active.type)} weather={cfg.weather&&weather&&equal(weather.position,active.location)?weather:null}
               analysis={reportAnalysis} busy={weatherLoading||analysisBusy} offline={offline} weatherError={weatherError} analysisError={analysisError}
               refresh={radius=>refreshIncident(active,radius)} focus={position=>mapApi?.go(position,17)}

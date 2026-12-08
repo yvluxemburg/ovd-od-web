@@ -89,6 +89,16 @@ h3{font-size:14px}h4{font-size:11px}
 .water-authority{padding:12px;border:1px solid var(--border);border-left:4px solid var(--link);border-radius:8px;background:var(--surface)}
 .water-authority h4,.water-authority p{margin:0}
 .selection-quick,.drawing-banner{left:14px;bottom:67px}
+.placing-incident{cursor:crosshair}
+.incident-pin-control,.incident-placement{position:absolute;bottom:67px;z-index:3;box-shadow:var(--shadow)}
+.incident-pin-control{right:16px;min-height:48px;min-width:48px;border:2px solid #ae2241;border-radius:12px;color:#8f1835;background:#fff2f5}
+.incident-pin-control:hover,.incident-pin-control[aria-pressed=true]:not(.rail button){background:#ae2241;color:#fff}
+.incident-placement{left:14px;max-width:calc(100% - 190px);display:grid;gap:6px;padding:8px 11px;background:var(--surface);border:1px solid var(--border);border-radius:8px;font-size:12px}
+@media(max-width:600px){
+  .incident-pin-control{right:8px;padding:0;width:48px}
+  .incident-pin-control span{display:none}
+  .incident-placement{left:8px;max-width:calc(100% - 74px)}
+}
 .map-notice{left:16px;top:74px;right:70px;flex-wrap:wrap;width:max-content;max-width:calc(100% - 86px)}
 .map-notice button,.drawing-banner button{min-height:30px}
 .search-wrap{position:absolute;z-index:4;top:16px;left:15px;width:min(490px,calc(100% - 30px))}

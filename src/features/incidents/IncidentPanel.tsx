@@ -11,9 +11,9 @@ const fields=[
   ['actions','Uitgevoerde handelingen'],['observations','Waarnemingen'],['decisions','Besluiten'],['concerns','Aandachtspunten'],
 ] as const
 const states=['Open','In behandeling','Overgedragen','Afgesloten']
-export function IncidentPanel({config,incidents,active,location,address,onSave,onFocus,onProfile,onWeather,onReport,onGps,overview}:{
+export function IncidentPanel({config,incidents,active,location,address,onSave,onFocus,onProfile,onWeather,onReport,overview}:{
   config:Config;incidents:Incident[];active:Incident|null;location:Coordinate|null;address:string;onSave:(i:Incident)=>void;
-  onFocus:(i:Incident|null)=>void;onProfile:(p:Profile)=>void;onWeather:()=>void;onReport:()=>void;onGps:()=>void;overview:(openLog:()=>void)=>ReactNode;
+  onFocus:(i:Incident|null)=>void;onProfile:(p:Profile)=>void;onWeather:()=>void;onReport:()=>void;overview:(openLog:()=>void)=>ReactNode;
 }){
   const [creating,setCreating]=useState(false)
   const [type,setType]=useState(config.incidentTypes[0].id)
@@ -32,9 +32,8 @@ export function IncidentPanel({config,incidents,active,location,address,onSave,o
   }
   if(creating)return <form className="form-stack" onSubmit={create}>
     <button type="button" className="plain back" onClick={()=>setCreating(false)}><ArrowLeft size={17}/> Incidenten</button>
-    <Notice>Gebruik uitsluitend testgegevens. Zoek een adres of coördinaat boven de kaart, klik op de kaart of gebruik GPS.</Notice>
+    <Notice>Gebruik uitsluitend testgegevens. Zet de locatie vast met de zwevende knop Incidentlocatie op de kaart. Voor een adres of GPS-positie kies je daarna Gebruik geselecteerde locatie.</Notice>
     <div className="location-mini"><MapPin size={16}/> {location?coordinateLabel(location):'Selecteer een incidentlocatie'}</div>
-    {!location&&<button type="button" onClick={onGps}>Gebruik huidige GPS-locatie</button>}
     <Field label="Incidenttype"><select value={type} onChange={e=>{setType(e.target.value);const p=config.incidentTypes.find(t=>t.id===e.target.value);if(p)onProfile(p)}}>
       {config.incidentTypes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
     </select></Field>
