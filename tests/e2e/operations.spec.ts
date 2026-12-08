@@ -215,7 +215,8 @@ test('windkaart laadt meerdere modelpunten en toont de verwachting',async({page}
       for(let x=0;x<width;x++){
         const i=(y*width+x)*4
         whiteRun=pixels[i]>240&&pixels[i+1]>240&&pixels[i+2]>240&&pixels[i+3]>230?whiteRun+1:0
-        if(whiteRun>=20)return true
+        // At 4 km/h the streak is about 14 px, with antialiasing at both ends.
+        if(whiteRun>=10)return true
       }
     }
     return false
