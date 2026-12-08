@@ -57,7 +57,7 @@ test('OV-lagen tonen alleen actuele posities en werken onafhankelijk',async({pag
   await bus.uncheck()
   await expect(page.getByText('1 recente positie',{exact:true})).toHaveCount(1)
 })
-test('incidentmarkering blijft vast tot de zwevende knop een nieuwe plaatsing activeert',async({page})=>{
+test('incidentmarkering blijft vast tot de zwevende knop een nieuwe plaatsing activeert',async({page},testInfo)=>{
   const search=async (coordinate:string)=>{
     await page.getByLabel('Zoek adres, postcode of coördinaten').fill(coordinate)
     await page.getByRole('button',{name:'Zoeken',exact:true}).click()
@@ -65,11 +65,13 @@ test('incidentmarkering blijft vast tot de zwevende knop een nieuwe plaatsing ac
   const map=page.getByLabel('Interactieve kaart')
   const moving=page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})
   const breadcrumb=page.locator('.map-breadcrumb')
+  const selectMap=(x:number,y:number)=>testInfo.project.use.hasTouch?map.tap({position:{x,y}}):map.click({position:{x,y}})
   await search('52.092, 5.121')
   await pinSelection(page)
   await expect(moving).toHaveAttribute('title','Incidentlocatie · 52.09200, 5.12100')
-  await map.click({position:{x:105,y:155}})
-  await expect(breadcrumb).not.toContainText('52.09200, 5.12100')
+  const originalSelection=await breadcrumb.innerText()
+  await selectMap(105,155)
+  await expect(breadcrumb).not.toHaveText(originalSelection)
   await expect(moving).toHaveAttribute('title','Incidentlocatie · 52.09200, 5.12100')
 
   await page.getByRole('button',{name:'Incidenten',exact:true}).click()
@@ -81,8 +83,9 @@ test('incidentmarkering blijft vast tot de zwevende knop een nieuwe plaatsing ac
   await moving.click()
   await page.keyboard.press('Escape')
   await expect(moving).toHaveAttribute('title','Incidentlocatie · 52.09200, 5.12100')
+  await selectMap(105,155)
   await moving.click()
-  await map.click({position:{x:140,y:175}})
+  await selectMap(140,175)
   await expect(moving).toHaveAttribute('aria-pressed','false')
   const position=(await moving.getAttribute('title'))?.replace('Incidentlocatie · ','')??''
   expect(position).not.toBe('52.09200, 5.12100')

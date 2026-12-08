@@ -235,13 +235,16 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       layers:[new VectorLayer({source:overlays.current,zIndex:300}),new VectorLayer({source:drawings.current,style:userStyle,zIndex:310}),new VectorLayer({source:gpsSource.current,style:gpsStyle,zIndex:320}),
         new VectorLayer({source:transitSource.current,style:feature=>transitStyles[(feature.get('vehicle') as Vehicle).mode],zIndex:301,minZoom:6})]})
     mapRef.current=map
+    let placementEvent:Event|undefined
+    map.on('click',e=>{
+      if(values.current.tool||!values.current.onPlaceIncident)return
+      placementEvent=e.originalEvent
+      setPickedVehicle(undefined)
+      values.current.onPlaceIncident(toLonLat(e.coordinate) as Coordinate)
+    })
+    map.on('dblclick',e=>{if(e.originalEvent===placementEvent)return false})
     map.on('singleclick',e=>{
-      if(values.current.tool)return
-      if(values.current.onPlaceIncident){
-        setPickedVehicle(undefined)
-        values.current.onPlaceIncident(toLonLat(e.coordinate) as Coordinate)
-        return
-      }
+      if(values.current.tool||values.current.onPlaceIncident||e.originalEvent===placementEvent)return
       const vehicle=map.forEachFeatureAtPixel(e.pixel,feature=>feature.get('vehicle') as Vehicle|undefined,{hitTolerance:6})
       setPickedVehicle(vehicle?vehicleKey(vehicle):undefined)
       if(!vehicle)values.current.onSelect(toLonLat(e.coordinate) as Coordinate)
