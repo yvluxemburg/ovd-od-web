@@ -170,3 +170,22 @@ test('GPS probeert opnieuw als de eerste locatiebepaling geen positie geeft',asy
   await expect(page.getByText('GPS ±24 m')).toBeVisible()
   await expect(page.locator('.map-breadcrumb')).toContainText('52.10000, 5.12500')
 })
+test('windkaart laadt meerdere modelpunten en toont de verwachting',async({page})=>{
+  const now=new Date().toISOString().slice(0,16)
+  const next=new Date(Date.now()+3600_000).toISOString().slice(0,16)
+  await page.route(/api\.open-meteo\.com\/v1\/forecast/,route=>{
+    const args=new URL(route.request().url()).searchParams
+    const points=args.get('latitude')?.split(',')??[]
+    expect(points.length).toBeGreaterThan(1)
+    return route.fulfill({json:points.map(()=>({
+      current:{time:now,wind_speed_10m:22,wind_direction_10m:270},
+      hourly:{time:[next],wind_speed_10m:[28],wind_direction_10m:[260]},
+    }))})
+  })
+  await page.getByRole('button',{name:'Meteorologie',exact:true}).click()
+  await page.getByRole('button',{name:'Windkaart aanzetten'}).click()
+  await expect(page.locator('.wind-map-key')).toContainText('Huidig modeltijdvak')
+  await page.getByRole('button',{name:'Meteorologie',exact:true}).click()
+  await page.getByLabel('Windkaart modeltijd').selectOption('1')
+  await expect(page.locator('.wind-map-key')).toContainText('Verwachting')
+})

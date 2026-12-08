@@ -4,11 +4,33 @@ import {compass,downwind} from '../geometry'
 import {isStale,type Weather} from '../../services/sources'
 import {dateTime} from '../reports'
 import {Notice} from '../../components/common'
+import {windBands,windColors} from './windField'
 export const windSpeed=(speed:number,units:Config['units'])=>units==='imperial'?(speed/1.609344).toFixed(1)+' mph':speed.toFixed(1)+' km/u'
-export function WeatherPanel({weather,index,setIndex,refresh,loading,error,units}:{weather:Weather|null;index:number;setIndex:(i:number)=>void;refresh:()=>void;loading:boolean;error:string;units:Config['units']}){
+type WindControls={enabled:boolean;available:boolean;active:number;times:string[];status:string;toggle:()=>void;setFrame:(i:number)=>void;refresh:()=>void}
+export function WeatherPanel({weather,index,setIndex,refresh,loading,error,units,wind}:{weather:Weather|null;index:number;setIndex:(i:number)=>void;refresh:()=>void;loading:boolean;error:string;units:Config['units'];wind:WindControls}){
   const samples=weather?[weather.current,...weather.hours]:[]
   const sample=samples[index]??samples[0]
   return <>
+    <a className="button" href="https://dataverkenner.knmi.nl/metingen/wind" target="_blank" rel="noreferrer">KNMI · actuele metingen van weerstations</a>
+    <section className="card form-stack">
+      <div className="card-heading"><Wind size={19}/><h3>Windkaart</h3></div>
+      <button className="outline-wide" aria-pressed={wind.enabled} disabled={!wind.available&&!wind.enabled} onClick={wind.toggle}>
+        {wind.enabled?'Windkaart uitzetten':'Windkaart aanzetten'}
+      </button>
+      <p className="help">De pijlen wijzen met de modelwind mee op 10 meter hoogte. Kleur, grootte en getal geven de windsnelheid aan.</p>
+      {wind.enabled&&<>
+        {wind.status&&<p role="status">{wind.status}</p>}
+        <button onClick={wind.refresh} disabled={!wind.available}>Windkaart verversen</button>
+        {wind.times.length>0&&<label className="field"><span>Windkaart · modeltijd</span><select aria-label="Windkaart modeltijd" value={wind.active} onChange={e=>wind.setFrame(Number(e.target.value))}>
+          {wind.times.map((time,i)=><option key={time} value={i}>{i===0?'Huidig modeltijdvak':'Verwachting'} · {dateTime(time)}</option>)}
+        </select></label>}
+        <ul className="wind-scale" aria-label="Kleuren voor windsnelheid">
+          {windColors.map((color,i)=><li key={color}><i style={{background:color}}/>{i===0?'< ':''}{i===windBands.length?'≥ ':''}
+            {i>0?windSpeed(windBands[i-1],units):''}{i>0&&i<windBands.length?' – ':''}{i<windBands.length?windSpeed(windBands[i],units):''}</li>)}
+        </ul>
+        <p className="help"><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> · CC BY 4.0 · modelgegevens</p>
+      </>}
+    </section>
     <button className="outline-wide" onClick={refresh} disabled={loading}><RefreshCw size={16}/>{loading?'Weer ophalen…':'Weer ophalen op locatie'}</button>
     {error&&<Notice>{error}</Notice>}
     {!sample||!weather?<p className="help">Selecteer een kaartlocatie of gebruik het kaartmiddelpunt. Open-Meteo ontvangt afgeronde coördinaten.</p>:<>

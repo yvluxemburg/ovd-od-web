@@ -9,6 +9,7 @@ import {IncidentPanel} from './features/incidents/IncidentPanel'
 import {ComplaintPanel} from './features/complaints/ComplaintPanel'
 import {SettingsPanel} from './features/settings/SettingsPanel'
 import {WeatherPanel,windSpeed} from './features/weather/WeatherPanel'
+import {fetchWindGrid,type WindGrid} from './features/weather/windField'
 import {AirPanel} from './features/AirPanel'
 import {WaterPanel} from './features/WaterPanel'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
@@ -52,6 +53,12 @@ export default function App(){
   const [weatherError,setWeatherError]=useState('')
   const [weatherLoading,setWeatherLoading]=useState(false)
   const [weatherIndex,setWeatherIndex]=useState(0)
+  const [windOn,setWindOn]=useState(false)
+  const [windGrid,setWindGrid]=useState<WindGrid|null>(null)
+  const [windIndex,setWindIndex]=useState(0)
+  const [windStatus,setWindStatus]=useState('')
+  const [windRevision,setWindRevision]=useState(0)
+  const windLastRequest=useRef(0)
   const [clock,setClock]=useState(Date.now())
   const [analysis,setAnalysis]=useState<Analysis|null>(null)
   const [analysisError,setAnalysisError]=useState('')
@@ -61,6 +68,23 @@ export default function App(){
   const persist=useRef(Promise.resolve())
   const skipSave=useRef<LocalData|null>(null)
   const cfg=data.config
+  const windInterval=Math.floor(clock/600_000)
+  useEffect(()=>{
+    setWindGrid(null)
+    if(!windOn||!mapApi||!cfg.weather||offline)return
+    const request=new AbortController()
+    setWindStatus('Windkaart laden…')
+    const id=setTimeout(()=>{
+      const points=mapApi.windPoints()
+      if(!points.length){setWindStatus('De kaartweergave is nog niet beschikbaar.');return}
+      windLastRequest.current=Date.now()
+      void fetchWindGrid(points,request.signal).then(result=>{
+        if(request.signal.aborted)return
+        setWindGrid(result);setWindStatus('')
+      }).catch(e=>{if(!request.signal.aborted)setWindStatus('Windkaart onbeschikbaar. '+message(e))})
+    },Math.max(800,5000-(Date.now()-windLastRequest.current)))
+    return ()=>{clearTimeout(id);request.abort()}
+  },[windOn,mapApi,cfg.weather,offline,center,windRevision,windInterval])
   const showStation=(position:Coordinate,label:string)=>{
     setStationMarker({position,label});mapApi?.go(position,15);setStatus('Meetstation op kaart · '+label)
     if(matchMedia('(max-width: 929px)').matches)setOpen(false)
@@ -143,6 +167,10 @@ export default function App(){
   }
   const currentWeather=cfg.weather&&weather&&equal(weather.position,selected??center)?weather:null
   const sample=currentWeather?[currentWeather.current,...currentWeather.hours][weatherIndex]:null
+  const windFrame=windGrid?Math.min(windIndex,windGrid.frames.length-1):0
+  const windTime=windGrid?.times[windFrame]
+  const gridFresh=!!windGrid&&Math.abs(clock-Date.parse(windGrid.times[0]))<=90*60_000
+  const windValues=windOn&&cfg.weather&&!offline&&gridFresh?windGrid.frames[windFrame]:undefined
   const vectors=useMemo(()=>currentWeather&&sample&&!isStale(currentWeather.current,clock)?[{position:currentWeather.position,direction:downwind(sample.direction),speed:windSpeed(sample.speed,cfg.units)}]:[],[currentWeather,sample,clock,cfg.units])
   const selectedAnalysis=analysis&&equal(analysis.center,selected)?analysis:null
   const analysisOverlay=useMemo(()=>({
@@ -189,13 +217,18 @@ export default function App(){
       <main className="map-region" aria-label="Operationele kaart">
         {ready&&<MapPanel ref={setMapApi} config={cfg} selected={selected} onSelect={select} tool={tool}
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
-          results={analysisOverlay.results} weather={vectors} stationMarker={stationMarker} status={setStatus}
+          results={analysisOverlay.results} weather={windOn?[]:vectors} windField={windValues} windUnit={cfg.units} stationMarker={stationMarker} status={setStatus}
           onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open} onPanel={()=>setOpen(true)} reload={retry}
           onView={setCenter}/>}
         <SearchBox onPlace={p=>go(p.coordinate,p.label)} offline={offline} onLocate={()=>{
           if(!mapApi){setStatus('De kaart wordt nog geladen. Probeer het zo opnieuw.');return}
           mapApi.gps(()=>{if(matchMedia('(max-width: 929px)').matches)setOpen(false)})
         }}/>
+        {windOn&&<div className="wind-map-key"><Wind size={16}/><span><strong>Wind op 10 m · {cfg.units==='imperial'?'mph':'km/u'}</strong>
+          <small>{windValues&&windTime?(windFrame===0?'Huidig modeltijdvak':'Verwachting')+' · '+new Date(windTime).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}):offline?'Offline':!cfg.weather?'Uitgeschakeld':windStatus||'Geen recent model beschikbaar'}</small>
+          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></span>
+          <button aria-label="Windkaart sluiten" onClick={()=>setWindOn(false)}><X size={15}/></button>
+        </div>}
         {offline&&<div className="map-notice">Offline · kaartdiensten niet beschikbaar</div>}
         {!offline&&baseStatus&&baseStatus!=='Laden…'&&baseStatus!=='Beschikbaar'&&<div className="map-notice">Achtergrondkaart onbereikbaar <button onClick={()=>{setHealth({});setRetry(v=>v+1)}}>Opnieuw laden</button>{cfg.layers.some(l=>l.id==='osm')&&cfg.baseline!=='osm'&&<button onClick={()=>update({...cfg,baseline:'osm'})}>OpenStreetMap</button>}</div>}
         <div className="map-breadcrumb"><MapPin size={14}/>{selected?(address||coordinateLabel(selected)):'Nederland · Utrecht'}</div>
@@ -210,7 +243,10 @@ export default function App(){
         <div className="panel-body" key={tab}>
           {tab==='layers'&&<LayerPanel config={cfg} update={update} health={health} offline={offline}/>}
           {tab==='tools'&&<ToolsPanel location={selected} address={address} tool={tool} setTool={drawing} measurement={measurement} map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}/>}
-          {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={weatherLoading} error={weatherError} units={cfg.units}/>}
+          {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={weatherLoading} error={weatherError} units={cfg.units}
+            wind={{enabled:windOn,available:cfg.weather&&!offline,active:windFrame,times:windGrid?.times??[],status:windStatus,
+              toggle:()=>{setWindOn(v=>!v);setWindIndex(0);if(!windOn&&matchMedia('(max-width: 929px)').matches)setOpen(false)},
+              setFrame:setWindIndex,refresh:()=>setWindRevision(v=>v+1)}}/>}
           {tab==='air'&&<AirPanel offline={offline} clock={clock} locate={showStation}/>}
           {tab==='water'&&<WaterPanel key={selected?.join(',')??'none'} center={selected} offline={offline} clock={clock} showOnMap={showStation}/>}
           {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={selected} address={address} onSave={saveIncident} onFocus={focusIncident} onProfile={applyProfile}

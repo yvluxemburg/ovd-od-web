@@ -6,6 +6,7 @@ import {isStale} from '../src/services/sources'
 import {airFreshness,latestAirMeasurement} from '../src/services/air'
 import {normalizeWaterReading,waterFreshness} from '../src/services/water'
 import {summarizeEnvironment} from '../src/features/summarizeEnvironment'
+import {normalizeWindGrid,windColor} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
 describe('coördinaten en indicatieve gebieden',()=>{
   it('leest WGS84 met punten of decimale komma’s en ondersteunt RD',()=>{
@@ -26,6 +27,17 @@ describe('coördinaten en indicatieve gebieden',()=>{
   })
 })
 describe('configuratie en uitwisseling',()=>{
+  it('bouwt modelwind voor meerdere posities en tekent naar de stroomrichting',()=>{
+    const data={current:{time:'2026-03-01T10:00',wind_speed_10m:30,wind_direction_10m:270},
+      hourly:{time:['2026-03-01T11:00'],wind_speed_10m:[40],wind_direction_10m:[0]}}
+    const now=Date.parse('2026-03-01T10:05Z')
+    const grid=normalizeWindGrid([[5.1,52],[5.3,52]],[data,data],now)
+    expect(grid.frames[0]).toHaveLength(2)
+    expect(grid.frames[0][0]).toMatchObject({direction:90,speed:30})
+    expect(grid.frames[1][0]).toMatchObject({direction:180,speed:40})
+    expect(windColor(30)).not.toBe(windColor(40))
+    expect(()=>normalizeWindGrid([[5.1,52]],[data],now+2*3600_000)).toThrow('Geen recent windmodel')
+  })
   it('zet kwetsbare objecten voorop en houdt wegfragmenten uit de kaartmarkeringen',()=>{
     const make=(layerId:string,meters:number):Result=>({layerId,meters,position:[5.12,52.09],source:'Testbron',updated:'Onbekend',name:'',type:layerId,geometry:null})
     const analysis:Analysis={center:[5.12,52.09],radius:500,at:'2026-03-01T10:00:00Z',
