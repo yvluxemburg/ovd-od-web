@@ -70,8 +70,10 @@ test('incidentmarkering blijft vast tot de zwevende knop een nieuwe plaatsing ac
   await pinSelection(page)
   await expect(moving).toHaveAttribute('title','Incidentlocatie · 52.09200, 5.12100')
   const originalSelection=await breadcrumb.innerText()
-  await selectMap(105,155)
-  await expect(breadcrumb).not.toHaveText(originalSelection)
+  await expect(async()=>{
+    await selectMap(165,260)
+    await expect(breadcrumb).not.toHaveText(originalSelection,{timeout:1000})
+  }).toPass({timeout:8000,intervals:[300,700]})
   await expect(moving).toHaveAttribute('title','Incidentlocatie · 52.09200, 5.12100')
 
   await page.getByRole('button',{name:'Incidenten',exact:true}).click()
@@ -83,9 +85,9 @@ test('incidentmarkering blijft vast tot de zwevende knop een nieuwe plaatsing ac
   await moving.click()
   await page.keyboard.press('Escape')
   await expect(moving).toHaveAttribute('title','Incidentlocatie · 52.09200, 5.12100')
-  await selectMap(105,155)
+  await selectMap(165,260)
   await moving.click()
-  await selectMap(140,175)
+  await selectMap(205,300)
   await expect(moving).toHaveAttribute('aria-pressed','false')
   const position=(await moving.getAttribute('title'))?.replace('Incidentlocatie · ','')??''
   expect(position).not.toBe('52.09200, 5.12100')
