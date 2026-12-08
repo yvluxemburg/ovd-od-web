@@ -21,6 +21,8 @@ Bestuurlijke grensinformatie geeft geen formele uitspraak over bevoegd gezag of 
 
 ## Broncontrole
 
+De omgevingsanalyse toont kwetsbare locaties, geregistreerde risicoactiviteiten, Natura 2000, oppervlaktewater en als woonfunctie herkenbare BAG-panden met de dichtstbijzijnde vondst en de status van de bronselectie. Overige panden en wegdelen staan onder kaartdetails. De kaart toont per categorie de vier dichtstbijzijnde aandachtspunten. De detail- en exportfuncties behouden de volledige ontvangen selectie. Een lege categorie of onvolledig bronantwoord geeft geen uitsluitsel over de veiligheid.
+
 Alle onderstaande WMS-lagen gaven een PNG-respons met HTTP 200 en browser-CORS bij een GetMap in EPSG:3857. Voor de bestuurlijke analyse zijn de naamvelden van gemeente, provincie en waterschap gecontroleerd via GetFeatureInfo. Endpointbereikbaarheid is geen garantie over lokale dekking.
 
 | Bron | Laag of selectie | Gebruiksinformatie |

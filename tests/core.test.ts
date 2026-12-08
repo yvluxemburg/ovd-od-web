@@ -5,6 +5,8 @@ import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../sr
 import {isStale} from '../src/services/sources'
 import {airFreshness,latestAirMeasurement} from '../src/services/air'
 import {normalizeWaterReading,waterFreshness} from '../src/services/water'
+import {summarizeEnvironment} from '../src/features/summarizeEnvironment'
+import type {Analysis, Result} from '../src/features/environment'
 describe('coördinaten en indicatieve gebieden',()=>{
   it('leest WGS84 met punten of decimale komma’s en ondersteunt RD',()=>{
     expect(parseCoordinate('52.09, 5.12')).toEqual([5.12,52.09])
@@ -24,6 +26,19 @@ describe('coördinaten en indicatieve gebieden',()=>{
   })
 })
 describe('configuratie en uitwisseling',()=>{
+  it('zet kwetsbare objecten voorop en houdt wegfragmenten uit de kaartmarkeringen',()=>{
+    const make=(layerId:string,meters:number):Result=>({layerId,meters,position:[5.12,52.09],source:'Testbron',updated:'Onbekend',name:'',type:layerId,geometry:null})
+    const analysis:Analysis={center:[5.12,52.09],radius:500,at:'2026-03-01T10:00:00Z',
+      results:[...Array.from({length:250},(_,i)=>make('bgt',i)),make('vulnerable',55),make('vulnerable',25),make('buildings',12)],
+      coverage:[{layerId:'vulnerable',source:'REV',coverage:'returned',status:'Bevraagd'},{layerId:'bgt',source:'BGT',coverage:'partial',status:'Deelresultaat'}]}
+    const overview=summarizeEnvironment(analysis)
+    expect(overview.attention[0].objects.map(r=>r.meters)).toEqual([25,55])
+    expect(overview.context.find(group=>group.id==='roads')?.objects).toHaveLength(250)
+    expect(overview.mapObjects.map(r=>r.layerId)).toEqual(['vulnerable','vulnerable'])
+    expect(overview).toMatchObject({limited:true,hasAttention:true,hasCoverage:true})
+    const empty=summarizeEnvironment({...analysis,results:[],coverage:[]})
+    expect(empty).toMatchObject({limited:true,hasAttention:false,hasCoverage:false})
+  })
   it('behoudt een negatieve waterstand en onderdrukt een geblokkeerde kwaliteitscode',()=>{
     const center:[number,number]=[5.12,52.09]
     const properties={CODE:'test',GROOTHEIDCODE:'WATHTE',WAARDE_LAATSTE_METING:-42,KWALITEITSWAARDE_CODE:'00',EENHEIDCODE:'cm',

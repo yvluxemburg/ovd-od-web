@@ -90,6 +90,8 @@ test('bovenwindse REV-inschatting en eigen kaartprofiel',async({page})=>{
   await page.getByRole('button',{name:'Windmodel op locatie ophalen'}).click()
   await page.getByRole('button',{name:'Omgeving analyseren'}).click()
   await expect(page.getByText('Testlocatie west',{exact:true})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Aandachtspunten gevonden'})).toBeVisible()
+  await expect(page.getByText('Dichtstbij', {exact:false})).toBeVisible()
   await expect(page.getByText('Testlocatie oost',{exact:true})).toHaveCount(0)
   await page.getByRole('button',{name:'Kaartlagen',exact:true}).click()
   await page.getByLabel('Kaartprofiel',{exact:true}).selectOption('kaart-water')

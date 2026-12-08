@@ -1,5 +1,15 @@
 :root{font-family:Inter,"Segoe UI",system-ui,sans-serif;font-synthesis:none;color:#172c3c;background:#142b3e;font-weight:450}
 *{box-sizing:border-box}
+.environment-summary p:last-child{margin-bottom:0}
+.environment-groups,.environment-details{display:grid;gap:7px}
+.environment-item{padding:9px 10px;background:var(--surface);border:1px solid var(--border);border-radius:8px}
+.environment-item-title{display:flex;align-items:baseline;gap:6px;justify-content:space-between}
+.environment-item-title small{flex-shrink:0;color:var(--sub)}
+.environment-found{border-left:4px solid #b96822}
+.environment-count{font-variant-numeric:tabular-nums;margin:5px 0}
+.environment-item>.link{min-height:33px;padding-left:0}
+.environment-details>.result-row{justify-content:flex-start}
+.environment-details>.result-row span{flex:1}
 body{margin:0}
 button,input,textarea,select{font:inherit}
 button,a.button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 11px;text-decoration:none;cursor:pointer;font-weight:650;font-size:13px;line-height:1.2}

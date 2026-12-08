@@ -13,6 +13,7 @@ import {AirPanel} from './features/AirPanel'
 import {WaterPanel} from './features/WaterPanel'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
 import {analyze,type Analysis,type WindSector} from './features/environment'
+import {summarizeEnvironment} from './features/summarizeEnvironment'
 import {coordinateLabel,downwind} from './features/geometry'
 import {asCsv,asJson,printReport,reportGeo,reportRows,reserveReport} from './features/reports'
 import {getWeather,isStale,resources,type Weather} from './services/sources'
@@ -144,10 +145,11 @@ export default function App(){
   const currentWeather=cfg.weather&&weather&&equal(weather.position,selected??center)?weather:null
   const sample=currentWeather?[currentWeather.current,...currentWeather.hours][weatherIndex]:null
   const vectors=useMemo(()=>currentWeather&&sample&&!isStale(currentWeather.current,clock)?[{position:currentWeather.position,direction:downwind(sample.direction),speed:windSpeed(sample.speed,cfg.units)}]:[],[currentWeather,sample,clock,cfg.units])
+  const selectedAnalysis=analysis&&equal(analysis.center,selected)?analysis:null
   const analysisOverlay=useMemo(()=>({
-    ring:analysis?{center:analysis.center,radius:analysis.radius,direction:analysis.sector?.direction,angle:analysis.sector?.angle}:null,
-    results:analysis?.results.map(r=>r.position)??[],
-  }),[analysis])
+    ring:selectedAnalysis?{center:selectedAnalysis.center,radius:selectedAnalysis.radius,direction:selectedAnalysis.sector?.direction,angle:selectedAnalysis.sector?.angle}:null,
+    results:selectedAnalysis?summarizeEnvironment(selectedAnalysis).mapObjects.map(r=>r.position):[],
+  }),[selectedAnalysis])
   const activeLayers=cfg.layers.filter(l=>l.active&&!l.base)
   const baseLayer=cfg.layers.find(l=>l.id===cfg.baseline)
   const baseStatus=health[cfg.baseline]
@@ -216,7 +218,7 @@ export default function App(){
             profile={profile=>{applyProfile(profile);if(selected&&cfg.weather&&!offline&&(!currentWeather||isStale(currentWeather.current,clock)))void fetchWeather(selected)}}
             weather={()=>showWeather(selected??center)} environment={()=>openTab('environment')} weatherData={selected?currentWeather:null}
             weatherStatus={weatherLoading?'Weerbron wordt opgehaald…':weatherError} analysisCount={analysis&&equal(analysis.center,selected)?analysis.results.length:undefined}/>}
-          {tab==='environment'&&<AnalysisPanel location={selected} config={cfg} analysis={analysis} busy={analysisBusy} error={analysisError} run={runAnalysis}
+          {tab==='environment'&&<AnalysisPanel location={selected} config={cfg} analysis={selectedAnalysis} busy={analysisBusy} error={analysisError} run={runAnalysis}
             weather={selected?currentWeather:null} refreshWeather={()=>{if(selected)void fetchWeather(selected)}} weatherLoading={weatherLoading} weatherError={weatherError}
             cancel={()=>{analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('Analyse geannuleerd.')}} focus={p=>mapApi?.go(p,17)}/>}
           {tab==='areas'&&<AreaPanel location={selected} weather={currentWeather} areas={areas} save={setAreas} map={mapApi} draw={()=>drawing('effect-polygon')}/>}

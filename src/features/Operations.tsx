@@ -1,6 +1,6 @@
 import {Circle,Download,MapPin,MoveUpRight,PenLine,Ruler,ScanLine,SquareDashed,Trash2} from 'lucide-react'
 import {useState} from 'react'
-import {ActionRow,Empty,Field,Notice} from '../components/common'
+import {ActionRow,Field,Notice} from '../components/common'
 import type {Config,Coordinate} from '../config'
 import type {Area,MapApi,Tool} from './map/MapPanel'
 import type {Analysis,WindSector} from './environment'
@@ -8,6 +8,7 @@ import {coordinateLabel,displayDistance,downwind,toRD} from './geometry'
 import {analysisFeatures,asCsv,asJson,clickDownload,dateTime,resultRows} from './reports'
 import {isStale,type Weather} from '../services/sources'
 import {LocationContext} from './LocationContext'
+import {EnvironmentOverview} from './EnvironmentOverview'
 export function ToolsPanel({location,address,tool,setTool,measurement,map,status,areas,openAreas}:{location:Coordinate|null;address:string;tool:Tool;
   setTool:(t:Tool)=>void;measurement:string;map:MapApi|null;status:(s:string)=>void;areas:Area[];openAreas:()=>void}){
   const [info,setInfo]=useState<string[]>([])
@@ -46,9 +47,7 @@ export function AnalysisPanel({location,config,analysis,busy,error,run,cancel,fo
   const [mode,setMode]=useState('circle')
   const [angle,setAngle]=useState(60)
   const wind=weather&&!isStale(weather.current)?weather.current:null
-  return <>
-    <Notice>Resultaten hangen af van de dekking en beschikbaarheid van de bronnen. Ontbrekende gegevens geven geen uitsluitsel over de aanwezigheid van objecten.</Notice>
-    <form className="card form-stack" onSubmit={e=>{
+  const form=<form className="card form-stack" onSubmit={e=>{
       e.preventDefault()
       const radius=Number(preset==='other'?custom:preset)
       if(mode==='circle')run(radius)
@@ -70,20 +69,19 @@ export function AnalysisPanel({location,config,analysis,busy,error,run,cancel,fo
       <button className="primary" disabled={!location||busy||(mode!=='circle'&&!wind)}>{busy?'Bronnen onderzoeken…':'Omgeving analyseren'}</button>
       {busy&&<button type="button" onClick={cancel}>Analyse annuleren</button>}
     </form>
+  return <>
+    {!analysis&&form}
     {error&&<Notice>{error}</Notice>}
     {analysis&&<>
-      <div className="section-line"><h3>{analysis.results.length} ontvangen objecten</h3></div>
       <p className="help">{coordinateLabel(analysis.center)} · {displayDistance(analysis.radius,config.units)} · {dateTime(analysis.at)}</p>
       {analysis.sector&&<Notice>Indicatieve {analysis.sector.mode==='upwind'?'herkomstsector':'verspreidingssector'} naar {analysis.sector.direction}° · {analysis.sector.angle}° openingshoek · modeltijd {dateTime(analysis.sector.weatherAt)}.</Notice>}
+      <EnvironmentOverview key={analysis.at} analysis={analysis} units={config.units} focus={focus}/>
       <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage,sector:analysis.sector})}>GeoJSON</button></ActionRow>
-      <section className="card"><h3>Brondekking</h3>
+      <details className="card"><summary>Brondekking en beperkingen</summary>
         {analysis.coverage.map(c=><p key={c.source}>{c.source} <small>{c.status}</small></p>)}
         <p className="help">Scholen, kinderopvang, zorglocaties, woningen per gebruiksfunctie, kwetsbare gebouwen, bedrijven en milieuregisters worden alleen meegenomen als hiervoor een geconfigureerde analysetypebron beschikbaar is.</p>
-      </section>
-      {analysis.results.length===0&&<Empty>Geen objecten ontvangen binnen de ingestelde afstand.</Empty>}
-      {analysis.results.map((r,i)=><button className="result-row" key={i} onClick={()=>focus(r.position)}>
-        <MapPin size={16}/><span><strong>{r.type} · {displayDistance(r.meters,config.units)}</strong><small>{r.name||'Naam onbekend'}</small><small>{coordinateLabel(r.position)}</small><small>{r.source} · actualiteit {r.updated.toLowerCase()}</small></span>
-      </button>)}
+      </details>
+      <details className="card" open={busy||undefined}><summary>Nieuwe analyse instellen</summary>{form}</details>
     </>}
   </>
 }

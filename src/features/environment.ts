@@ -4,8 +4,8 @@ import {geojson,vectorRequest} from './map/layers'
 import {fetchBounded,message,ResponseTooLarge} from '../services/network'
 import {booleanIntersects} from '@turf/boolean-intersects'
 export type WindSector={mode:'upwind'|'downwind'; direction:number; angle:number; weatherAt:string}
-export type Result={type:string;name:string;position:Coordinate;meters:number;source:string;updated:string;geometry:unknown}
-export type Coverage={source:string;status:string}
+export type Result={layerId:string;type:string;name:string;position:Coordinate;meters:number;source:string;updated:string;geometry:unknown}
+export type Coverage={layerId:string;source:string;status:string;coverage:'returned'|'partial'|'unavailable'}
 export type Analysis={center:Coordinate;radius:number;at:string;results:Result[];coverage:Coverage[];sector?:WindSector}
 export async function analyze(center:Coordinate,radius:number,layers:Layer[],signal:AbortSignal,sector?:WindSector):Promise<Analysis>{
   const polygon=ring(center,radius,sector?.direction,sector?.angle)
@@ -14,6 +14,9 @@ export async function analyze(center:Coordinate,radius:number,layers:Layer[],sig
   const bounds=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]
   const sources=layers.filter(l=>l.analysisType&&['OGC API Features','WFS','GeoJSON'].includes(l.protocol)
     &&(sector?.mode!=='upwind'||l.id==='rev'))
+  const first=['vulnerable','rev','nature-vector','water','buildings']
+  const rank=(id:string)=>first.includes(id)?first.indexOf(id):first.length
+  sources.sort((a,b)=>rank(a.id)-rank(b.id))
   const results:Result[]=[],coverage:Coverage[]=[]
   for(const layer of sources.slice(0,8)){
     signal.throwIfAborted()
@@ -43,12 +46,12 @@ export async function analyze(center:Coordinate,radius:number,layers:Layer[],sig
         const updated=typeof modified==='string'&&Number.isFinite(Date.parse(modified))?modified:'Onbekend'
         const usage=f.get('gebruiksdoelen')
         const type=layer.id==='buildings'&&Array.isArray(usage)&&usage.includes('woonfunctie')?'BAG-pand met woonfunctie':layer.analysisType!
-        results.push({type,name,position:p,meters,source,updated,geometry:shape})
+        results.push({layerId:layer.id,type,name,position:p,meters,source,updated,geometry:shape})
       }
       const truncated=limit<250 || data.features.length>=limit || Number(data.numberMatched??data.totalFeatures)>features.length || (Array.isArray(data.links) && data.links.some((v:{rel?:string})=>v?.rel==='next'))
-      coverage.push({source,status:(truncated?'Deelresultaat (bron- of opvraaglimiet).':'Bevraagde selectie ontvangen.')+(ungeocoded?' Zonder geometrie: '+ungeocoded+'.':'')})
-    }catch(error){signal.throwIfAborted();coverage.push({source,status:'Onbeschikbaar · '+message(error)})}
+      coverage.push({layerId:layer.id,source,coverage:truncated||ungeocoded?'partial':'returned',status:(truncated?'Deelresultaat (bron- of opvraaglimiet).':'Bevraagde selectie ontvangen.')+(ungeocoded?' Zonder geometrie: '+ungeocoded+'.':'')})
+    }catch(error){signal.throwIfAborted();coverage.push({layerId:layer.id,source,coverage:'unavailable',status:'Onbeschikbaar · '+message(error)})}
   }
-  for(const layer of sources.slice(8))coverage.push({source:layer.name,status:'Niet bevraagd vanwege de limiet van acht bronnen.'})
+  for(const layer of sources.slice(8))coverage.push({layerId:layer.id,source:layer.name,coverage:'unavailable',status:'Niet bevraagd vanwege de limiet van acht bronnen.'})
   return {center,radius,at:new Date().toISOString(),results:results.sort((a,b)=>a.meters-b.meters),coverage,sector}
 }
