@@ -182,7 +182,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       const results:string[]=[]
       map.forEachFeatureAtPixel(pixel,(feature,layer)=>{
         const vehicle=feature.get('vehicle') as Vehicle|undefined
-        if(vehicle&&results.length<12)results.push(vehicle.label+' · '+(vehicle.mode==='bus'?'OVapi':'NDOV / NS')+' · '+new Date(vehicle.at).toLocaleTimeString('nl-NL'))
+        if(vehicle&&results.length<12)results.push(vehicle.label+' · '+(vehicle.mode==='bus'?vehicle.positionSource??'OVapi':'NDOV / NS')+' · '+new Date(vehicle.at).toLocaleTimeString('nl-NL'))
         const id=layer?.get('sourceId')
         if(!id||results.length>=12)return
         const title=values.current.config.layers.find(item=>item.id===id)?.name??id
@@ -346,7 +346,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         <p>{vehicle.route||'Routeomschrijving niet beschikbaar'}</p>
         {vehicle.vehicleNumber&&<p>Voertuig {vehicle.vehicleNumber}</p>}
       </>:<p>{vehicle.origin&&vehicle.destination?'Geplande route · '+vehicle.origin+' → '+vehicle.destination:'Geplande route niet beschikbaar'}</p>}
-      <small>{vehicle.mode==='bus'?'OVapi':'NDOV / NS'} · GPS {new Date(vehicle.at).toLocaleTimeString('nl-NL')}</small>
+      <small>{vehicle.mode==='bus'?vehicle.positionSource??'OVapi':'NDOV / NS'} · GPS {new Date(vehicle.at).toLocaleTimeString('nl-NL')}</small>
     </section>}
     <div className="map-controls">
       {!props.panelOpen&&<button title="Paneel openen" aria-label="Paneel openen" onClick={props.onPanel}><PanelRightOpen size={19}/></button>}

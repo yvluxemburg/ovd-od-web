@@ -18,6 +18,7 @@ from xml.etree import ElementTree
 
 import zmq
 from google.transit import gtfs_realtime_pb2
+import kv6
 from timetable import load_train_routes, train_route
 
 OVAPI = "https://gtfs.ovapi.nl/nl/"
@@ -27,6 +28,9 @@ ORIGIN = os.getenv("OVD_TRANSIT_ORIGIN", "https://yvluxemburg.github.io")
 USER_AGENT = os.getenv("OVD_TRANSIT_USER_AGENT", "OvD-OD (+https://github.com/yvluxemburg/ovd-od-web)")
 snapshots = {}
 train_timetable = None
+bus_state_lock = threading.Lock()
+kv6_fixes = {}
+bus_catalog = None
 
 
 def request(url, headers=None, timeout=15):
@@ -98,10 +102,53 @@ def buses(routes):
         identifier = f"{agency}:{vehicle_id}"
         label = "Bus " + (line or vehicle_id)
         item = point("bus", identifier, label, vehicle.position.longitude, vehicle.position.latitude, vehicle.timestamp)
-        if item and 0 <= time.time() - vehicle.timestamp <= 120 and item["at"] > vehicles.get(identifier, {}).get("at", 0):
-            item.update(line=line, route=description, vehicleNumber=vehicle_id)
-            vehicles[identifier] = item
+        if item and item["at"] > vehicles.get(identifier, (None, {}))[1].get("at", 0):
+            item.update(line=line, route=description, positionSource="OVapi")
+            if vehicle.vehicle.id:
+                item["vehicleNumber"] = vehicle.vehicle.id
+            vehicles[identifier] = (kv6.ovapi_trip_key(entity.id), item)
     return list(vehicles.values())
+
+
+def refresh_kv6():
+    with zmq.Context.instance().socket(zmq.SUB) as socket:
+        socket.maxmsgsize = kv6.MAX_MESSAGE
+        socket.rcvhwm = 256
+        socket.subscribe(b"/")
+        socket.connect(kv6.FEED)
+        while True:
+            frames = socket.recv_multipart()
+            if len(frames) != 2 or not frames[0].endswith(kv6.TOPIC):
+                continue
+            try:
+                fixes = list(kv6.positions(frames[1], time.time()))
+                with bus_state_lock:
+                    for key, fix in fixes:
+                        if fix["at"] > kv6_fixes.get(key, {}).get("at", 0):
+                            kv6_fixes[key] = fix
+            except (OSError, EOFError, ValueError, ElementTree.ParseError) as error:
+                print(f"kv6: {type(error).__name__}", flush=True)
+
+
+def publish_bus_positions():
+    while True:
+        now = time.time() * 1000
+        cutoff = now - kv6.MAX_AGE * 1000
+        with bus_state_lock:
+            catalog = bus_catalog
+            for key, fix in list(kv6_fixes.items()):
+                if fix["at"] <= cutoff:
+                    del kv6_fixes[key]
+            fixes = kv6_fixes.copy()
+        if catalog and time.monotonic() - catalog[0] < 300:
+            vehicles = []
+            for key, vehicle in catalog[1]:
+                fix = fixes.get(key)
+                latest = {**vehicle, **fix} if fix and fix["at"] > vehicle["at"] else vehicle
+                if cutoff < latest["at"] <= now + 10_000:
+                    vehicles.append(latest)
+            publish("bus", vehicles)
+        time.sleep(2)
 
 
 def decode_trains(compressed, now):
@@ -165,6 +212,7 @@ def refresh_trains():
 
 
 def refresh_buses():
+    global bus_catalog
     routes = {}
     next_schedule = 0
     while True:
@@ -178,7 +226,9 @@ def refresh_buses():
                     next_schedule = time.monotonic() + 300
                     if not routes:
                         raise
-            publish("bus", buses(routes))
+            catalog = buses(routes)
+            with bus_state_lock:
+                bus_catalog = (time.monotonic(), catalog)
         except HTTPError as error:
             print(f"bus: HTTP {error.code}", flush=True)
             if error.code == 429:
@@ -235,6 +285,8 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     threading.Thread(target=refresh_buses, daemon=True).start()
+    threading.Thread(target=refresh_kv6, daemon=True).start()
+    threading.Thread(target=publish_bus_positions, daemon=True).start()
     threading.Thread(target=refresh_trains, daemon=True).start()
     threading.Thread(target=refresh_train_timetable, daemon=True).start()
     host = os.getenv("OVD_TRANSIT_HOST", "127.0.0.1")

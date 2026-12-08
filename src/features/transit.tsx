@@ -3,7 +3,7 @@ import type {Coordinate} from '../config'
 import {fetchBounded} from '../services/network'
 
 export type Mode='bus'|'train'
-export type Vehicle={id:string;position:Coordinate;label:string;at:number;mode:Mode;line?:string;route?:string;vehicleNumber?:string;origin?:string;destination?:string}
+export type Vehicle={id:string;position:Coordinate;label:string;at:number;mode:Mode;line?:string;route?:string;vehicleNumber?:string;origin?:string;destination?:string;positionSource?:'NDOV KV6'|'OVapi'}
 type Snapshot={vehicles:Vehicle[];status:string}
 const modes=['bus','train'] as const
 const empty:Snapshot={vehicles:[],status:''}
@@ -52,7 +52,8 @@ function poll(url:string,mode:Mode,active:boolean,offline:boolean,update:(value:
         return v.mode===mode&&typeof v.id==='string'&&typeof v.label==='string'&&
         Array.isArray(v.position)&&v.position.length===2&&Number.isFinite(v.position[0])&&Math.abs(v.position[0])<=180&&
         Number.isFinite(v.position[1])&&Math.abs(v.position[1])<=85&&typeof v.at==='number'&&v.at>now-maxAge[mode]&&v.at<now+60_000&&
-        [v.line,v.route,v.vehicleNumber,v.origin,v.destination].every(value=>value===undefined||typeof value==='string')
+        [v.line,v.route,v.vehicleNumber,v.origin,v.destination].every(value=>value===undefined||typeof value==='string')&&
+        (v.positionSource===undefined||v.positionSource==='OVapi'||v.positionSource==='NDOV KV6')
       })
       latest=vehicles
       update({vehicles,status:vehicles.length===1?'1 recente positie':vehicles.length?vehicles.length+' recente posities':'Geen recente posities ontvangen'})
@@ -77,7 +78,7 @@ export function TransitPanel({transit,offline}:{transit:ReturnType<typeof useTra
     </form>
     {!transit.configured&&<p className="help">Sluit een OV-datadienst aan om voertuigposities op deze kaart te tonen.</p>}
     {modes.map(mode=><div key={mode}>
-      <label><input type="checkbox" checked={transit.active[mode]} disabled={!transit.configured} onChange={()=>transit.toggle(mode)}/> {labels[mode]} <span className="help">({mode==='bus'?'B · OVapi':'T · NDOV/NS'})</span></label>
+      <label><input type="checkbox" checked={transit.active[mode]} disabled={!transit.configured} onChange={()=>transit.toggle(mode)}/> {labels[mode]} <span className="help">({mode==='bus'?'B · NDOV/OVapi':'T · NDOV/NS'})</span></label>
       {transit.active[mode]&&<p className="help" role="status">{offline?'Offline':transit[mode].status}</p>}
     </div>)}
     {(transit.active.bus||transit.active.train)&&<p className="help">De kaart controleert elke 5 seconden op nieuwe posities. Tik op een voertuig voor ritinformatie.</p>}
