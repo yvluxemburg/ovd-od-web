@@ -1,6 +1,9 @@
 export class ResponseTooLarge extends Error {
   constructor(){super('De bron levert te veel gegevens.')}
 }
+export class HttpResponseError extends Error {
+  constructor(readonly status:number){super('Bron gaf HTTP '+status+'.')}
+}
 export async function fetchBounded(url:string, signal?:AbortSignal, limit=2_000_000, retries=1){
   for(let attempt=0;;attempt++){
     signal?.throwIfAborted()
@@ -9,7 +12,7 @@ export async function fetchBounded(url:string, signal?:AbortSignal, limit=2_000_
       const response=await fetch(url,{signal:signal?AbortSignal.any([signal,timeout]):timeout,credentials:'omit',referrerPolicy:'no-referrer'})
       if(!response.ok) {
         if(response.status>=500 || response.status===429) throw new TypeError('Bron tijdelijk onbereikbaar (HTTP '+response.status+').')
-        throw Error('Bron gaf HTTP '+response.status+'.')
+        throw new HttpResponseError(response.status)
       }
       if(Number(response.headers.get('content-length'))>limit) { void response.body?.cancel(); throw new ResponseTooLarge() }
       const reader=response.body?.getReader()

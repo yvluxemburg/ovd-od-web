@@ -29,11 +29,13 @@ import type {Vehicle} from '../transit'
 import {transitStyles,updateTransitMarkers,vehicleKey} from './transitLayer'
 import {EnvironmentObjectCard} from './EnvironmentObjectCard'
 import {environmentGroups,type EnvironmentMarker} from '../summarizeEnvironment'
+import {P2000AlertCard} from '../P2000Panel'
+import {p2000Services,p2000Source,type P2000Alert,type P2000Service} from '../../services/p2000'
 export type Tool='point'|'line'|'polygon'|'circle'|'distance'|'area'|'effect-polygon'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number}; gps:(onLocated?:()=>void)=>void;
   windPoints:()=>Coordinate[];
-  showEnvironmentObject:(item:EnvironmentMarker)=>void; showEnvironmentArea:()=>void;
+  showEnvironmentObject:(item:EnvironmentMarker)=>void; showEnvironmentArea:()=>void; showP2000:(alert:P2000Alert)=>void;
   clear:()=>void; exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
   incidentLocation?:Coordinate; onPlaceIncident?:(position:Coordinate)=>void;
@@ -42,6 +44,7 @@ type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>vo
   stationMarker?:{position:Coordinate;label:string}|null;
   waterOverlay?:WaterOverlay|null;
   vehicles:Vehicle[];
+  p2000Alerts:P2000Alert[];onP2000Popup:()=>void;attachP2000:(item:P2000Alert)=>void;canAttachP2000:boolean;p2000Attaching:boolean;p2000Stale:boolean;
   facilityAttribution:boolean;
   windField?:WindVector[]; windPaused:boolean;
   status:(s:string)=>void; onHealth:(id:string,status:string)=>void; onPanel:()=>void; panelOpen:boolean; reload:number;
@@ -53,6 +56,9 @@ const environmentMarkerStyles=new globalThis.Map(environmentGroups.map(group=>[g
   new Style({image:new Dot({radius:7,fill:new Fill({color:group.color}),stroke:new Stroke({color:'#fff',width:2})}),zIndex:4}),
   new Style({image:new Dot({radius:10,fill:new Fill({color:group.color}),stroke:new Stroke({color:'#142b3e',width:3})}),zIndex:9}),
 ]]))
+const p2000Styles=Object.fromEntries(Object.entries(p2000Services).map(([id,item])=>[id,new Style({
+  image:new RegularShape({points:3,radius:12,fill:new Fill({color:item.color}),stroke:new Stroke({color:'#fff',width:2})}),
+})])) as Record<P2000Service,Style>
 const selectedStyle=new Style({image:new Dot({radius:9,fill:new Fill({color:'#087f70'}),stroke:new Stroke({color:'#ffffff',width:3})})})
 const incidentStyle=new Style({
   image:new RegularShape({points:4,radius:14,fill:new Fill({color:'#ae2241'}),stroke:new Stroke({color:'#fff',width:3})}),
@@ -77,7 +83,7 @@ function exportImage(map:Map, credits:string){
         const ctx=output.getContext('2d')!
         ctx.fillStyle='#e7eee9';ctx.fillRect(0,0,...size as [number,number])
         for(const canvas of map.getViewport()?.querySelectorAll<HTMLCanvasElement>('.ol-layer canvas')??[]){
-          if(!canvas.width) continue
+          if(!canvas.width||canvas.closest('.p2000-layer')) continue
           ctx.save()
           const value=canvas.style.transform
           if(value){const t=new DOMMatrix(value);ctx.setTransform(t.a,t.b,t.c,t.d,t.e,t.f)}
@@ -102,6 +108,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const overlays=useRef(vector())
   const gpsSource=useRef(vector())
   const transitSource=useRef(new VectorSource<Feature<Point>>())
+  const p2000LayerSource=useRef(new VectorSource<Feature<Point>>())
   const layers=useRef(new globalThis.Map<string,{signature:string;control:AbortController;layer?:BaseLayer}>())
   const selectedRef=useRef<Coordinate|null>(null)
   const inspector=useRef<AbortController|null>(null)
@@ -110,7 +117,9 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const [accuracy,setAccuracy]=useState<number>()
   const [pickedVehicle,setPickedVehicle]=useState<string>()
   const [pickedEnvironment,setPickedEnvironment]=useState<{at:string;item:EnvironmentMarker;nearby:EnvironmentMarker[]}>()
+  const [pickedP2000,setPickedP2000]=useState<{id:string;nearby:string[]}>()
   const vehicle=pickedVehicle?props.vehicles.find(item=>vehicleKey(item)===pickedVehicle):undefined
+  const p2000Alert=pickedP2000?props.p2000Alerts.find(item=>item.id===pickedP2000.id):undefined
   const environmentObject=pickedEnvironment&&pickedEnvironment.at===props.analysisAt?pickedEnvironment:undefined
   const watch=useRef<number|undefined>(undefined)
   const gpsRequest=useRef(0)
@@ -181,6 +190,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       const at=values.current.analysisAt
       if(!at)return
       setPickedVehicle(undefined)
+      setPickedP2000(undefined)
       setPickedEnvironment({at,item,nearby:[item]})
       go(item.position,17)
     },
@@ -189,10 +199,18 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       if(!area)return
       setPickedEnvironment(undefined)
       setPickedVehicle(undefined)
+      setPickedP2000(undefined)
       const view=mapRef.current?.getView()
       view?.cancelAnimations()
       view?.fit(new Polygon([ring(area.center,area.radius,area.direction,area.angle).map(point=>fromLonLat(point))]),
         {padding:[65,54,94,34],maxZoom:17})
+    },
+    showP2000:(alert)=>{
+      if(!alert.position)return
+      setPickedVehicle(undefined)
+      setPickedEnvironment(undefined)
+      setPickedP2000({id:alert.id,nearby:[alert.id]})
+      go(alert.position,15)
     },
     exportFeatures:(areasOnly=false)=>{
       const combined=[...drawings.current.getFeatures(),...overlays.current.getFeatures().filter(f=>f.get('kind')==='aandachtsgebied')]
@@ -260,6 +278,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       controls:controls({zoom:false,rotate:false,attributionOptions:{collapsible:false}}).extend([new ScaleLine()]),
       interactions:interactions({altShiftDragRotate:true,pinchRotate:true}),
       layers:[new VectorLayer({source:overlays.current,zIndex:300}),new VectorLayer({source:drawings.current,style:userStyle,zIndex:310}),new VectorLayer({source:gpsSource.current,style:gpsStyle,zIndex:320}),
+        new VectorLayer({source:p2000LayerSource.current,zIndex:302,className:'ol-layer p2000-layer'}),
         new VectorLayer({source:transitSource.current,style:feature=>transitStyles[(feature.get('vehicle') as Vehicle).mode],zIndex:301,minZoom:6})]})
     mapRef.current=map
     let placementEvent:Event|undefined
@@ -268,18 +287,29 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       placementEvent=e.originalEvent
       setPickedVehicle(undefined)
       setPickedEnvironment(undefined)
+      setPickedP2000(undefined)
       values.current.onPlaceIncident(toLonLat(e.coordinate) as Coordinate)
     })
     map.on('dblclick',e=>{if(e.originalEvent===placementEvent)return false})
     map.on('singleclick',e=>{
       if(values.current.tool||values.current.onPlaceIncident||e.originalEvent===placementEvent)return
       const nearby:EnvironmentMarker[]=[]
+      const paging:string[]=[]
       const vehicle=map.forEachFeatureAtPixel(e.pixel,feature=>{
         const item=feature.get('environmentObject') as EnvironmentMarker|undefined
         if(item&&!nearby.some(marker=>marker.markerId===item.markerId))nearby.push(item)
+        const alert=feature.get('p2000Id') as string|undefined
+        if(alert&&!paging.includes(alert))paging.push(alert)
         return feature.get('vehicle') as Vehicle|undefined
       },{hitTolerance:6})
       setPickedVehicle(vehicle?vehicleKey(vehicle):undefined)
+      if(!vehicle&&paging.length){
+        setPickedEnvironment(undefined)
+        setPickedP2000({id:paging[0],nearby:paging})
+        values.current.onP2000Popup()
+        return
+      }
+      setPickedP2000(undefined)
       const at=values.current.analysisAt
       if(!vehicle&&at&&nearby.length){
         setPickedEnvironment({at,item:nearby[0],nearby})
@@ -430,6 +460,17 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     if(mapRef.current)return updateTransitMarkers(mapRef.current,transitSource.current,props.vehicles)
   },[props.vehicles])
   useEffect(()=>{
+    const source=p2000LayerSource.current
+    source.clear()
+    source.addFeatures(props.p2000Alerts.flatMap(alert=>{
+      if(!alert.position)return []
+      const marker=new Feature(new Point(fromLonLat(alert.position)))
+      marker.set('p2000Id',alert.id)
+      marker.setStyle(p2000Styles[alert.service])
+      return [marker]
+    }))
+  },[props.p2000Alerts])
+  useEffect(()=>{
     const map=mapRef.current
     if(!map||!props.windField?.length)return
     const {layer,stop}=createWindLayer(props.windField,props.windPaused)
@@ -441,6 +482,9 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     <div ref={node} className={'map'+(props.onPlaceIncident?' placing-incident':'')} aria-label="Interactieve kaart" tabIndex={0}/>
     {environmentObject&&<EnvironmentObjectCard item={environmentObject.item} nearby={environmentObject.nearby} units={props.config.units}
       select={item=>setPickedEnvironment({...environmentObject,item})} close={()=>setPickedEnvironment(undefined)}/>}
+    {p2000Alert&&pickedP2000&&<P2000AlertCard alert={p2000Alert} nearby={props.p2000Alerts.filter(alert=>pickedP2000.nearby.includes(alert.id))}
+      select={alert=>setPickedP2000({...pickedP2000,id:alert.id})} close={()=>setPickedP2000(undefined)}
+      attach={props.attachP2000} active={props.canAttachP2000} attaching={props.p2000Attaching} offline={offline} stale={props.p2000Stale}/>}
     {vehicle&&<section className="vehicle-card" aria-label="Voertuiginformatie" aria-live="polite">
       <header>{vehicle.mode==='bus'?<BusFront size={19}/>:<TrainFront size={19}/>}<strong>{vehicle.label}</strong>
         <button className="plain" aria-label="Voertuiginformatie sluiten" onClick={()=>setPickedVehicle(undefined)}><X size={17}/></button>
@@ -458,11 +502,12 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       <button className={following?'is-active':''} aria-label="GPS volgen" aria-pressed={following} onClick={()=>following?stopGps():locate(true)}><LocateFixed size={19}/></button>
     </div>
     {accuracy!==undefined&&<span className="gps-indicator">GPS ±{Math.round(accuracy)} m</span>}
-    {(props.facilityAttribution||props.waterOverlay)&&<div className="facility-attribution">
+    {(props.facilityAttribution||props.waterOverlay||props.p2000Alerts.length>0)&&<div className="facility-attribution">
       {props.facilityAttribution&&<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap-bijdragers</a>}
       {props.waterOverlay?.result.groups.some(group=>group.objects.length&&group.kind==='water')&&<a href={surfaceWaterSource} target="_blank" rel="noreferrer">Oppervlaktewater · Waterschappen / PDOK</a>}
       {props.waterOverlay?.result.groups.some(group=>group.objects.length&&group.kind==='works')&&<a href={waterworksSource} target="_blank" rel="noreferrer">Kunstwerken · Waterschappen / PDOK</a>}
       {props.waterOverlay?.result.groups.some(group=>group.objects.length&&group.kind==='measurement')&&<a href={waterinfoSource} target="_blank" rel="noreferrer">Rijkswaterstaat Waterinfo</a>}
+      {props.p2000Alerts.length>0&&<a href={p2000Source} target="_blank" rel="noreferrer">P2000 · Zwaailicht.nl</a>}
     </div>}
   </div>
 })

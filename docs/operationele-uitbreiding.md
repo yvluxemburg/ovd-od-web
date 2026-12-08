@@ -79,7 +79,15 @@ Selecteer een onderzoekslocatie via kaart, zoekbalk of GPS. Open **Watermetingen
 | P1 Juridisch | DSO en KOOP, officiële geometrieën en documenten. Uitzoeken welke zoekfuncties zonder sleutel in de publieke frontend kunnen draaien. |
 | P1 Bereikbaarheid | NWB, actuele NDW-feeds en spoor- en vaarwegbronnen. Technische dekking en een stabiel actueel protocol verifiëren. |
 | P1/P2 Natuur en regio | Brandweer, EFFIS en openbare Utrechtse datasets voor bodem, ecologie, industrie en infrastructuur. Per dataset laag-ID, actualiteit, CORS en hergebruik bevestigen. |
-| P2 Livefeeds | Trein, P2000, AIS en ADS-B. Per bron de toegang, volledigheid, vertraging en het recht op hergebruik onderzoeken. |
+| P2 Livefeeds | AIS en ADS-B. Per bron de toegang, volledigheid, vertraging en het recht op hergebruik onderzoeken. |
+
+### Openbare P2000-alarmeringen
+
+Open **P2000** en zet de kaartlaag aan. De app vraagt hoogstens eenmaal per minuut maximaal honderd recente meldingen uit de afgelopen drie uur op zolang de pagina zichtbaar is. De kaart toont driehoekjes bij meldingen waarvoor Zwaailicht.nl coördinaten levert. Coördinaten worden afgerond tot drie decimalen voor Brandweer en KNRM en twee voor de andere diensten. Meldingen die geen kaartpositie hebben blijven in de lijst. De app slaat geen ruwe pagertekst, huisnummers of automatisch gegenereerde incidentsamenvattingen op.
+
+Open een lokaal incident en kies **Koppel aan incident** bij een melding. De app haalt de gekozen melding en het eventuele broncluster op, inclusief de ontvangen meldingen, namen van eenheden, posten of ontvangers, disciplines en bronlinks. Alleen deze expliciete koppeling slaat een lokale momentopname op. Rapportage neemt de opname op in PDF, CSV, JSON en GeoJSON. De kaartuitsnede bevat geen losse P2000-markeringen uit de feed. Via het incidentoverzicht of de rapportagemodule kun je de koppeling bijwerken of verwijderen. Bronverzoeken bevatten uitsluitend bronparameters en sleutels van publieke meldingen.
+
+De bron leidt de koppeling binnen een broncluster automatisch af. De ontvangen namen geven alarmering weer en bieden geen bevestiging van daadwerkelijke inzet. De API levert geen volledige capcodelijst of bezetting uit de meldkamer. [API-beschrijving](https://zwaailicht.nl/api) · [Voorwaarden voor hergebruik](https://zwaailicht.nl/voorwaarden)
 | P2/P3 GIS | Historische luchtfoto's, MGRS, GPX, offline kaartmateriaal met passende licentie, hoogteprofielen en specialistische 3D-data. |
 
 Interne VTH-systemen, klachtendossiers en LCMS zijn buiten scope voor de openbare PWA.

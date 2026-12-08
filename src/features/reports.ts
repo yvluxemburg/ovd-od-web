@@ -3,6 +3,7 @@ import type {Incident} from '../storage'
 import type {Weather} from '../services/sources'
 import type {Analysis} from './environment'
 import {coordinateLabel} from './geometry'
+import {p2000ContextLabel,p2000LinkedAlerts,p2000Notice,p2000Services,p2000Title,type P2000Attachment} from '../services/p2000'
 export function download(name:string,data:BlobPart,type:string){
   const href=URL.createObjectURL(new Blob([data],{type}))
   clickDownload(name,href)
@@ -28,6 +29,16 @@ export const resultRows=(analysis:Analysis)=>[
   ['Type','Naam','Afstand (m)','Lengtegraad','Breedtegraad','Bron','Actualiteit','Bron-ID'],
   ...analysis.results.map(r=>[r.type,r.name,r.meters,...r.position,r.source,r.updated,r.reference]),
   [],['Dekking','Bron','Status'],...analysis.coverage.map(c=>['Bronstatus',c.source,c.status])]
+function p2000Rows(attachment:P2000Attachment){
+  return [
+    ['P2000-bronstatus',p2000ContextLabel(attachment),attachment.at,attachment.cluster?.url??attachment.alert.url],
+    ...(attachment.cluster?[['Meldingen in broncluster',attachment.cluster.alerts.length,attachment.cluster.count]]:[]),
+    ['Meldingstijd','P2000-melding','Prioriteit','Genoemde namen','Bron Zwaailicht.nl'],
+    ...p2000LinkedAlerts(attachment).map(alert=>[alert.at,p2000Title(alert),alert.priority,alert.units.join(' / '),alert.url]),
+    ['Eenheid, post of ontvanger','Hulpdienst','Bron Zwaailicht.nl'],
+    ...attachment.units.map(unit=>[unit.name,unit.services.map(id=>p2000Services[id].name).join(' / '),unit.url??attachment.alert.url]),
+  ]
+}
 export function reportRows(config:Config,incident:Incident,weather:Weather|null,analysis:Analysis|null){
   return [
     ['Organisatie',config.organization],['Gegenereerd',new Date().toISOString()],['Incidentnummer',incident.number],
@@ -40,14 +51,21 @@ export function reportRows(config:Config,incident:Incident,weather:Weather|null,
       ['Wind (km/u)',weather.current.speed],['Wind uit (graden)',weather.current.direction],[]]:[]),
     ...logRows(incident),[],
     ...(analysis?[['Onderzoeksafstand (m)',analysis.radius],['Analyse uitgevoerd',analysis.at],...resultRows(analysis)]:[]),
+    ...(incident.p2000?.length?[[],['P2000-alarmeringen',p2000Notice],...incident.p2000.flatMap(p2000Rows)]:[]),
   ]
 }
 export function analysisFeatures(analysis:Analysis){
   return analysis.results.map(({geometry,...properties})=>({type:'Feature',geometry,properties}))
 }
 export function reportGeo(incident:Incident,analysis:Analysis|null){
+  const alerts=(incident.p2000??[]).flatMap(attachment=>p2000LinkedAlerts(attachment).map(({position,...fields})=>({
+    type:'Feature',geometry:position?{type:'Point',coordinates:position}:null,
+    properties:{...fields,kind:'P2000-alarmering',source:'Zwaailicht.nl',context:p2000Notice,
+      attachmentId:attachment.alert.id,obtainedAt:attachment.at,contextStatus:attachment.contextStatus,
+      clusterUrl:attachment.cluster?.url,linkedUnits:attachment.units},
+  })))
   return {type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Point',coordinates:incident.location},
-    properties:{number:incident.number,type:incident.type,address:incident.address}},...(analysis?analysisFeatures(analysis):[])]}
+    properties:{number:incident.number,type:incident.type,address:incident.address}},...(analysis?analysisFeatures(analysis):[]),...alerts]}
 }
 export function reserveReport(){
   const tab=window.open('','_blank')
@@ -101,6 +119,34 @@ export function printReport(tab:Window,config:Config,incident:Incident,image:str
   put('h2','Omgevingsanalyse')
   if(analysis){put('p',analysis.radius+' m · '+dateTime(analysis.at)+' · afstanden indicatief.');table(resultRows(analysis))}
   else put('p','Geen analyse op deze locatie opgenomen.')
+  if(incident.p2000?.length){
+    put('h2','Gekoppelde P2000-alarmeringen')
+    put('p',p2000Notice)
+    const link=(text:string,url:string,parent:HTMLElement)=>{
+      const node=doc.createElement('a');node.textContent=text;node.href=url;node.target='_blank';node.rel='noreferrer';parent.append(node)
+    }
+    incident.p2000.forEach(attachment=>{
+      put('h3',p2000Title(attachment.alert))
+      put('p',p2000ContextLabel(attachment)+' · opgehaald '+dateTime(attachment.at))
+      if(attachment.cluster){
+        const paragraph=put('p',attachment.cluster.alerts.length+' van '+attachment.cluster.count+' meldingen in het broncluster · ')
+        link('Broncluster op Zwaailicht.nl',attachment.cluster.url,paragraph)
+      }
+      const items=put('ul','')
+      p2000LinkedAlerts(attachment).forEach(alert=>{
+        const item=put('li',[dateTime(alert.at),p2000Title(alert),alert.priority,alert.units.join(', ')].filter(Boolean).join(' · ')+' · ',items)
+        link('Melding op Zwaailicht.nl',alert.url,item)
+      })
+      if(attachment.units.length){
+        put('p','Genoemde eenheden, posten of ontvangers')
+        const units=put('ul','')
+        attachment.units.forEach(unit=>{
+          const item=put('li',unit.name+(unit.services.length?' · '+unit.services.map(id=>p2000Services[id].name).join(', '):''),units)
+          if(unit.url){item.append(' · ');link('Eenheid op Zwaailicht.nl',unit.url,item)}
+        })
+      }else put('p','De bron vermeldt geen namen van eenheden, posten of ontvangers.')
+    })
+  }
   put('h2','Bronnen')
   config.layers.filter(l=>l.active||l.id===config.baseline).forEach(l=>put('p',[l.name,l.credit,l.license,l.url].filter(Boolean).join(' · ')))
   put('p','Lokale demonstratieregistratie. Indicatieve kaartobjecten en brondekking vragen controle.')

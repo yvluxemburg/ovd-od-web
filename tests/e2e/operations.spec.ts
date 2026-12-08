@@ -171,6 +171,64 @@ test('adresresultaat, klacht, meteorologie en incidentrapport',async({page})=>{
   await expect(report.getByText('Testlocatie Utrecht',{exact:true})).toBeVisible()
   await expect(report.getByText('14 km/u uit 270°',{exact:true})).toBeVisible()
 })
+test('P2000 plot een melding en koppelt de bronmeldingen en eenheden aan het incidentrapport',async({page},testInfo)=>{
+  const at=new Date().toISOString()
+  const alert={id:'demo-a',observed_at:at,title:'Ruwe testtekst 42',service:{id:'brandweer'},priority:'P1',
+    location:{city:'Utrecht',latitude:52.0924,longitude:5.1214},incident_type:{name:'Brand'},
+    units:['Post Test'],_links:{html:'/utrecht/melding/demo-a'}}
+  const other={...alert,id:'demo-b',service:{id:'ambulance'},units:['Eenheid Test B'],_links:{html:'/utrecht/melding/demo-b'}}
+  const cluster={id:'cluster-demo',_links:{html:'/pieken/utrecht/demo'}}
+  await page.route('https://zwaailicht.nl/api/v1/**',route=>{
+    const path=new URL(route.request().url()).pathname
+    const data=path.endsWith('/alerts')?{results:[alert]}:path.endsWith('/alerts/demo-a')?alert:
+      path.endsWith('/alerts/demo-a/incident')?cluster:path.endsWith('/incidents/cluster-demo/context')?{
+        id:cluster.id,alerts:[alert,other],alert_count:2,units:[
+          {name:'Post Test',services:[{id:'brandweer'}],_links:{html:'/eenheid/post-test'}},
+          {name:'Eenheid Test B',services:[{id:'ambulance'}],_links:{html:'/eenheid/eenheid-test-b'}},
+        ],
+      }:null
+    return data?route.fulfill({json:data}):route.fulfill({status:404})
+  })
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.092, 5.121')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
+  await page.getByRole('button',{name:'Incidenten',exact:true}).click()
+  await page.getByRole('button',{name:'Nieuw incident'}).click()
+  await page.getByRole('button',{name:'Incident registreren'}).click()
+  await page.getByRole('button',{name:'P2000',exact:true}).click()
+  await page.getByRole('button',{name:'Toon P2000 op de kaart'}).click()
+  await page.getByRole('button',{name:'Toon op kaart',exact:true}).click()
+  const popup=page.getByRole('region',{name:'P2000-melding',exact:true})
+  await expect(popup).toContainText('Post Test')
+  await expect(popup.getByRole('link',{name:'Melding op Zwaailicht.nl'})).toHaveAttribute('href','https://zwaailicht.nl/utrecht/melding/demo-a')
+  await popup.getByRole('button',{name:'P2000-melding sluiten'}).click()
+  const map=page.getByLabel('Interactieve kaart')
+  await expect(async()=>{
+    const box=await map.boundingBox()
+    if(!box)throw Error('Kaartvlak ontbreekt')
+    const position={x:box.width/2,y:box.height/2}
+    if(testInfo.project.use.hasTouch)await map.tap({position})
+    else await map.click({position})
+    await expect(popup).toBeVisible({timeout:1500})
+  }).toPass({timeout:8000,intervals:[300,700]})
+  await popup.getByRole('button',{name:'Koppel aan incident'}).click()
+  await expect(page.getByRole('status')).toContainText('P2000 gekoppeld aan OVD-')
+  await page.getByRole('button',{name:'Rapportage',exact:true}).click()
+  await expect(page.getByText('2 genoemde eenheden, posten of ontvangers')).toBeVisible()
+  const reportPromise=page.waitForEvent('popup')
+  await page.getByRole('button',{name:'Afdrukrapport / PDF'}).click()
+  const report=await reportPromise
+  await expect(report.getByRole('heading',{name:'Gekoppelde P2000-alarmeringen'})).toBeVisible()
+  await expect(report.getByText('Eenheid Test B · Ambulance',{exact:false}).last()).toBeVisible()
+  await expect(report.getByRole('link',{name:'Melding op Zwaailicht.nl'})).toHaveCount(2)
+  await expect(report.getByText('Ruwe testtekst 42',{exact:false})).toHaveCount(0)
+  await report.close()
+  await page.reload()
+  await page.getByRole('button',{name:'Rapportage',exact:true}).click()
+  await expect(page.getByText('2 genoemde eenheden, posten of ontvangers')).toBeVisible()
+  await page.getByRole('button',{name:'Ontkoppelen'}).click()
+  await expect(page.getByText('2 genoemde eenheden, posten of ontvangers')).toHaveCount(0)
+})
 test('omgevingspunten tonen kleuren, gewone namen en details op de kaart',async({page},testInfo)=>{
   const coordinates=[5.123,52.093]
   await page.route(/api\.pdok\.nl\/.*\/items\?/,route=>route.fulfill({json:{type:'FeatureCollection',features:[]}}))

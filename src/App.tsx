@@ -14,6 +14,8 @@ import {fetchWindGrid,type WindGrid} from './features/weather/windField'
 import {AirPanel} from './features/AirPanel'
 import {WaterPanel} from './features/WaterPanel'
 import {WaterIncidentPanel} from './features/WaterIncidentPanel'
+import {P2000Links,P2000Panel,useP2000} from './features/P2000Panel'
+import {fetchP2000Attachment,p2000Notice,p2000Refresh,p2000Window,type P2000Alert,type P2000Service} from './services/p2000'
 import type {WaterOverlay} from './services/waterIncident'
 import {TransitPanel,useTransit} from './features/transit'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
@@ -27,7 +29,8 @@ import {readLocal,storeLocal,type Complaint,type Incident,type LocalData} from '
 const nav=[
   ['layers','Kaartlagen',Layers3],['tools','Kaarttools',Compass],['weather','Meteorologie',CloudSun],
   ['incidents','Incidenten',ClipboardList],['complaints','Milieuklachten',Activity],['environment','Omgevingsanalyse',ScanLine],
-  ['areas','Aandachtsgebieden',Radio],['air','Luchtkwaliteit',Wind],['water','Watermetingen',Activity],['reports','Rapportage',FileText],['sources','Informatiebronnen',Globe2],['settings','Beheer',Settings2],
+  ['areas','Aandachtsgebieden',Radio],['air','Luchtkwaliteit',Wind],['water','Watermetingen',Activity],['p2000','P2000',Radio],
+  ['reports','Rapportage',FileText],['sources','Informatiebronnen',Globe2],['settings','Beheer',Settings2],
 ] as const
 type Tab=typeof nav[number][0]
 const initial:LocalData={config:defaults,incidents:[],complaints:[]}
@@ -39,6 +42,11 @@ export default function App(){
   const [offlineReady,setOfflineReady]=useState(false)
   const [offline,setOffline]=useState(!navigator.onLine)
   const transit=useTransit(offline)
+  const [p2000Enabled,setP2000Enabled]=useState(false)
+  const [p2000Filter,setP2000Filter]=useState<P2000Service|''>('')
+  const [p2000Attaching,setP2000Attaching]=useState(false)
+  const p2000Job=useRef<AbortController|null>(null)
+  const p2000=useP2000(p2000Enabled,offline)
   const [systemDark,setSystemDark]=useState(matchMedia('(prefers-color-scheme: dark)').matches)
   const [tab,setTab]=useState<Tab>('layers')
   const [open,setOpen]=useState(matchMedia('(min-width: 930px)').matches)
@@ -126,7 +134,7 @@ export default function App(){
         .then(()=>{if(mounted)setOfflineReady(true)}).catch(()=>{if(mounted)setStatus('Offline-installatie is mislukt.')})
     }
     const timer=setInterval(()=>setClock(Date.now()),30_000)
-    return ()=>{mounted=false;clearInterval(timer);window.removeEventListener('online',check);window.removeEventListener('offline',check);media.removeEventListener('change',theme);weatherJob.current?.abort();analysisJob.current?.abort()}
+    return ()=>{mounted=false;clearInterval(timer);window.removeEventListener('online',check);window.removeEventListener('offline',check);media.removeEventListener('change',theme);weatherJob.current?.abort();analysisJob.current?.abort();p2000Job.current?.abort()}
   },[])
   useEffect(()=>{
     if(!ready||data===initial||skipSave.current===data)return
@@ -157,7 +165,7 @@ export default function App(){
   const saveIncident=(incident:Incident)=>{
     setFocused(incident.id)
     setData(prev=>({...prev,mapIncident:{id:incident.id},
-      incidents:prev.incidents.some(i=>i.id===incident.id)?prev.incidents.map(i=>i.id===incident.id?incident:i):[incident,...prev.incidents]}))
+      incidents:prev.incidents.some(i=>i.id===incident.id)?prev.incidents.map(i=>i.id===incident.id?{...incident,p2000:i.p2000}:i):[incident,...prev.incidents]}))
   }
   const focusIncident=(i:Incident|null)=>{
     setFocused(i?.id??'');setPlacingIncident(false)
@@ -267,11 +275,50 @@ export default function App(){
     mapApi?.showEnvironmentArea()
     revealEnvironmentMap()
   }
+  const p2000Alerts=useMemo(()=>p2000Enabled?p2000.alerts.filter(alert=>
+    (!p2000Filter||alert.service===p2000Filter)&&clock-Date.parse(alert.at)<=p2000Window):[],[p2000Enabled,p2000Filter,p2000.alerts,clock])
+  const openP2000=()=>{setP2000Enabled(true);openTab('p2000')}
+  const showP2000=(alert:P2000Alert)=>{
+    mapApi?.showP2000(alert)
+    revealEnvironmentMap()
+  }
+  async function attachP2000(alert:P2000Alert){
+    if(!active||offline||p2000Job.current)return
+    const id=active.id
+    const request=new AbortController()
+    p2000Job.current=request
+    setP2000Attaching(true)
+    try{
+      const attachment=await fetchP2000Attachment(alert,request.signal)
+      if(request.signal.aborted)return
+      const cluster=attachment.cluster
+      const hadCluster=active.p2000?.some(item=>item.cluster&&(item.alert.id===alert.id||
+        item.cluster.alerts.some(link=>link.id===alert.id)))
+      if(hadCluster&&attachment.contextStatus==='unavailable'){
+        setStatus('Broncluster tijdelijk onbeschikbaar. De eerder gekoppelde gegevens blijven staan.')
+        return
+      }
+      setData(prev=>({...prev,incidents:prev.incidents.map(incident=>incident.id===id?{
+        ...incident,p2000:[attachment,...(incident.p2000??[]).filter(item=>item.alert.id!==alert.id&&
+          (!cluster||(item.cluster?.id!==cluster.id&&!cluster.alerts.some(link=>link.id===item.alert.id))))],
+      }:incident)}))
+      setStatus(attachment.contextStatus==='unavailable'?'P2000-melding gekoppeld. Het broncluster was niet beschikbaar.':'P2000 gekoppeld aan '+active.number)
+    }catch(error){
+      if(!request.signal.aborted)setStatus('P2000 koppelen is mislukt. '+message(error))
+    }finally{
+      if(p2000Job.current===request){p2000Job.current=null;setP2000Attaching(false)}
+    }
+  }
+  const p2000Links=active&&<P2000Links items={active.p2000??[]} open={openP2000}
+    attaching={p2000Attaching} offline={offline} refresh={alert=>void attachP2000(alert)}
+    remove={id=>setData(prev=>({...prev,incidents:prev.incidents.map(incident=>incident.id===active.id?
+      {...incident,p2000:(incident.p2000??[]).filter(item=>item.alert.id!==id)}:incident)}))}/>
   const activeLayers=cfg.layers.filter(l=>l.active&&!l.base)
   const baseLayer=cfg.layers.find(l=>l.id===cfg.baseline)
   const baseStatus=health[cfg.baseline]
   const [,,PanelIcon]=nav.find(([id])=>id===tab)!
   const clearLocal=async()=>{
+    p2000Job.current?.abort()
     await persist.current
     await storeLocal(undefined)
     analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');resetWeatherRequest()
@@ -310,6 +357,8 @@ export default function App(){
           incidentLocation={pinned?.location} onPlaceIncident={placingIncident?placeIncident:undefined}
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
           analysisAt={incidentAnalysis?.at} results={analysisOverlay.results} onEnvironmentPopup={revealEnvironmentMap}
+          p2000Alerts={p2000Alerts} onP2000Popup={revealEnvironmentMap} attachP2000={alert=>void attachP2000(alert)}
+          canAttachP2000={!!active} p2000Attaching={p2000Attaching} p2000Stale={clock-p2000.updated>2*p2000Refresh}
           facilityAttribution={incidentAnalysis?.results.some(item=>['schools','childcare','care'].includes(item.layerId))??false}
           weather={windOn?[]:vectors} windField={windValues} windPaused={windPaused} stationMarker={stationMarker} vehicles={transit.vehicles} status={setStatus}
           waterOverlay={tab==='water'&&waterMode==='incident'?selectedWater:null}
@@ -367,15 +416,20 @@ export default function App(){
                   if(matchMedia('(max-width: 929px)').matches)setOpen(false)
                 }} useOrigin={(position,label)=>go(position,label,17)}/>}
           </>}
+          {tab==='p2000'&&<P2000Panel enabled={p2000Enabled} toggle={()=>setP2000Enabled(value=>!value)}
+            offline={offline} alerts={p2000Alerts} status={p2000.status} updated={p2000.updated} clock={clock}
+            filter={p2000Filter} setFilter={setP2000Filter} origin={incidentPosition} show={showP2000}
+            active={active} attaching={p2000Attaching} attach={alert=>void attachP2000(alert)}/>}
           {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={draft?.location??null} address={draft?.address??''} onSave={saveIncident}
             onFocus={incident=>{focusIncident(incident);const profile=cfg.incidentTypes.find(type=>type.id===incident?.type);if(profile)applyProfile(profile)}} onProfile={applyProfile}
             onWeather={()=>{if(active){go(active.location,active.address);showWeather(active.location)}}} onReport={()=>openTab('reports')}
-            overview={openLog=>active&&<IncidentOverview key={active.id+':'+active.location.join(',')} incident={active} config={cfg} clock={clock}
+            overview={openLog=>active&&<><IncidentOverview key={active.id+':'+active.location.join(',')} incident={active} config={cfg} clock={clock}
               profile={cfg.incidentTypes.find(type=>type.id===active.type)} weather={incidentWeather}
               analysis={reportAnalysis} busy={(incidentWeatherRequested&&weatherLoading)||analysisBusy} offline={offline} weatherError={incidentWeatherRequested?weatherError:''} analysisError={analysisError}
               refresh={radius=>refreshIncident(active,radius)} focus={showEnvironmentObject}
               openAnalysis={()=>{mapApi?.go(active.location,15);openTab('environment')}}
-              openWater={()=>{if(!equal(selected,active.location))go(active.location,active.address);setWaterMode('incident');openTab('water')}} openLog={openLog}/>}/>}
+              openWater={()=>{if(!equal(selected,active.location))go(active.location,active.address);setWaterMode('incident');openTab('water')}} openLog={openLog}/>
+              {p2000Links}</>}/>}
           {tab==='complaints'&&<ComplaintPanel config={cfg} location={selected} address={address} items={data.complaints} save={saveComplaint} focus={c=>go(c.location,c.address)}
             profile={profile=>{applyProfile(profile);if(selected&&cfg.weather&&!offline&&(!currentWeather||isStale(currentWeather.current,clock)))void fetchWeather(selected)}}
             weather={()=>showWeather(selected??center)} environment={()=>openTab('environment')} weatherData={selected?currentWeather:null}
@@ -394,13 +448,16 @@ export default function App(){
               <p>{active.number} · {active.status}</p><p className="help">Rapport met incidentgegevens en tijdlijn. Bijpassende actuele weergegevens en een uitgevoerde analyse worden toegevoegd wanneer beschikbaar.</p>
               <button className="primary" onClick={()=>void pdf()}>Afdrukrapport / PDF</button>
               <ActionRow><button onClick={()=>asCsv(active.number+'.csv',reportRows(cfg,active,reportWeather,reportAnalysis))}>CSV</button>
-                <button onClick={()=>asJson(active.number+'.json',{organization:cfg.organization,generatedAt:new Date().toISOString(),incident:active,weather:reportWeather,analysis:reportAnalysis})}>JSON</button>
+                <button onClick={()=>asJson(active.number+'.json',{organization:cfg.organization,generatedAt:new Date().toISOString(),incident:active,weather:reportWeather,analysis:reportAnalysis,
+                  ...(active.p2000?.length?{p2000Context:p2000Notice}:{})})}>JSON</button>
                 <button onClick={()=>asJson(active.number+'.geojson',reportGeo(active,reportAnalysis))}>GeoJSON</button></ActionRow>
             </section>}
+            {p2000Links}
           </>}
           {tab==='sources'&&<><Notice>Externe informatievoorzieningen openen in een nieuw tabblad. Bronhouders bepalen dekking en actualiteit.</Notice>
             {resources.map(([label,url])=><a className="source-row" key={url} href={url} target="_blank" rel="noreferrer"><BookOpen size={16}/>{label}</a>)}
-            <p className="help">P2000, AIS en ADS-B hebben geen directe koppeling in deze demonstratie.</p></>}
+            <button onClick={openP2000}>Open openbare P2000-meldingen</button>
+            <p className="help">AIS en ADS-B zijn beschikbaar als externe informatievoorziening voor zover gekoppeld.</p></>}
           {tab==='settings'&&<SettingsPanel config={cfg} map={mapApi} offlineReady={offlineReady} save={config=>{
             if(!equal(config.center,cfg.center)||config.zoom!==cfg.zoom)mapApi?.go(config.center,config.zoom)
             update({...config,catalogRevision:2})

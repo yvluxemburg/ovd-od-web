@@ -1,5 +1,9 @@
 # Changelog
 
+## P2000
+
+- Optionele kaartlaag met openbare meldingen van Zwaailicht.nl. Koppel een melding en de beschikbare bronmeldingen en eenheden aan een lokaal incidentrapport.
+
 ## Leesbare omgevingsanalyse
 
 - Analyse en kaart gebruiken dezelfde kleuren per categorie. Open broninformatie, afstand en objectdetails via een kaartpunt of de resultatenlijst.
