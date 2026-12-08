@@ -119,12 +119,13 @@ export function createWindLayer(vectors:WindVector[],paused:boolean){
         const {u,v,speed}=interpolate(samples,particle.x,particle.y)
         const magnitude=Math.hypot(u,v)
         if(magnitude<.5)continue
-        const travel=Math.min(210,24+magnitude*3.1)*seconds/magnitude
-        particle.x+=u*travel
-        particle.y+=v*travel
+        const wind= Math.max(0,Math.min(speed,80))
+        const ease=wind*wind/(wind+18)
+        const pixelsPerSecond=.5+ease*.16
+        particle.x+=u/magnitude*pixelsPerSecond*seconds*60
+        particle.y+=v/magnitude*pixelsPerSecond*seconds*60
 
-        // Keep the streak readable even when its head moves slowly.
-        const step=(24+Math.min(speed,65)*.4)/6
+        const step=(12+Math.min(speed,65)*.55)/6
         let {x,y}=particle
         context.moveTo(x,y)
         for(let segment=0;segment<6;segment++){
