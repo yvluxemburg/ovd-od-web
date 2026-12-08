@@ -229,7 +229,7 @@ export default function App(){
           <small>{windValues&&windTime?(windFrame===0?'Huidig modeltijdvak':'Verwachting')+' · '+new Date(windTime).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}):offline?'Offline':!cfg.weather?'Uitgeschakeld':windStatus||'Geen recent model beschikbaar'}</small>
           {windValues&&<WindScale units={cfg.units}/>}
           <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></span>
-          {windValues&&<button aria-label={windPaused?'Windanimatie afspelen':'Windanimatie pauzeren'} title={windPaused?'Afspelen':'Pauzeren'} onClick={()=>setWindPaused(v=>!v)}>{windPaused?<Play size={15}/>:<Pause size={15}/>}</button>}
+          {windValues&&<button aria-label={windPaused?'Windanimatie afspelen':'Windanimatie pauzeren'} onClick={()=>setWindPaused(v=>!v)}>{windPaused?<><Play size={15}/> Afspelen</>:<Pause size={15}/>}</button>}
           <button aria-label="Windkaart sluiten" onClick={()=>setWindOn(false)}><X size={15}/></button>
         </div>}
         {offline&&<div className="map-notice">Offline · kaartdiensten niet beschikbaar</div>}

@@ -4,7 +4,7 @@ import {apply} from 'ol/transform'
 import {windStops,type WindVector} from './windField'
 
 type Sample={x:number;y:number;u:number;v:number;speed:number}
-type Particle={x:number;y:number;life:number;trail:[number,number][]}
+type Particle={x:number;y:number;life:number}
 
 function interpolate(samples:Sample[],x:number,y:number){
   let u=0,v=0,speed=0,total=0
@@ -76,11 +76,11 @@ export function createWindLayer(vectors:WindVector[],paused:boolean){
     }
     const stroke=()=>{
       context.lineCap='round'
-      context.lineWidth=3.1
-      context.strokeStyle='rgba(20,39,62,.32)'
+      context.lineWidth=4.2
+      context.strokeStyle='rgba(12,30,47,.65)'
       context.stroke()
-      context.lineWidth=1.35
-      context.strokeStyle='rgba(255,255,255,.92)'
+      context.lineWidth=2.2
+      context.strokeStyle='#fff'
       context.stroke()
     }
     paintColors()
@@ -100,8 +100,8 @@ export function createWindLayer(vectors:WindVector[],paused:boolean){
       stroke()
       return container
     }
-    const seed=():Particle=>({x:Math.random()*width,y:Math.random()*height,life:18+Math.random()*45,trail:[]})
-    const particles=Array.from({length:Math.min(420,Math.ceil(width*height/2100))},seed)
+    const seed=():Particle=>({x:Math.random()*width,y:Math.random()*height,life:32+Math.random()*60})
+    const particles=Array.from({length:Math.min(450,Math.ceil(width*height/2400))},seed)
     last=0
     const tick=(time:number)=>{
       frame=requestAnimationFrame(tick)
@@ -116,15 +116,25 @@ export function createWindLayer(vectors:WindVector[],paused:boolean){
           particles[i]=seed()
           continue
         }
-        const {u,v}=interpolate(samples,particle.x,particle.y)
-        if(Math.hypot(u,v)<.5)continue
-        particle.x+=u*2.7*seconds
-        particle.y+=v*2.7*seconds
-        particle.trail.push([particle.x,particle.y])
-        if(particle.trail.length>8)particle.trail.shift()
-        const [start,...rest]=particle.trail
-        context.moveTo(...start)
-        for(const point of rest)context.lineTo(...point)
+        const {u,v,speed}=interpolate(samples,particle.x,particle.y)
+        const magnitude=Math.hypot(u,v)
+        if(magnitude<.5)continue
+        const travel=Math.min(210,24+magnitude*3.1)*seconds/magnitude
+        particle.x+=u*travel
+        particle.y+=v*travel
+
+        // Keep the streak readable even when its head moves slowly.
+        const step=(24+Math.min(speed,65)*.4)/6
+        let {x,y}=particle
+        context.moveTo(x,y)
+        for(let segment=0;segment<6;segment++){
+          const direction=interpolate(samples,x,y)
+          const length=Math.hypot(direction.u,direction.v)
+          if(length<.5)break
+          x-=direction.u/length*step
+          y-=direction.v/length*step
+          context.lineTo(x,y)
+        }
       }
       stroke()
     }

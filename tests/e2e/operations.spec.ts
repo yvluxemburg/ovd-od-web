@@ -171,6 +171,8 @@ test('GPS probeert opnieuw als de eerste locatiebepaling geen positie geeft',asy
   await expect(page.locator('.map-breadcrumb')).toContainText('52.10000, 5.12500')
 })
 test('windkaart laadt meerdere modelpunten en toont de verwachting',async({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.reload()
   const now=new Date().toISOString().slice(0,16)
   const next=new Date(Date.now()+3600_000).toISOString().slice(0,16)
   await page.route(/api\.open-meteo\.com\/v1\/forecast/,route=>{
@@ -178,7 +180,7 @@ test('windkaart laadt meerdere modelpunten en toont de verwachting',async({page}
     const points=args.get('latitude')?.split(',')??[]
     expect(points.length).toBeGreaterThan(1)
     return route.fulfill({json:points.map(()=>({
-      current:{time:now,wind_speed_10m:22,wind_direction_10m:270},
+      current:{time:now,wind_speed_10m:4,wind_direction_10m:270},
       hourly:{time:[next],wind_speed_10m:[28],wind_direction_10m:[260]},
     }))})
   })
@@ -187,7 +189,20 @@ test('windkaart laadt meerdere modelpunten en toont de verwachting',async({page}
   await expect(page.locator('.wind-map-key')).toContainText('Huidig modeltijdvak')
   const windCanvas=page.locator('.wind-flow-layer canvas')
   await expect(windCanvas).toBeVisible()
-  await expect.poll(()=>windCanvas.evaluate((canvas:HTMLCanvasElement)=>canvas.getContext('2d')?.getImageData(10,10,1,1).data[3]??0)).toBeGreaterThan(0)
+  await page.getByRole('button',{name:'Windanimatie afspelen'}).click()
+  await expect.poll(()=>windCanvas.evaluate((canvas:HTMLCanvasElement)=>{
+    const {width,height}=canvas
+    const pixels=canvas.getContext('2d')!.getImageData(0,0,width,height).data
+    for(let y=0;y<height;y++){
+      let whiteRun=0
+      for(let x=0;x<width;x++){
+        const i=(y*width+x)*4
+        whiteRun=pixels[i]>240&&pixels[i+1]>240&&pixels[i+2]>240&&pixels[i+3]>230?whiteRun+1:0
+        if(whiteRun>=20)return true
+      }
+    }
+    return false
+  })).toBe(true)
   const image=()=>windCanvas.evaluate((canvas:HTMLCanvasElement)=>canvas.toDataURL())
   const firstFrame=await image()
   await expect.poll(image).not.toBe(firstFrame)
