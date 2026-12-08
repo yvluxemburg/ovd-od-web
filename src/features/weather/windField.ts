@@ -7,12 +7,14 @@ type WindSample={at:string;speed:number;direction:number}
 export type WindGrid={times:string[];frames:WindVector[][];received:number}
 type RawWind={current?:{time?:string;wind_speed_10m?:number;wind_direction_10m?:number};
   hourly?:{time?:string[];wind_speed_10m?:number[];wind_direction_10m?:number[]}}
-export const windColors=['#2563eb','#008876','#987700','#c65d12','#c12846']
-export const windBands=[10,20,35,55]
-export function windColor(speed:number){
-  const band=windBands.findIndex(limit=>speed<limit)
-  return windColors[band<0?windColors.length-1:band]
-}
+export const windStops=[
+  {speed:0,rgb:[75,172,221]},
+  {speed:10,rgb:[36,125,196]},
+  {speed:20,rgb:[22,151,117]},
+  {speed:35,rgb:[224,167,42]},
+  {speed:55,rgb:[203,65,56]},
+  {speed:80,rgb:[143,55,142]},
+]
 function parse(time:unknown,speed:unknown,direction:unknown):WindSample|undefined{
   if(typeof time!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(time)||!Number.isFinite(Date.parse(time+'Z'))
     ||typeof speed!=='number'||!Number.isFinite(speed)||speed<0

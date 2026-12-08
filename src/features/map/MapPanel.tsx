@@ -22,7 +22,8 @@ import type {Config,Coordinate,Layer} from '../../config'
 import {createLayer,geojson} from './layers'
 import {displayDistance,ring} from '../geometry'
 import {fetchBounded} from '../../services/network'
-import {windColor,type WindVector} from '../weather/windField'
+import type {WindVector} from '../weather/windField'
+import {createWindLayer} from '../weather/windLayer'
 export type Tool='point'|'line'|'polygon'|'circle'|'distance'|'area'|'effect-polygon'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number}; gps:(onLocated?:()=>void)=>void;
@@ -31,7 +32,7 @@ export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{pos
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
   areas:Area[]; searchRing:{center:Coordinate;radius:number;direction?:number;angle?:number}|null; results:Coordinate[]; weather:{position:Coordinate;direction:number;speed:string}[];
   stationMarker?:{position:Coordinate;label:string}|null;
-  windField?:WindVector[]; windUnit?:Config['units'];
+  windField?:WindVector[]; windPaused:boolean;
   status:(s:string)=>void; onHealth:(id:string,status:string)=>void; onPanel:()=>void; panelOpen:boolean; reload:number;
   onView:(p:Coordinate)=>void}
 const style=(color:string,fill:string)=>new Style({stroke:new Stroke({color,width:2}),fill:new Fill({color:fill}),image:new Dot({radius:6,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:2})})})
@@ -78,7 +79,6 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const drawings=useRef(vector())
   const overlays=useRef(vector())
   const gpsSource=useRef(vector())
-  const windSource=useRef(vector())
   const layers=useRef(new globalThis.Map<string,{signature:string;control:AbortController;layer?:BaseLayer}>())
   const selectedRef=useRef<Coordinate|null>(null)
   const inspector=useRef<AbortController|null>(null)
@@ -205,7 +205,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     const map=new Map({target:node.current!,view:new View({center:fromLonLat(cfg.center),zoom:cfg.zoom,minZoom:2,maxZoom:21,constrainResolution:false}),
       controls:controls({zoom:false,rotate:false,attributionOptions:{collapsible:false}}).extend([new ScaleLine()]),
       interactions:interactions({altShiftDragRotate:true,pinchRotate:true}),
-      layers:[new VectorLayer({source:overlays.current,zIndex:300}),new VectorLayer({source:drawings.current,style:userStyle,zIndex:310}),new VectorLayer({source:gpsSource.current,style:gpsStyle,zIndex:320}),new VectorLayer({source:windSource.current,zIndex:305})]})
+      layers:[new VectorLayer({source:overlays.current,zIndex:300}),new VectorLayer({source:drawings.current,style:userStyle,zIndex:310}),new VectorLayer({source:gpsSource.current,style:gpsStyle,zIndex:320})]})
     mapRef.current=map
     map.on('singleclick',e=>{if(!values.current.tool)values.current.onSelect(toLonLat(e.coordinate) as Coordinate)})
     map.on('moveend',()=>{const v=map.getView();setRotation(v.getRotation());values.current.onView(toLonLat(v.getCenter()!) as Coordinate)})
@@ -311,20 +311,12 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     })
   },[props.selected,props.areas,props.searchRing,props.results,props.weather,props.stationMarker])
   useEffect(()=>{
-    const source=windSource.current
-    source.clear()
-    source.addFeatures((props.windField??[]).map(({position,direction,speed})=>{
-      const feature=new Feature(new Point(fromLonLat(position)))
-      const color=windColor(speed)
-      const value=props.windUnit==='imperial'?Math.round(speed/1.609344):Math.round(speed)
-      feature.setStyle([
-        new Style({text:new Text({text:speed<1?'•':'↑',font:'800 '+(22+Math.min(16,speed/3))+'px sans-serif',rotation:direction*Math.PI/180,
-          rotateWithView:true,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:4})})}),
-        new Style({text:new Text({text:String(value),offsetY:21,font:'bold 12px system-ui',fill:new Fill({color:'#172c3c'}),stroke:new Stroke({color:'#fff',width:3})})}),
-      ])
-      return feature
-    }))
-  },[props.windField,props.windUnit])
+    const map=mapRef.current
+    if(!map||!props.windField?.length)return
+    const {layer,stop}=createWindLayer(props.windField,props.windPaused)
+    map.addLayer(layer)
+    return ()=>{stop();map.removeLayer(layer)}
+  },[props.windField,props.windPaused])
   const zoomBy=(step:number)=>{const v=mapRef.current?.getView();if(v)v.setZoom((v.getZoom()??10)+step)}
   return <div className="map-shell">
     <div ref={node} className="map" aria-label="Interactieve kaart" tabIndex={0}/>

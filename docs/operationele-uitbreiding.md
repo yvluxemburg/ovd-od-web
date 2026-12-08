@@ -21,7 +21,7 @@ Bestuurlijke grensinformatie geeft geen formele uitspraak over bevoegd gezag of 
 
 ## Broncontrole
 
-De windkaart vraagt actuele modelwaarden en de volgende zes verwachte uren op bij Open-Meteo. Afhankelijk van de kaartweergave bemonstert de app maximaal zestien locaties. Richting, kleur, pijlgrootte en snelheid worden per punt getoond. De app ververst bij verplaatsen en periodiek terwijl de laag aanstaat. Het betreft modelwind op 10 meter, geen stromingsmeting of verspreidingsberekening. [Open-Meteo documentatie](https://open-meteo.com/en/docs)
+De windkaart vraagt actuele modelwaarden en de volgende zes verwachte uren op bij Open-Meteo. Afhankelijk van de kaartweergave bemonstert de app maximaal zestien locaties. Tussen die punten worden de windsnelheid en de windvector geïnterpoleerd. De kaart toont het resultaat als kleurveld en bewegende stroomlijnen. Pauzeren toont vaste richtingpijltjes. De app ververst bij verplaatsen en periodiek terwijl de laag aanstaat. De visualisatie toont modelwind op 10 meter voor meteorologische oriëntatie. [Open-Meteo documentatie](https://open-meteo.com/en/docs)
 
 De omgevingsanalyse toont kwetsbare locaties, geregistreerde risicoactiviteiten, Natura 2000, oppervlaktewater en als woonfunctie herkenbare BAG-panden met de dichtstbijzijnde vondst en de status van de bronselectie. Overige panden en wegdelen staan onder kaartdetails. De kaart toont per categorie de vier dichtstbijzijnde aandachtspunten. De detail- en exportfuncties behouden de volledige ontvangen selectie. Een lege categorie of onvolledig bronantwoord geeft geen uitsluitsel over de veiligheid.
 

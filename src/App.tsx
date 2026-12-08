@@ -1,4 +1,4 @@
-import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe2,Layers3,MapPin,Radio,ScanLine,Settings2,ShieldCheck,Wind,X} from 'lucide-react'
+import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe2,Layers3,MapPin,Pause,Play,Radio,ScanLine,Settings2,ShieldCheck,Wind,X} from 'lucide-react'
 import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
 import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type Profile} from './config'
 import {Field,Empty,Notice,ActionRow} from './components/common'
@@ -8,7 +8,7 @@ import {LayerPanel} from './features/map/LayerPanel'
 import {IncidentPanel} from './features/incidents/IncidentPanel'
 import {ComplaintPanel} from './features/complaints/ComplaintPanel'
 import {SettingsPanel} from './features/settings/SettingsPanel'
-import {WeatherPanel,windSpeed} from './features/weather/WeatherPanel'
+import {WeatherPanel,WindScale,windSpeed} from './features/weather/WeatherPanel'
 import {fetchWindGrid,type WindGrid} from './features/weather/windField'
 import {AirPanel} from './features/AirPanel'
 import {WaterPanel} from './features/WaterPanel'
@@ -54,6 +54,7 @@ export default function App(){
   const [weatherLoading,setWeatherLoading]=useState(false)
   const [weatherIndex,setWeatherIndex]=useState(0)
   const [windOn,setWindOn]=useState(false)
+  const [windPaused,setWindPaused]=useState(()=>matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [windGrid,setWindGrid]=useState<WindGrid|null>(null)
   const [windIndex,setWindIndex]=useState(0)
   const [windStatus,setWindStatus]=useState('')
@@ -217,7 +218,7 @@ export default function App(){
       <main className="map-region" aria-label="Operationele kaart">
         {ready&&<MapPanel ref={setMapApi} config={cfg} selected={selected} onSelect={select} tool={tool}
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
-          results={analysisOverlay.results} weather={windOn?[]:vectors} windField={windValues} windUnit={cfg.units} stationMarker={stationMarker} status={setStatus}
+          results={analysisOverlay.results} weather={windOn?[]:vectors} windField={windValues} windPaused={windPaused} stationMarker={stationMarker} status={setStatus}
           onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open} onPanel={()=>setOpen(true)} reload={retry}
           onView={setCenter}/>}
         <SearchBox onPlace={p=>go(p.coordinate,p.label)} offline={offline} onLocate={()=>{
@@ -226,7 +227,9 @@ export default function App(){
         }}/>
         {windOn&&<div className="wind-map-key"><Wind size={16}/><span><strong>Wind op 10 m · {cfg.units==='imperial'?'mph':'km/u'}</strong>
           <small>{windValues&&windTime?(windFrame===0?'Huidig modeltijdvak':'Verwachting')+' · '+new Date(windTime).toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'}):offline?'Offline':!cfg.weather?'Uitgeschakeld':windStatus||'Geen recent model beschikbaar'}</small>
+          {windValues&&<WindScale units={cfg.units}/>}
           <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></span>
+          {windValues&&<button aria-label={windPaused?'Windanimatie afspelen':'Windanimatie pauzeren'} title={windPaused?'Afspelen':'Pauzeren'} onClick={()=>setWindPaused(v=>!v)}>{windPaused?<Play size={15}/>:<Pause size={15}/>}</button>}
           <button aria-label="Windkaart sluiten" onClick={()=>setWindOn(false)}><X size={15}/></button>
         </div>}
         {offline&&<div className="map-notice">Offline · kaartdiensten niet beschikbaar</div>}
