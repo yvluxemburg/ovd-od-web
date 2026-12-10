@@ -85,6 +85,9 @@ h3{font-size:14px}h4{font-size:11px}
 .environment-object-data div{display:grid;gap:1px}
 .environment-object-data dt{color:var(--sub);font-size:11px}
 .environment-object-data dd{margin:0}
+.roof-legend{list-style:none;padding:0;margin:6px 0;display:grid;gap:4px;font-size:.81rem}
+.roof-legend li,.roof-status{display:flex;align-items:center;gap:7px}
+.roof-legend li span,.roof-status span{width:12px;height:12px;flex:none;border:1px solid #39434a;border-radius:2px}
 .p2000-heading{display:flex;align-items:center;gap:7px}
 .p2000-dot{display:inline-block;width:15px;height:14px;flex:0 0 15px;clip-path:polygon(50% 0%,100% 100%,0% 100%)}
 .p2000-attachment{border-top:1px solid var(--border);padding-top:10px}

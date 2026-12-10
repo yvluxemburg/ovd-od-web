@@ -31,6 +31,8 @@ import {EnvironmentObjectCard} from './EnvironmentObjectCard'
 import {environmentGroups,type EnvironmentMarker} from '../summarizeEnvironment'
 import {P2000AlertCard} from '../P2000Panel'
 import {p2000Services,p2000Source,type P2000Alert,type P2000Service} from '../../services/p2000'
+import {asbestosLayerId,asbestosService} from '../../services/asbestos'
+import {AsbestosRoofCard,type RoofSelection} from './AsbestosRoofCard'
 export type Tool='point'|'line'|'polygon'|'circle'|'distance'|'area'|'effect-polygon'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number}; gps:(onLocated?:()=>void)=>void;
@@ -83,7 +85,7 @@ function exportImage(map:Map, credits:string){
         const ctx=output.getContext('2d')!
         ctx.fillStyle='#e7eee9';ctx.fillRect(0,0,...size as [number,number])
         for(const canvas of map.getViewport()?.querySelectorAll<HTMLCanvasElement>('.ol-layer canvas')??[]){
-          if(!canvas.width||canvas.closest('.p2000-layer')) continue
+          if(!canvas.width||canvas.closest('.p2000-layer,.asbestos-roofs-layer')) continue
           ctx.save()
           const value=canvas.style.transform
           if(value){const t=new DOMMatrix(value);ctx.setTransform(t.a,t.b,t.c,t.d,t.e,t.f)}
@@ -118,6 +120,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const [pickedVehicle,setPickedVehicle]=useState<string>()
   const [pickedEnvironment,setPickedEnvironment]=useState<{at:string;item:EnvironmentMarker;nearby:EnvironmentMarker[]}>()
   const [pickedP2000,setPickedP2000]=useState<{id:string;nearby:string[]}>()
+  const [pickedRoof,setPickedRoof]=useState<RoofSelection>()
   const vehicle=pickedVehicle?props.vehicles.find(item=>vehicleKey(item)===pickedVehicle):undefined
   const p2000Alert=pickedP2000?props.p2000Alerts.find(item=>item.id===pickedP2000.id):undefined
   const environmentObject=pickedEnvironment&&pickedEnvironment.at===props.analysisAt?pickedEnvironment:undefined
@@ -191,6 +194,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       if(!at)return
       setPickedVehicle(undefined)
       setPickedP2000(undefined)
+      setPickedRoof(undefined)
       setPickedEnvironment({at,item,nearby:[item]})
       go(item.position,17)
     },
@@ -200,6 +204,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       setPickedEnvironment(undefined)
       setPickedVehicle(undefined)
       setPickedP2000(undefined)
+      setPickedRoof(undefined)
       const view=mapRef.current?.getView()
       view?.cancelAnimations()
       view?.fit(new Polygon([ring(area.center,area.radius,area.direction,area.angle).map(point=>fromLonLat(point))]),
@@ -209,6 +214,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       if(!alert.position)return
       setPickedVehicle(undefined)
       setPickedEnvironment(undefined)
+      setPickedRoof(undefined)
       setPickedP2000({id:alert.id,nearby:[alert.id]})
       go(alert.position,15)
     },
@@ -223,7 +229,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       if(displayed.some(l=>l.url.startsWith('https://service.pdok.nl/hwh/waterschappen-hydrografie/'))) {
         return Promise.reject(Error('Zet de twee hydrografielagen uit voor kaartbeeldexport. De bron stelt beperkingen aan hergebruik.'))
       }
-      const credits=displayed.map(l=>[l.credit,l.license].filter(Boolean).join(' · '))
+      const credits=displayed.filter(l=>l.id!==asbestosLayerId||l.url!==asbestosService).map(l=>[l.credit,l.license].filter(Boolean).join(' · '))
       if(values.current.windField?.length||values.current.weather.length)credits.unshift('Open-Meteo · CC BY 4.0')
       if(values.current.vehicles.length)credits.unshift('OV-posities · OVapi / NDOV / NS')
       if(values.current.facilityAttribution)credits.unshift('© OpenStreetMap-bijdragers · ODbL')
@@ -288,6 +294,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       setPickedVehicle(undefined)
       setPickedEnvironment(undefined)
       setPickedP2000(undefined)
+      setPickedRoof(undefined)
       values.current.onPlaceIncident(toLonLat(e.coordinate) as Coordinate)
     })
     map.on('dblclick',e=>{if(e.originalEvent===placementEvent)return false})
@@ -295,14 +302,21 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       if(values.current.tool||values.current.onPlaceIncident||e.originalEvent===placementEvent)return
       const nearby:EnvironmentMarker[]=[]
       const paging:string[]=[]
-      const vehicle=map.forEachFeatureAtPixel(e.pixel,feature=>{
+      let roof:RoofSelection|undefined
+      const roofLayer=layers.current.get(asbestosLayerId)?.layer
+      const vehicle=map.forEachFeatureAtPixel(e.pixel,(feature,layer)=>{
         const item=feature.get('environmentObject') as EnvironmentMarker|undefined
         if(item&&!nearby.some(marker=>marker.markerId===item.markerId))nearby.push(item)
         const alert=feature.get('p2000Id') as string|undefined
         if(alert&&!paging.includes(alert))paging.push(alert)
+        if(!roof&&roofLayer&&layer===roofLayer&&layer.getClassName()==='ol-layer asbestos-roofs-layer'){
+          const id=feature.get('objectid')
+          if(Number.isSafeInteger(id))roof={id,category:feature.get('cat_dak')}
+        }
         return feature.get('vehicle') as Vehicle|undefined
       },{hitTolerance:6})
       setPickedVehicle(vehicle?vehicleKey(vehicle):undefined)
+      setPickedRoof(undefined)
       if(!vehicle&&paging.length){
         setPickedEnvironment(undefined)
         setPickedP2000({id:paging[0],nearby:paging})
@@ -317,6 +331,11 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         return
       }
       setPickedEnvironment(undefined)
+      if(!vehicle&&roof){
+        setPickedRoof(roof)
+        values.current.onEnvironmentPopup()
+        return
+      }
       if(!vehicle)values.current.onSelect(toLonLat(e.coordinate) as Coordinate)
     })
     map.on('moveend',()=>{const v=map.getView();setRotation(v.getRotation());values.current.onView(toLonLat(v.getCenter()!) as Coordinate)})
@@ -336,7 +355,12 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     const chosen=specs.filter(l=>l.base?l.id===baseline:l.active).slice(0,9)
     const signatures=new globalThis.Map(chosen.map(l=>[l.id,JSON.stringify([l.url,l.protocol,l.layer,l.credit,l.license,l.dark,l.maxZoom,l.wfsAxis,props.reload])]))
     for(const [id,entry] of layers.current){
-      if(offline||signatures.get(id)!==entry.signature){entry.control.abort();if(entry.layer){map.removeLayer(entry.layer);entry.layer.dispose()}layers.current.delete(id)}
+      if(offline||signatures.get(id)!==entry.signature){
+        if(id===asbestosLayerId)setPickedRoof(undefined)
+        entry.control.abort()
+        if(entry.layer){map.removeLayer(entry.layer);entry.layer.dispose()}
+        layers.current.delete(id)
+      }
     }
     if(offline)return
     function apply(layer:BaseLayer,spec:Layer,i:number){layer.setOpacity(spec.opacity);layer.setZIndex(spec.base?0:i+1)}
@@ -482,6 +506,8 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     <div ref={node} className={'map'+(props.onPlaceIncident?' placing-incident':'')} aria-label="Interactieve kaart" tabIndex={0}/>
     {environmentObject&&<EnvironmentObjectCard item={environmentObject.item} nearby={environmentObject.nearby} units={props.config.units}
       select={item=>setPickedEnvironment({...environmentObject,item})} close={()=>setPickedEnvironment(undefined)}/>}
+    {pickedRoof&&!offline&&specs.some(layer=>layer.id===asbestosLayerId&&layer.url===asbestosService&&layer.active)&&
+      <AsbestosRoofCard key={pickedRoof.id} roof={pickedRoof} close={()=>setPickedRoof(undefined)}/>}
     {p2000Alert&&pickedP2000&&<P2000AlertCard alert={p2000Alert} nearby={props.p2000Alerts.filter(alert=>pickedP2000.nearby.includes(alert.id))}
       select={alert=>setPickedP2000({...pickedP2000,id:alert.id})} close={()=>setPickedP2000(undefined)}
       attach={props.attachP2000} active={props.canAttachP2000} attaching={props.p2000Attaching} offline={offline} stale={props.p2000Stale}/>}

@@ -9,6 +9,50 @@ async function pinSelection(page:Page){
   await page.getByRole('button',{name:'Incidentlocatie plaatsen',exact:true}).click()
   await page.getByRole('button',{name:'Gebruik geselecteerde locatie',exact:true}).click()
 }
+test('ODU-asbestdaken tonen dakcategorie en adres bij een tik',async({page},testInfo)=>{
+  let detailRequests=0
+  await page.route('https://geo.odu.nl/arcgis/rest/services/Hosted/Asbest/FeatureServer/0/query?**',route=>{
+    const params=new URL(route.request().url()).searchParams
+    if(params.has('objectIds')){
+      detailRequests++
+      expect(params.get('objectIds')).toBe('41')
+      return route.fulfill({json:{features:[{attributes:{
+        straatnaam:'Voorbeeldstraat',huisnumm:12,huisletter:'A',toevoeging:'bis',postcode:'1234 AB',plaats:'Utrecht',gemeente:'Utrecht',
+      }}]}})
+    }
+    expect(params.get('outFields')).toBe('objectid,cat_dak')
+    expect(params.get('geometryType')).toBe('esriGeometryEnvelope')
+    return route.fulfill({json:{type:'FeatureCollection',features:[{
+      type:'Feature',properties:{objectid:41,cat_dak:'1,000000000000000'},
+      geometry:{type:'Polygon',coordinates:[[[5.1198,52.0918],[5.1222,52.0918],[5.1222,52.0922],[5.1198,52.0922],[5.1198,52.0918]]]},
+    }]}})
+  })
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.092, 5.121')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await page.getByRole('button',{name:'Kaartlagen',exact:true}).click()
+  await page.getByRole('textbox',{name:'Zoek kaartlaag'}).fill('asbest')
+  const layer=page.getByRole('switch',{name:'Asbestverdachte daken · Utrecht (ODU)'})
+  await layer.click()
+  await expect(page.getByRole('button',{name:/Asbestverdachte daken.*Beschikbaar/})).toBeVisible()
+  await page.getByRole('button',{name:/Asbestverdachte daken.*Beschikbaar/}).click()
+  await expect(page.getByRole('list',{name:'Legenda dakcategorieën'})).toContainText('Asbestverdacht')
+  expect(detailRequests).toBe(0)
+  await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
+  const map=page.getByLabel('Interactieve kaart')
+  const box=await map.boundingBox()
+  if(!box)throw Error('Kaartvlak ontbreekt')
+  const position={x:box.width/2,y:box.height/2}
+  if(testInfo.project.use.hasTouch)await map.tap({position})
+  else await map.click({position})
+  const detail=page.getByRole('region',{name:'Dakgegevens ODU'})
+  await expect(detail).toContainText('Asbestverdacht')
+  await expect(detail).toContainText('Voorbeeldstraat 12A bis')
+  await expect(detail).toContainText('1234 AB Utrecht')
+  expect(detailRequests).toBe(1)
+  await page.getByRole('button',{name:'Kaartlagen',exact:true}).click()
+  await layer.click()
+  await expect(detail).toHaveCount(0)
+})
 test('incidentoverzicht bundelt windsector, voorzieningen en ketenpartners',async({page})=>{
   const now=new Date().toISOString().slice(0,16)
   await page.route('https://api.open-meteo.com/**',route=>route.fulfill({json:{

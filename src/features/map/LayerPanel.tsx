@@ -2,6 +2,7 @@ import {ArrowDown,ArrowUp,Layers3,Search,Star,Trash2} from 'lucide-react'
 import {useState} from 'react'
 import {operationalProfiles,protocols,safeUrl,type Config,type Layer} from '../../config'
 import {query} from '../../services/network'
+import {asbestosLayerId,asbestosService,roofCategories} from '../../services/asbestos'
 import {ActionRow,Empty,Field,Notice} from '../../components/common'
 type Props={config:Config;update:(config:Config)=>void;health:Record<string,string>;offline:boolean}
 export function LayerPanel({config,update,health,offline}:Props){
@@ -88,7 +89,9 @@ export function LayerPanel({config,update,health,offline}:Props){
             {l.protocol==='WMS'&&l.layer.split(',').map((name,index,items)=><a key={name} className="button" rel="noreferrer" target="_blank" href={query(l.url,{SERVICE:'WMS',REQUEST:'GetLegendGraphic',VERSION:'1.3.0',FORMAT:'image/png',LAYER:name})}>Legenda{items.length>1?' '+(index+1):''}</a>)}
             <button aria-label="Kaartlaag verwijderen" className="danger-text" onClick={()=>remove(l.id)}><Trash2 size={16}/></button>
           </ActionRow>
-          {l.protocol!=='WMS'&&<p className="help">Legenda via de bron indien beschikbaar.</p>}
+          {l.id===asbestosLayerId&&l.url===asbestosService
+            ? <ul className="roof-legend" aria-label="Legenda dakcategorieën">{roofCategories.map(category=><li key={category.label}><span aria-hidden="true" style={{backgroundColor:category.color}}/>{category.label}</li>)}</ul>
+            : l.protocol!=='WMS'&&<p className="help">Legenda via de bron indien beschikbaar.</p>}
         </div>}
       </div>)}
     </section>)}

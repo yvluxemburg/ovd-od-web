@@ -72,13 +72,17 @@ describe('configuratie en uitwisseling',()=>{
     expect(airFreshness(end,Date.parse('2026-03-01T08:30:00Z'))).toBe('invalid')
   })
   it('voegt provinciale lagen eenmaal toe aan bestaande configuraties',()=>{
-    const existing={...defaults,catalogRevision:undefined,layers:defaults.layers.filter(l=>!l.id.startsWith('utrecht-')&&!['waterboards','hydro','hydro-works','bro-decisions','ahn'].includes(l.id)&&!l.id.startsWith('rev-area-'))}
+    const existing={...defaults,catalogRevision:undefined,layers:defaults.layers.filter(l=>!l.id.startsWith('utrecht-')&&!['waterboards','hydro','hydro-works','bro-decisions','ahn','odu-asbestos-roofs'].includes(l.id)&&!l.id.startsWith('rev-area-'))}
     const next=updateCatalog(existing)
     expect(next.layers.slice(0,existing.layers.length)).toEqual(existing.layers)
-    expect(next.layers.slice(existing.layers.length)).toHaveLength(12)
+    expect(next.layers.slice(existing.layers.length)).toHaveLength(13)
     expect(validateConfig(next)).toEqual(next)
     const edited={...next,layers:next.layers.filter(l=>l.id!=='utrecht-lead')}
     expect(updateCatalog(edited)).toBe(edited)
+  })
+  it('voegt de ODU-dakenlaag toe aan een catalogus van vóór deze kaartlaag',()=>{
+    const previous={...defaults,catalogRevision:2 as const,layers:defaults.layers.filter(layer=>layer.id!=='odu-asbestos-roofs')}
+    expect(updateCatalog(previous).layers).toEqual(defaults.layers)
   })
   it('accepteert de meegeleverde configuratie',()=>expect(validateConfig(structuredClone(defaults))).toEqual(defaults))
   it('weigert scripts, referenties naar onbestaande lagen en ongeldige merkkleuren',()=>{

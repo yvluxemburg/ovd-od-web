@@ -488,7 +488,7 @@ export default function App(){
             <p className="help">AIS en ADS-B zijn beschikbaar als externe informatievoorziening voor zover gekoppeld.</p></>}
           {tab==='settings'&&<SettingsPanel config={cfg} map={mapApi} offlineReady={offlineReady} save={config=>{
             if(!equal(config.center,cfg.center)||config.zoom!==cfg.zoom)mapApi?.go(config.center,config.zoom)
-            update({...config,catalogRevision:2})
+            update(updateCatalog(config))
           }} erase={clearLocal}/>}
         </div>
         {tab==='layers'&&<div className="panel-foot"><Database size={15}/><span>Openbare databronnen</span><button className="plain link" onClick={()=>openTab('sources')}>Bekijk bronnen</button></div>}

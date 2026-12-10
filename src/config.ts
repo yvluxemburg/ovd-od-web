@@ -1,5 +1,7 @@
+import {asbestosCredit,asbestosLayerId,asbestosMetadata,asbestosNote,asbestosService} from './services/asbestos'
+
 export type Coordinate = [number, number]
-export const protocols = ['WMS','WMTS','WFS','GeoJSON','KML','XYZ','OGC API Features','Vector tiles'] as const
+export const protocols = ['WMS','WMTS','WFS','GeoJSON','KML','XYZ','OGC API Features','ArcGIS FeatureServer','Vector tiles'] as const
 export type Layer = {
   id:string; name:string; category:string; protocol:typeof protocols[number]; url:string;
   layer:string; credit:string; license?:string; base?:boolean; dark?:boolean;
@@ -8,7 +10,7 @@ export type Layer = {
 }
 export type Profile = {id:string; name:string; steps:string[]; layers:string[]}
 export type Config = {
-  version:1; catalogRevision?:1|2; name:string; organization:string; logo:string; primary:string; secondary:string;
+  version:1; catalogRevision?:1|2|3; name:string; organization:string; logo:string; primary:string; secondary:string;
   mapProfiles?:Profile[];
   center:Coordinate; zoom:number; baseline:string; theme:'light'|'dark'|'system'; units:'metric'|'imperial';
   distances:number[]; layers:Layer[]; incidentTypes:Profile[]; complaintTypes:Profile[]; reportTitle:string; reportMap:boolean; weather:boolean;
@@ -61,8 +63,11 @@ export const operationalProfiles:Profile[]=[
   ['stoffen','Gevaarlijke stoffen',['rev','vulnerable','rev-area-brand','rev-area-explosie','rev-area-gifwolk','water','groundwater']],
   ['bodem','Bodemverontreiniging',['bro-decisions','groundwater','parcel','hydro']],
 ].map(([id,name,layers])=>({id:'kaart-'+id,name:name as string,steps:[],layers:layers as string[]}))
+const asbestosRoofs=layer(asbestosLayerId,'Asbestverdachte daken · Utrecht (ODU)','Asbest','ArcGIS FeatureServer',asbestosService,'',asbestosCredit,{
+  opacity:.8,sourcePage:asbestosMetadata,sourceNote:asbestosNote+' Zoom in op gebouwen en tik op een dakcontour voor de gegevens.',
+})
 export const defaults:Config = {
-  version:1,catalogRevision:2,name:'OvD-OD',organization:'Omgevingsdienst',logo:'',primary:'#087f70',secondary:'#12283a',
+  version:1,catalogRevision:3,name:'OvD-OD',organization:'Omgevingsdienst',logo:'',primary:'#087f70',secondary:'#12283a',
   center:[5.20,52.09],zoom:10,baseline:'brt',theme:'system',units:'metric',distances:[100,250,500,1000,2000,5000,10000],
   weather:true,reportTitle:'Incidentrapport',reportMap:true,
   layers:[
@@ -91,6 +96,7 @@ export const defaults:Config = {
     layer('brt-vector','BRT-vectorobjecten','Infrastructuur','Vector tiles','https://api.pdok.nl/kadaster/brt-achtergrondkaart/ogc/v1/tiles/WebMercatorQuad/{z}/{y}/{x}?f=mvt','','Kadaster · PDOK',{license:'CC BY 4.0',maxZoom:19}),
     ...provincialLayers,
     ...operationalLayers,
+    asbestosRoofs,
   ],
   incidentTypes:['Bedrijfsbrand','Natuurbrand','Bodemverontreiniging','Oppervlaktewaterverontreiniging','Drugsdumping','Asbestincident','Ongeval met gevaarlijke stoffen','Lekkage','Emissie naar de lucht','Geurincident','Illegale afvaldumping','Milieucriminaliteit','Overige incidenten'].map((name,i)=>({
     id:'incident-'+i,name,steps:['Bevestig locatie en aanvangstijd','Leg zichtbare waarnemingen vast','Noteer afspraken en vervolgacties'],
@@ -106,10 +112,10 @@ export const defaults:Config = {
   ].map(([name,step,id],i)=>({id:'complaint-'+i,name,steps:['Leg de klachtlocatie vast',step],layers:[id]})),
 }
 export function updateCatalog(config:Config):Config{
-  if(config.catalogRevision===2)return config
-  const additions=config.catalogRevision===1?operationalLayers:[...provincialLayers,...operationalLayers]
+  if(config.catalogRevision===3)return config
+  const additions=[...(config.catalogRevision===undefined?provincialLayers:[]),...(config.catalogRevision!==2?operationalLayers:[]),asbestosRoofs]
   const extras=additions.filter(layer=>!config.layers.some(existing=>existing.id===layer.id))
-  return {...config,catalogRevision:2,layers:[...config.layers,...extras.slice(0,100-config.layers.length)]}
+  return {...config,catalogRevision:3,layers:[...config.layers,...extras.slice(0,100-config.layers.length)]}
 }
 const obj = (x:unknown): x is Record<string,unknown> => !!x && typeof x==='object' && !Array.isArray(x)
 const str = (x:unknown,max=200):x is string => typeof x==='string' && x.length<=max
@@ -121,7 +127,7 @@ export function safeUrl(s:unknown) {
   try { const u=new URL(s); return u.protocol==='https:' && !u.username && !u.password && !u.hash } catch { return false }
 }
 export function validateConfig(x:unknown):Config {
-  if(!obj(x) || x.version!==1 || (x.catalogRevision!==undefined&&x.catalogRevision!==1&&x.catalogRevision!==2) || !str(x.name) || !x.name.trim() || !str(x.organization) || !str(x.reportTitle)
+  if(!obj(x) || x.version!==1 || (x.catalogRevision!==undefined&&x.catalogRevision!==1&&x.catalogRevision!==2&&x.catalogRevision!==3) || !str(x.name) || !x.name.trim() || !str(x.organization) || !str(x.reportTitle)
     || !str(x.logo,1_400_000) || (x.logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x.logo))
     || ![x.primary,x.secondary].every(v=>str(v,7) && /^#[\da-f]{6}$/i.test(v))
     || !Array.isArray(x.center) || x.center.length!==2 || !num(x.center[0],-180,180) || !num(x.center[1],-85,85)

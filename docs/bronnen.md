@@ -38,7 +38,9 @@ De categorie **Provincie Utrecht** bevat onderstaande WMS-lagen. Voor alle vier 
 | [Loodverwachtingskaart](https://data.overheid.nl/en/dataset/66452-loodverwachtingskaart) | `m01_2_bodem/wms` | `Loodverwachtingskaart` |
 | [Risicogebieden grondwateroverlast](https://data.overheid.nl/dataset/75451-blauwe-agenda-risicogebieden-grondwateroverlast-huidig) | `w01_2_grondwater/wms` | `Blauwe_Agenda_Risicogebieden_grondwateroverlast_huidig` |
 
-Onder **Informatiebronnen** staan de officiële ODU-viewers voor bodemlocaties en dossiers, geluid, luchtkwaliteit, asbestverdachte daken en omgevingsveiligheid. Voor deze publicaties is de viewer de bevestigde openbare route. Een afzonderlijke, voor hergebruik gedocumenteerde browserkoppeling is nog niet bevestigd. [ODU-kaartenoverzicht](https://www.odu.nl/informatie-over/milieu-en-bedrijven/kaarten-over-milieu-en-leefomgeving/)
+Onder **Kaartlagen → Asbest** staat **Asbestverdachte daken · Utrecht (ODU)**. De openbare ArcGIS FeatureServer geeft bij inzoomen de dakcontouren en broncategorieën. Een tik vraagt voor dat dak de velden op die ODU in de eigen kaart toont. GeoJSON, objectquery en CORS voor GitHub Pages zijn bevestigd. De bronmetadata vermeldt geen hergebruiklicentie. De contouren blijven buiten offline opslag en kaartbeeldexport. [ODU-kaart](https://geo.odu.nl/portal/apps/experiencebuilder/experience/?id=804f3afcc85c4f138b2a59b7c945230f) · [ArcGIS-laag](https://geo.odu.nl/arcgis/rest/services/Hosted/Asbest/FeatureServer/0)
+
+Onder **Informatiebronnen** staan de officiële ODU-viewers voor bodemlocaties en dossiers, geluid, luchtkwaliteit en omgevingsveiligheid. [ODU-kaartenoverzicht](https://www.odu.nl/informatie-over/milieu-en-bedrijven/kaarten-over-milieu-en-leefomgeving/)
 
 ### Landelijke dekking
 

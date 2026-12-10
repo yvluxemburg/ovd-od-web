@@ -11,12 +11,17 @@ import WMTSCapabilities from 'ol/format/WMTSCapabilities'
 import GeoJSON from 'ol/format/GeoJSON'
 import KML from 'ol/format/KML'
 import MVT from 'ol/format/MVT'
+import {Fill,Stroke,Style} from 'ol/style'
 import type {Extent} from 'ol/extent'
 import {transformExtent} from 'ol/proj'
 import {bbox as bboxStrategy} from 'ol/loadingstrategy'
 import type {Layer} from '../../config'
 import {fetchBounded,query} from '../../services/network'
+import {asbestosLayerId,asbestosService,roofCategories,roofCategory} from '../../services/asbestos'
 export const geojson=new GeoJSON()
+const roofStyles=new Map(roofCategories.map(category=>[category,new Style({
+  fill:new Fill({color:category.color}),stroke:new Stroke({color:'#39434a',width:1.2}),
+})]))
 export function vectorRequest(spec:Layer,bounds:Extent,limit=400){
   if(spec.protocol==='WFS'){
     const latlon=spec.wfsAxis==='latlon'
@@ -26,6 +31,11 @@ export function vectorRequest(spec:Layer,bounds:Extent,limit=400){
       srsName:crs,bbox:bbox.join(',')+','+crs,count:limit,outputFormat:'application/json'})
   }
   if(spec.protocol==='OGC API Features') return query(spec.url,{bbox:bounds.join(','),limit,f:'json'})
+  if(spec.protocol==='ArcGIS FeatureServer')return query(spec.url.replace(/\/$/,'')+'/query',{
+    f:'geojson',where:'1=1',geometry:bounds.join(','),geometryType:'esriGeometryEnvelope',inSR:4326,outSR:4326,
+    spatialRel:'esriSpatialRelIntersects',outFields:spec.url===asbestosService?'objectid,cat_dak':'*',
+    resultRecordCount:limit,returnGeometry:'true',
+  })
   return spec.url
 }
 export function htmlFreeAttribution(spec:Layer){
@@ -56,14 +66,20 @@ export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:str
     source.on('tileloadend',()=>health('Beschikbaar'))
     return new VectorTileLayer({source,cacheSize:128})
   }
-  const bounded=spec.protocol==='WFS'||spec.protocol==='OGC API Features'
+  const isAsbestos=spec.id===asbestosLayerId&&spec.url===asbestosService&&spec.protocol==='ArcGIS FeatureServer'
+  const bounded=spec.protocol==='WFS'||spec.protocol==='OGC API Features'||spec.protocol==='ArcGIS FeatureServer'
+  const maxResolution=isAsbestos?9.6:55
   const format=spec.protocol==='KML'?new KML({extractStyles:false,showPointNames:false}):geojson
   const source=new VectorSource({format,attributions:options.attributions,strategy:bounded?bboxStrategy:undefined})
   let request:AbortController|undefined
   let last:Extent|undefined
   source.setLoader((extent,resolution,projection,success,failure)=>{
     if(signal.aborted) {failure?.();return}
-    if(bounded&&resolution>55){source.removeLoadedExtent(extent); health('Zoom in voor objecten.');failure?.();return}
+    if(bounded&&resolution>maxResolution){
+      request?.abort()
+      if(last){source.clear(true);source.removeLoadedExtent(last);last=undefined}
+      source.removeLoadedExtent(extent);health(isAsbestos?'Zoom in voor dakcontouren.':'Zoom in voor objecten.');failure?.();return
+    }
     request?.abort()
     const own=new AbortController()
     request=own
@@ -71,15 +87,18 @@ export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:str
     health('Laden…')
     void fetchBounded(vectorRequest(spec,transformExtent(extent,projection,'EPSG:4326')),combined)
       .then(data=>{
-        const features=format.readFeatures(data,{featureProjection:projection})
+        const content=spec.protocol==='ArcGIS FeatureServer'?JSON.parse(data):data
+        if(spec.protocol==='ArcGIS FeatureServer'&&content?.type!=='FeatureCollection')throw Error('Kaartgegevens niet beschikbaar bij de bron.')
+        const features=format.readFeatures(content,{featureProjection:projection})
         if(features.length>2000) throw Error('Te veel objecten.')
         if(last&&last!==extent) source.removeLoadedExtent(last)
         source.clear(true)
         source.addFeatures(features)
         last=extent
         success?.(features)
-        health(features.length>=400&&bounded?'Resultaten begrensd. Zoom verder in.':'Beschikbaar')
+        health(features.length>=400&&bounded?'Resultaten begrensd. Zoom verder in.':isAsbestos&&!features.length?'Geen dakcontouren in dit kaartbeeld.':'Beschikbaar')
       }).catch(e=>{source.removeLoadedExtent(extent);failure?.();if(!combined.aborted) health(String(e.message??e))})
   })
+  if(isAsbestos)return new VectorLayer({source,className:'ol-layer asbestos-roofs-layer',style:feature=>roofStyles.get(roofCategory(feature.get('cat_dak')))})
   return new VectorLayer({source})
 }
