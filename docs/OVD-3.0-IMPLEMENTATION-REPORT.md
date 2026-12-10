@@ -7,9 +7,9 @@
 | 2 · Fundament | Gedeeltelijk geïmplementeerd | Getypeerde buildconfiguratie en gecontroleerde lokale uitwisseling. OpenLayers, kaartcontext en bestaande domeinmodules hergebruikt. |
 | 3 · GIS | Bestaande functies behouden | Meten, tekenen en import/export behouden. Bewerking, hoogteprofiel en historische vergelijking vragen implementatie. |
 | 4 · Analyse | Bestaande functies behouden; uitbreidingen open | Wind, water, REV, OV, P2000 en omgevingsanalyse blijven bruikbaar. Juridische kennisbank en bredere officiële bronnen ontbreken. |
-| 5 · Incidentmanagement | Gedeeltelijk geïmplementeerd | Acties, BOB en SITRAP, gevolgd door lokale bronmomentopnamen met kaartinstellingen, modelweer, omgevingsanalyse en export. Monsterneming, bijlagen en overdracht als apart rapport blijven open. |
+| 5 · Incidentmanagement | Gedeeltelijk geïmplementeerd | Acties, BOB, SITRAP en bronmomentopnamen. DEV.4 levert lokale monsternemingsregistratie met kaartpunten, logboek en export en een afzonderlijk bewerkbaar overdrachtsrapport. Bijlagen, archiveren en dupliceren als sjabloon blijven open. |
 | 6–8 · Kwaliteit en release | Gedeeltelijk of nog niet uitgevoerd | Fysieke apparaten, prestatievergelijking, herstelscenario’s, organisatieacceptatie en volledige release candidate blijven open. |
 
 Geen bestaande kaartengine, bronintegratie of applicatiecodebase vervangen. Geen nieuwe pakketafhankelijkheid. De bestaande opslag is leesbaar onder hetzelfde DEV-adres. Geen productie-release aangevraagd of uitgevoerd. Vertrouwelijke dossiers en geparkeerde pushdienst blijven buiten deze uitrol.
 
-Monsterneming en een aparte overdrachtsrapportage zijn de eerstvolgende incidentonderdelen. Gebruik voor release de [Quality Gates](QUALITY-GATES.md), [teststatus](REGRESSION-TEST-REPORT.md) en [bekende beperkingen](KNOWN-LIMITATIONS.md).
+Een volgend incidentonderdeel is archiveren en hervatten zonder gegevensverlies. Gebruik voor release de [Quality Gates](QUALITY-GATES.md), [teststatus](REGRESSION-TEST-REPORT.md) en [bekende beperkingen](KNOWN-LIMITATIONS.md).

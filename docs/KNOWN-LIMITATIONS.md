@@ -6,3 +6,4 @@
 - De juridische, hydrologische, meteorologische en andere bronbeperkingen blijven van toepassing. [Bronnen](bronnen.md).
 - Kaartgebieden, tijdelijke onderzoeksgegevens, browsercache en pushabonnement worden niet in een lokale back-up opgenomen.
 - Handmatig vastgelegde bronmomentopnamen gaan wel mee in de back-up. Ze bevatten maximaal twaalf punten per analysecategorie, zonder oorspronkelijke objectvlakken, bronbestanden of tegels. Er kunnen maximaal twintig opnamen per incident worden vastgelegd.
+- Per incident kunnen honderd testmonsters worden bijgehouden. Foto’s, formele ketenregistratie en laboratoriumkoppelingen zijn niet beschikbaar. Een overdrachtsconcept is lokaal en handmatig deelbaar. De app registreert geen ontvangst of bevestiging door een andere partij.

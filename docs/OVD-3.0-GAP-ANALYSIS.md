@@ -9,6 +9,6 @@
 | Meteorologie | Gedeeltelijk en deels extern geblokkeerd | Modelwind behouden. Alleen geverifieerde station-, radar- en historiegegevens aansluiten. |
 | Water, externe veiligheid en mobiliteit | Gedeeltelijk en deels extern geblokkeerd | Beheer en bestaande feeds gescheiden houden. Hydrologische routes vereisen geschikte netwerkgegevens. |
 | Juridische kennisbank | Ontbrekend | Gebruik verifieerbare openbare bronnen met versie en verificatiedatum. |
-| Incidentmanagement en rapportage | Gedeeltelijk | Bouw BOB, acties, SITRAP, momentopnamen, monsterneming en overdracht in het bestaande dossier. |
+| Incidentmanagement en rapportage | Gedeeltelijk | BOB, acties, SITRAP, momentopnamen, monsterneming en overdracht zitten in de bestaande werkruimte. Breid het dossier uit met archiveren, sjablonen en bijlagen waar toegestaan. |
 | Bronnenmonitoring | Gedeeltelijk | Hergebruik kaartstatus en begrensde fetch. Deel metingen per bron en bewaar het verschil tussen uitval en nul. |
 | Beveiligde operationele gegevens | Extern geblokkeerd | Openbare Pages blijft demo. Gevoelige dossiers vragen afzonderlijke organisatiegoedkeuring, isolatie en passend systeem. |

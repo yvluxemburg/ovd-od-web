@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.4
+
+- Registreer testmonsters per incident met een eigen kaartpunt, WGS84- en RD-coördinaten, tijdstip, omstandigheden, bevindingen en overdrachtsnotitie. Toevoegen en wijzigen komt in het logboek. Exporteer de monsters als CSV of GeoJSON.
+- Bouw een bewerkbaar overdrachtsconcept op uit de vastgelegde situatie, openstaande acties, monsterregistraties en de laatste bronmomentopname. Download TXT of gebruik de afdrukweergave voor PDF. Monsters en concept blijven offline beschikbaar.
+
 ## 3.0.0-dev.3
 
 - Bewaar bronmomentopnamen bij een incident, met kaartinstellingen, ontvangen modelweer, zoekgebied, brondekking en de dichtstbijzijnde punten per categorie.

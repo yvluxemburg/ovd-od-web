@@ -15,3 +15,9 @@ Onder **BOB** leg je feiten, aannames, onzekerheden, oordeel en advies apart vas
 Actualiseer desgewenst eerst het **Incidentbeeld**. Kies daarna **Werkruimte → Momentopnamen** en **Momentopname vastleggen**. De opname bewaart de locatie, kaartinstellingen, het beschikbare modelweer en de omgevingsanalyse van dat moment. Een ontbrekende bron blijft herkenbaar. Het vastleggen vraagt geen bronnen opnieuw op.
 
 Bekijk een opname via **Opgeslagen momentopname** of download JSON of GeoJSON. GeoJSON bevat het oorspronkelijke onderzoeksgebied en maximaal twaalf nabije kaartpunten per categorie. In **SITRAP** kun je een opgeslagen bronmomentopname kiezen voordat je een nieuw concept opstelt. De historische bron en het tijdstip staan dan in de concepttekst.
+
+### Monsterneming en overdracht
+
+Selecteer desgewenst eerst een monsterlocatie op de kaart. Open **Werkruimte → Monsters → Nieuw monster** en kies **Gebruik geselecteerde kaartlocatie**, of voer WGS84- of RD-coördinaten in. Vul een uniek monsternummer, type en tijdstip in. Een blauw zeshoekig punt met **M** verschijnt op de kaart. Tik op het punt voor de registratie of open het monster in de lijst en kies **Op kaart**. Het vastzetten van een monster verandert de incidentlocatie niet. Gebruik CSV voor een tabel en GeoJSON voor de kaartpunten.
+
+Kies **Werkruimte → Overdracht** en **Overdrachtsconcept opstellen**. Controleer en bewerk de voorgestelde tekst, bijvoorbeeld met afspraken over wie het incident overneemt. Download TXT of kies **Overdracht afdrukken / PDF**. Bij wijzigingen in acties of monsters blijft het eerdere concept beschikbaar tot je het zelf aanpast of opnieuw opbouwt. De werkruimte en exports zijn bedoeld voor testgegevens.
