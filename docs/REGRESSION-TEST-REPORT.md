@@ -8,3 +8,10 @@
 | Dependency-audit | Geen hoge of kritieke kwetsbaarheid gerapporteerd door de geraadpleegde npm-audit. |
 
 De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie van release, test van gepubliceerde rollback en alle verplichte niet-uitgevoerde controles open.
+
+## 3.0-dev
+
+- De lokale controle sloot TypeScript, ESLint, 13 bestaande en nieuwe Vitest-tests en 5 Node-tests af. De tests controleren ook blokkering van een onveilige rollback.
+- Een afzonderlijke browserproef op twee builds bevestigde behoud van synthetisch 2.0-incident, logboek, branding en kaartprofiel in DEV. Een bevestigde back-up importeerde hetzelfde toegestane testincident in de aparte productieopslag. Beide serviceworkers en caches bleven naast elkaar werken bij offline herladen.
+- In de landschapstest op 844 × 390 bleven inzoomen, uitzoomen en incidentplaatsing bereikbaar.
+- GitHub bevestigde workflowmodus, HTTPS, eigenaarreview en branchregels van de nieuwe productiebestemming. Er was geen productie-deployment.

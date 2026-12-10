@@ -514,7 +514,7 @@ export default function App(){
             <p className="help">AIS en ADS-B zijn beschikbaar als externe informatievoorziening voor zover gekoppeld.</p></>}
           {tab==='settings'&&<>
             {storageReadFailed&&<Notice>De bestaande browseropslag kon niet worden gelezen. Wijzigingen worden niet opgeslagen.</Notice>}
-            <SettingsPanel key={settingsRevision} config={cfg} map={mapApi} offlineReady={offlineReady} save={config=>{
+            <SettingsPanel key={settingsRevision} config={cfg} map={mapApi} offlineReady={offlineReady} writable={!storageReadFailed} save={config=>{
             if(!equal(config.center,cfg.center)||config.zoom!==cfg.zoom)mapApi?.go(config.center,config.zoom)
             update(updateCatalog(config))
           }} erase={clearLocal}/>

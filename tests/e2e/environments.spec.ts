@@ -3,6 +3,20 @@ import {defaults} from '../../src/config'
 
 const env=globalThis as typeof globalThis & {process?:{env:Record<string,string|undefined>}}
 const both=Boolean(env.process?.env.OVD_TEST_OTHER_DIST)
+async function writeLegacy(page:import('@playwright/test').Page,data:unknown){
+  await page.evaluate(value=>new Promise<void>((resolve,reject)=>{
+    const request=indexedDB.open('ovd-od-demo-/ovd-od-web',1)
+    request.onerror=()=>reject(request.error)
+    request.onupgradeneeded=()=>request.result.createObjectStore('state')
+    request.onsuccess=()=>{
+      const db=request.result
+      const tx=db.transaction('state','readwrite')
+      tx.objectStore('state').put(value,'local')
+      tx.oncomplete=()=>{db.close();resolve()}
+      tx.onabort=()=>{db.close();reject(tx.error)}
+    }
+  }),data)
+}
 test('2.0-data wordt in DEV geopend, back-up is expliciet en de productie-PWA blijft apart',async({page,context},testInfo)=>{
   test.skip(!both||testInfo.project.name!=='desktop','Gebruik de twee gebouwde sites voor de isolatieproef.')
   await context.route('https://**',route=>route.abort())
@@ -14,18 +28,7 @@ test('2.0-data wordt in DEV geopend, back-up is expliciet en de productie-PWA bl
     mapIncident:{id:'test-incident'},complaints:[{
     id:'test-klacht',type:'Geur',location:[5.2,52.09],address:'Testlocatie',at:'2026-01-01T10:00:00Z',observations:'Synthetisch',checklist:[],
   }]}
-  await page.evaluate(data=>new Promise<void>((resolve,reject)=>{
-    const request=indexedDB.open('ovd-od-demo-/ovd-od-web',1)
-    request.onerror=()=>reject(request.error)
-    request.onupgradeneeded=()=>request.result.createObjectStore('state')
-    request.onsuccess=()=>{
-      const db=request.result
-      const tx=db.transaction('state','readwrite')
-      tx.objectStore('state').put(data,'local')
-      tx.oncomplete=()=>{db.close();resolve()}
-      tx.onabort=()=>{db.close();reject(tx.error)}
-    }
-  }),legacy)
+  await writeLegacy(page,legacy)
   await page.reload()
   await expect(page.getByText('Synthetische 2.0-branding DEV',{exact:true})).toBeVisible()
   await expect.poll(()=>page.evaluate(()=>navigator.serviceWorker.controller?.scriptURL)).toMatch(/\/ovd-od-web\/sw.js$/)
@@ -74,4 +77,17 @@ test('2.0-data wordt in DEV geopend, back-up is expliciet en de productie-PWA bl
   await expect(page.getByLabel('Interactieve kaart')).toBeVisible()
   await page.goto(dev,{waitUntil:'domcontentloaded'})
   await expect(page.getByText('Synthetische 2.0-branding DEV',{exact:true})).toBeVisible()
+})
+test('een beschadigd 2.0-configuratierecord blijft beschermd terwijl de kaart opent',async({page,context},testInfo)=>{
+  test.skip(!both||testInfo.project.name!=='desktop','Gebruik de twee gebouwde sites voor de isolatieproef.')
+  await context.route('https://**',route=>route.abort())
+  await page.goto('./')
+  await writeLegacy(page,{config:{version:-1},incidents:[],complaints:[]})
+  await page.reload()
+  await expect(page.getByLabel('Interactieve kaart')).toBeVisible()
+  await page.getByRole('button',{name:'Beheer',exact:true}).click()
+  await expect(page.getByText('De bestaande browseropslag kon niet worden gelezen.',{exact:false})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Instellingen opslaan'})).toBeDisabled()
+  await page.reload()
+  await expect(page.getByText('Lokale opslag kon niet worden bevestigd.',{exact:false})).toBeVisible()
 })
