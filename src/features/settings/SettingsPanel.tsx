@@ -68,7 +68,7 @@ export function SettingsPanel({config,save,map,erase,offlineReady,writable}:{con
       <p className="help">Import kan externe kaartdiensten activeren. Gebruik bestanden van een vertrouwde beheerder.</p>
       <ActionRow><button onClick={()=>asJson('ovd-od-configuratie.json',config)}><Download size={16}/> Exporteren</button>
         <button disabled={!writable} onClick={()=>importRef.current?.click()}><Upload size={16}/> Importeren</button></ActionRow>
-      <input hidden disabled={!writable} ref={importRef} type="file" accept=".json,application/json" onChange={async e=>{
+      <input hidden disabled={!writable} ref={importRef} type="file" aria-label="Configuratiebestand kiezen" accept=".json,application/json" onChange={async e=>{
         const file=e.target.files?.[0];e.target.value=''
         if(!file)return
         try{if(file.size>2_000_000)throw Error('Configuratie is groter dan 2 MB.');commit(JSON.parse(await file.text()))}

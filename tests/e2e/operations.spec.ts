@@ -197,7 +197,7 @@ test('GPS, kaartlagen, configuratie-import en export',async({page,context})=>{
   const download=page.waitForEvent('download')
   await page.getByRole('button',{name:'Exporteren',exact:true}).click()
   expect((await download).suggestedFilename()).toBe('ovd-od-configuratie.json')
-  await page.locator('input[accept=".json,application/json"]').setInputFiles('tests/fixtures/ongeldige-configuratie.json')
+  await page.getByLabel('Configuratiebestand kiezen',{exact:true}).setInputFiles('tests/fixtures/ongeldige-configuratie.json')
   await expect(page.getByText(/Import geweigerd/)).toBeVisible()
 })
 test('adresresultaat, klacht, meteorologie en incidentrapport',async({page})=>{

@@ -6,6 +6,7 @@
 | Unit- en adaptertests | 14 geslaagd. Windows-sandbox blokkeerde de eerste start van esbuild. Herhaling met passende toegang geslaagd. |
 | Browser | 50 van de 51 geslaagd. De mobiele Luchtmeetnet-test liep lokaal tegen de suite-time-out bij het aanklikken van het stationsoverzicht. Desktop en tablet slaagden. Deze fout bestond vóór de wijzigingen. |
 | Dependency-audit | Geen hoge of kritieke kwetsbaarheid gerapporteerd door de geraadpleegde npm-audit. |
+| Representatieve echte bronnen | BRT, PDOK Locatieserver en Open-Meteo leverden gegevens. De omgevingsanalyse gaf complete en gedeeltelijke bronselecties apart aan. PNG-export werkte. Bij drie korte achtlagenproeven bleef de gebruikte JS-heap na garbage collection 10 MB per meting. |
 
 De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie van release, test van gepubliceerde rollback en alle verplichte niet-uitgevoerde controles open.
 
@@ -14,4 +15,5 @@ De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie va
 - De lokale controle sloot TypeScript, ESLint, 13 bestaande en nieuwe Vitest-tests en 5 Node-tests af. De tests controleren ook blokkering van een onveilige rollback.
 - Een afzonderlijke browserproef op twee builds bevestigde behoud van synthetisch 2.0-incident, logboek, branding en kaartprofiel in DEV. Een bevestigde back-up importeerde hetzelfde toegestane testincident in de aparte productieopslag. Beide serviceworkers en caches bleven naast elkaar werken bij offline herladen.
 - In de landschapstest op 844 × 390 bleven inzoomen, uitzoomen en incidentplaatsing bereikbaar.
+- De eerste PR-run bracht een dubbelzinnige selector voor het configuratiebestand aan het licht naast de nieuwe back-up. Beide bestanden worden voortaan via hun eigen toegankelijke naam geselecteerd. De bestaande afwijzingstest blijft van kracht.
 - GitHub bevestigde workflowmodus, HTTPS, eigenaarreview en branchregels van de nieuwe productiebestemming. Er was geen productie-deployment.
