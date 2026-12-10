@@ -5,6 +5,7 @@ import {actionLimit,actionPriorities,actionStatuses,bobFields,sitrepLimit,validA
 import {snapshotLimit,validSnapshot} from '../incidents/incidentSnapshots'
 import {sampleLimit,sampleNumberKey,validSample} from '../incidents/incidentSamples'
 import {handoverLimit} from '../incidents/incidentHandover'
+import {archiveTimestamp} from '../incidents/incidentArchive'
 
 export const maximumBackupBytes=12_000_000
 export const makeBackup=(data:LocalData)=>({format:'ovd-od-local-backup',version:1,savedAt:new Date().toISOString(),data})
@@ -70,17 +71,19 @@ export function parseBackup(value:unknown):LocalData{
   const data=value.data
   const incidentFields=['number','date','start','type','address','description','status','escalation','organizations','actions','observations','decisions','concerns','closed']
   if(!items(data.incidents,item=>fields(item,incidentFields)&&coordinate(item.location)&&list(item.checklist,text)&&
-    validIncidentWork(item)&&
+    (item.archivedAt===undefined||archiveTimestamp(item.archivedAt))&&validIncidentWork(item)&&
     (item.p2000===undefined||list(item.p2000,attachment)))||
     !items(data.complaints,item=>fields(item,['type','address','at','observations'])&&coordinate(item.location)&&list(item.checklist,text))){
     throw Error('De back-up bevat ongeldige testregistraties.')
   }
+  const incidents=data.incidents as LocalData['incidents']
   const mark=data.mapIncident
-  if(mark!==undefined&&(!object(mark)||('id' in mark?!id(mark.id)||!data.incidents.some(item=>object(item)&&item.id===mark.id):!coordinate(mark.location)||!text(mark.address)))){
+  if(mark!==undefined&&(!object(mark)||('id' in mark?!id(mark.id)||!incidents.some(item=>item.id===mark.id):!coordinate(mark.location)||!text(mark.address)))){
     throw Error('De back-up bevat een ongeldige incidentlocatie.')
   }
-  return {config:updateCatalog(validateConfig(data.config)),incidents:data.incidents as LocalData['incidents'],
-    complaints:data.complaints as LocalData['complaints'],mapIncident:mark as LocalData['mapIncident']}
+  const archivedPin=object(mark)&&'id' in mark&&incidents.some(item=>item.id===mark.id&&item.archivedAt)
+  return {config:updateCatalog(validateConfig(data.config)),incidents,
+    complaints:data.complaints as LocalData['complaints'],mapIncident:archivedPin?undefined:mark as LocalData['mapIncident']}
 }
 
 function appendNew<T extends {id:string}>(existing:T[],imported:T[]){

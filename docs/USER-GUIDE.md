@@ -21,3 +21,9 @@ Bekijk een opname via **Opgeslagen momentopname** of download JSON of GeoJSON. G
 Selecteer desgewenst eerst een monsterlocatie op de kaart. Open **Werkruimte → Monsters → Nieuw monster** en kies **Gebruik geselecteerde kaartlocatie**, of voer WGS84- of RD-coördinaten in. Vul een uniek monsternummer, type en tijdstip in. Een blauw zeshoekig punt met **M** verschijnt op de kaart. Tik op het punt voor de registratie of open het monster in de lijst en kies **Op kaart**. Het vastzetten van een monster verandert de incidentlocatie niet. Gebruik CSV voor een tabel en GeoJSON voor de kaartpunten.
 
 Kies **Werkruimte → Overdracht** en **Overdrachtsconcept opstellen**. Controleer en bewerk de voorgestelde tekst, bijvoorbeeld met afspraken over wie het incident overneemt. Download TXT of kies **Overdracht afdrukken / PDF**. Bij wijzigingen in acties of monsters blijft het eerdere concept beschikbaar tot je het zelf aanpast of opnieuw opbouwt. De werkruimte en exports zijn bedoeld voor testgegevens.
+
+### Incident archiveren en hervatten
+
+Open het incident en kies **Dossierbeheer → Incident archiveren**. Je vindt het dossier daarna onder **Incidenten → Archief**. Zoek op incidentnummer, type, status, datum, locatie of omschrijving. In het archief kun je het dossier raadplegen en exporteren. Bronmomentopnamen blijven beschikbaar voor het archiefrapport.
+
+Kies **Terug naar werkvoorraad** om het incident weer te bewerken en de incidentlocatie op de kaart te activeren. Pas desgewenst de operationele status aan onder **Gegevens**. De verplaatsingen staan in het logboek en kunnen ook offline.

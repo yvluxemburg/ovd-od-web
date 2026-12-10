@@ -1,4 +1,6 @@
 import {expect,test,type Download,type Page} from '@playwright/test'
+import {defaults} from '../../src/config'
+import type {Incident,LocalData} from '../../src/storage'
 test.beforeEach(async({page})=>{
   // Deterministic browser checks. The public services are verified separately.
   await page.context().route('https://**',route=>route.abort())
@@ -16,6 +18,116 @@ async function downloadedText(download:Download){
   for await(const part of stream)text+=decoder.decode(part,{stream:true})
   return text+decoder.decode()
 }
+async function localData(page:Page):Promise<LocalData|undefined>{
+  return page.evaluate(async()=>{
+    const name=(await indexedDB.databases()).find(db=>db.name?.startsWith('ovd-od-demo-')||db.name?.endsWith('-local'))?.name
+    if(!name)return
+    return new Promise<LocalData|undefined>((resolve,reject)=>{
+      const request=indexedDB.open(name)
+      request.onerror=()=>reject(request.error)
+      request.onsuccess=()=>{
+        const db=request.result
+        if(!db.objectStoreNames.contains('state')){db.close();resolve(undefined);return}
+        const get=db.transaction('state').objectStore('state').get('local')
+        get.onsuccess=()=>{db.close();resolve(get.result)}
+        get.onerror=()=>{db.close();reject(get.error)}
+      }
+    })
+  })
+}
+test('incidentarchief houdt het volledige dossier offline leesbaar en herstelt de incidentlocatie',async({page,context})=>{
+  const at='2026-03-01T10:00:00.000Z'
+  const legacy:Incident={id:'test-archief',number:'TEST-ARCHIEF',date:'2026-03-01',start:'10:00',type:'incident-0',
+    location:[5.12,52.09],address:'Testadres Oude Kade',description:'Synthese archiefoefening',status:'Afgesloten',closed:at,
+    escalation:'',organizations:'',actions:'',observations:'',decisions:'',concerns:'',checklist:[],
+    log:[{id:'oefenlog',at,category:'Waarneming',text:'Bestaande archiefnotitie'}]}
+  const other:Incident={...legacy,id:'test-ander',number:'TEST-ANDER',location:[5.22,52.19],
+    address:'Nieuwe Testweg',description:'Een andere testregistratie',status:'Open',closed:'',log:[]}
+  const full:Incident={...legacy,
+    actionItems:[{id:'actie',title:'Archiefactie',owner:'Oefendienst',status:'Open',priority:'Hoog',deadline:'',notes:'',
+      createdAt:at,updatedAt:at}],
+    samples:[{id:'monster',number:'TEST-M1',kind:'Bodem',position:[5.13,52.08],takenAt:at,createdAt:at,updatedAt:at,
+      description:'Oefenmonster',conditions:'',observations:'',transfer:''}],
+    snapshots:[{id:'opname',at,label:'Vastgelegd archiefbeeld',location:legacy.location,address:legacy.address,layers:[]}],
+    sitrep:{text:'Opgeslagen SITRAP',generatedAt:at,updatedAt:at},handover:{text:'Opgeslagen overdracht',generatedAt:at,updatedAt:at},
+    log:[...legacy.log,{id:'actie-log',at,category:'Actie',text:'Archiefactie toegevoegd',actionItemId:'actie'},
+      {id:'monster-log',at,category:'Monsterneming',text:'Testmonster toegevoegd',sampleId:'monster'},
+      {id:'opname-log',at,category:'Waarneming',text:'Bronmomentopname vastgelegd',snapshotId:'opname'}],
+  }
+  await page.getByRole('button',{name:'Beheer',exact:true}).click()
+  await page.getByLabel('Back-upbestand kiezen').evaluate((element,content)=>{
+    const transfer=new DataTransfer()
+    transfer.items.add(new File([content],'synthetisch-archief.json',{type:'application/json'}))
+    Object.assign(element,{files:transfer.files})
+    element.dispatchEvent(new Event('change',{bubbles:true}))
+  },JSON.stringify({format:'ovd-od-local-backup',version:1,data:{config:defaults,incidents:[full,other],complaints:[]}}))
+  await page.getByRole('button',{name:'Back-up toepassen'}).click()
+  await expect(page.getByText('Back-up lokaal verwerkt.')).toBeVisible()
+
+  const incidents=page.getByRole('button',{name:'Incidenten',exact:true})
+  const search=page.getByRole('searchbox',{name:'Doorzoek incidenten'})
+  const target=page.getByRole('button',{name:/TEST-ARCHIEF/})
+  await incidents.click()
+  await search.fill('oude kade')
+  await expect(page.getByRole('button',{name:/TEST-ANDER/})).toHaveCount(0)
+  await target.click()
+  await page.getByText('Dossierbeheer',{exact:true}).click()
+  await page.getByRole('button',{name:'Incident archiveren'}).click()
+  await expect(page.getByRole('button',{name:'Archief (1)',exact:true})).toHaveAttribute('aria-pressed','true')
+  await expect(page.getByRole('button',{name:'Incidentlocatie plaatsen',exact:true})).toBeVisible()
+  await expect.poll(async()=>(await localData(page))?.incidents[0].archivedAt).toBeTruthy()
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true)
+  await context.setOffline(true)
+  await page.reload()
+  expect(await page.evaluate(()=>fetch('build-info.json?archive-offline='+Date.now(),{cache:'no-store'}).then(()=>true,()=>false))).toBe(false)
+  await incidents.click()
+  await page.getByRole('button',{name:/TEST-ANDER/}).click()
+  await page.getByRole('button',{name:'Alle incidenten',exact:true}).click()
+  await page.getByRole('button',{name:'Archief (1)',exact:true}).click()
+  await search.fill('TEST-ARCHIEF')
+  await target.click()
+  const pin=page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})
+  await expect(pin).toHaveAttribute('title',/52\.19000, 5\.22000/)
+  await page.getByRole('button',{name:'Logboek (5)',exact:true}).click()
+  await expect(page.getByText('Bestaande archiefnotitie')).toBeVisible()
+  await expect(page.getByText('Incident gearchiveerd',{exact:true})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Logboekregel toevoegen'})).toHaveCount(0)
+  const workspace=page.getByRole('button',{name:'Werkruimte',exact:true})
+  await workspace.click()
+  await expect(page.getByText('Archiefactie',{exact:true})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Nieuwe actie'})).toBeDisabled()
+  await page.getByRole('button',{name:'Monsters',exact:true}).click()
+  await expect(page.getByText('TEST-M1 · Bodem',{exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'Momentopnamen',exact:true}).click()
+  await expect(page.getByRole('article',{name:'Historische momentopname'})).toContainText('Vastgelegd archiefbeeld')
+  await page.getByRole('button',{name:'SITRAP',exact:true}).click()
+  await expect(page.getByRole('textbox',{name:'SITRAP-concept'})).toHaveValue('Opgeslagen SITRAP')
+  await page.getByRole('button',{name:'Overdracht',exact:true}).click()
+  await expect(page.getByRole('textbox',{name:'Overdrachtsconcept',exact:true})).toHaveValue('Opgeslagen overdracht')
+  await page.getByRole('complementary',{name:'Incidenten',exact:true}).getByRole('button',{name:'Rapportage',exact:true}).click()
+  const json=page.waitForEvent('download')
+  await page.getByRole('button',{name:'JSON',exact:true}).click()
+  expect(JSON.parse(await downloadedText(await json))).toMatchObject({incident:{...full,
+    archivedAt:expect.any(String),log:expect.arrayContaining(full.log)},weather:null,analysis:null})
+  const printed=context.waitForEvent('page')
+  await page.getByRole('button',{name:'Afdrukrapport / PDF'}).click()
+  const printView=await printed
+  await expect(printView.getByText('Gearchiveerd op',{exact:true})).toBeVisible()
+  await expect(printView.getByRole('heading',{name:'Kaartuitsnede',exact:true})).toHaveCount(0)
+  await printView.close()
+  await incidents.click()
+  await page.getByRole('button',{name:'Terug naar werkvoorraad',exact:true}).click()
+  await expect(pin).toHaveAttribute('title',/52\.09000, 5\.12000/)
+  await page.getByRole('button',{name:'Gegevens',exact:true}).click()
+  await expect(page.getByRole('combobox',{name:'Status',exact:true})).toHaveValue('Afgesloten')
+  await page.getByRole('button',{name:'Logboek (6)',exact:true}).click()
+  await expect(page.getByRole('complementary',{name:'Incidenten',exact:true}).getByText('Incident teruggezet naar werkvoorraad',{exact:true})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Logboekregel toevoegen'})).toBeEnabled()
+  await expect.poll(async()=>await localData(page)).toMatchObject({
+    mapIncident:{id:full.id},incidents:[{...full,log:expect.arrayContaining(full.log)},expect.objectContaining({id:other.id})],
+  })
+  expect((await localData(page))?.incidents[0].archivedAt).toBeUndefined()
+})
 test('monsters staan op de kaart en gaan mee in een bewerkbare offline overdracht',async({page,context})=>{
   const search=page.getByLabel('Zoek adres, postcode of coördinaten')
   await search.fill('52.09, 5.12')
@@ -79,24 +191,7 @@ test('monsters staan op de kaart en gaan mee in een bewerkbare offline overdrach
   await expect(printView.locator('pre')).toContainText('Afspraken gecontroleerd voor de oefening.')
   await printView.close()
   await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true)
-  await expect.poll(()=>page.evaluate(async()=>{
-    const name=(await indexedDB.databases()).find(db=>db.name?.startsWith('ovd-od-demo-')||db.name?.endsWith('-local'))?.name
-    if(!name)return false
-    return new Promise<boolean>((resolve,reject)=>{
-      const request=indexedDB.open(name)
-      request.onerror=()=>reject(request.error)
-      request.onsuccess=()=>{
-        const db=request.result
-        if(!db.objectStoreNames.contains('state')){db.close();resolve(false);return}
-        const get=db.transaction('state').objectStore('state').get('local')
-        get.onsuccess=()=>{
-          resolve(Boolean(get.result?.incidents?.[0]?.handover?.text?.includes('Afspraken gecontroleerd')))
-          db.close()
-        }
-        get.onerror=()=>{db.close();reject(get.error)}
-      }
-    })
-  })).toBe(true)
+  await expect.poll(async()=>(await localData(page))?.incidents[0].handover?.text).toContain('Afspraken gecontroleerd')
   await context.setOffline(true)
   await page.reload()
   await page.getByRole('button',{name:'Incidenten',exact:true}).click()

@@ -95,8 +95,8 @@ export function P2000AlertCard({alert,nearby,select,close,attach,active,attachin
   </section>
 }
 
-export function P2000Links({items,open,remove,refresh,attaching,offline}:{
-  items:P2000Attachment[];open:()=>void;remove:(id:string)=>void;refresh:(alert:P2000Alert)=>void;attaching:boolean;offline:boolean;
+export function P2000Links({items,open,remove,refresh,attaching,offline,writable}:{
+  items:P2000Attachment[];open:()=>void;remove:(id:string)=>void;refresh:(alert:P2000Alert)=>void;attaching:boolean;offline:boolean;writable:boolean;
 }){
   return <section className="card form-stack">
     <div className="card-heading"><Radio size={17}/><h3>Gekoppelde P2000-alarmeringen</h3></div>
@@ -117,8 +117,8 @@ export function P2000Links({items,open,remove,refresh,attaching,offline}:{
         {item.units.length?<ul>{item.units.map(unit=><li key={unit.name}>{unit.url?<a href={unit.url} target="_blank" rel="noreferrer">Zwaailicht.nl · {unit.name}</a>:unit.name}
           {unit.services.length>0&&<small> · {unit.services.map(id=>p2000Services[id].name).join(', ')}</small>}</li>)}</ul>:<p className="help">De bron vermeldt geen namen.</p>}
       </details>
-      <div className="action-row"><button disabled={attaching||offline} onClick={()=>refresh(item.alert)}>Werk brongegevens bij</button>
-        <button onClick={()=>remove(item.alert.id)}>Ontkoppelen</button></div>
+      {writable&&<div className="action-row"><button disabled={attaching||offline} onClick={()=>refresh(item.alert)}>Werk brongegevens bij</button>
+        <button onClick={()=>remove(item.alert.id)}>Ontkoppelen</button></div>}
     </div>)}
   </section>
 }

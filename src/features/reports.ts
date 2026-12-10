@@ -64,7 +64,7 @@ export function reportRows(config:Config,incident:Incident,weather:Weather|null,
     ['Adres',incident.address],['Lengtegraad',incident.location[0]],['Breedtegraad',incident.location[1]],['Status',incident.status],
     ['Opschaling',incident.escalation],['Betrokken organisaties',incident.organizations],['Omschrijving',incident.description],
     ['Handelingen',incident.actions],['Waarnemingen',incident.observations],['Besluiten',incident.decisions],['Aandachtspunten',incident.concerns],
-    ['Afgesloten',incident.closed],['Checklist',incident.checklist.join('\n')],[],
+    ['Afgesloten',incident.closed],...(incident.archivedAt?[['Gearchiveerd op',incident.archivedAt]]:[]),['Checklist',incident.checklist.join('\n')],[],
     ...(weather?[['Weerbron','Open-Meteo'],['Modeltijd',weather.current.at],['Ophaaltijd',weather.received],
       ['Wind (km/u)',weather.current.speed],['Wind uit (graden)',weather.current.direction],[]]:[]),
     ...logRows(incident),[],
@@ -89,7 +89,7 @@ export function reportGeo(incident:Incident,analysis:Analysis|null){
       clusterUrl:attachment.cluster?.url,linkedUnits:attachment.units},
   })))
   return {type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Point',coordinates:incident.location},
-    properties:{number:incident.number,type:incident.type,address:incident.address}},...(analysis?analysisFeatures(analysis):[]),...alerts,
+    properties:{number:incident.number,type:incident.type,address:incident.address,...(incident.archivedAt?{archivedAt:incident.archivedAt}:{})}},...(analysis?analysisFeatures(analysis):[]),...alerts,
     ...(incident.snapshots??[]).flatMap(snapshot=>snapshotGeo(snapshot).features),...sampleFeatures(incident.samples??[])]}
 }
 export function reserveReport(){
@@ -140,12 +140,13 @@ export function printReport(tab:Window,config:Config,incident:Incident,image:str
     ['Locatie',incident.address],['WGS84',coordinateLabel(incident.location)],['Omschrijving',incident.description],['Handelingen',incident.actions],
     ['Waarnemingen',incident.observations],['Besluiten',incident.decisions],['Aandachtspunten',incident.concerns],['Afgevinkte checklist',incident.checklist.join('\n')],
   ]
+  if(incident.archivedAt)rows.push(['Gearchiveerd op',dateTime(incident.archivedAt)])
   const table=(rows:unknown[][])=>{
     const element=put('table','')
     rows.forEach(row=>{const tr=put('tr','',element);row.forEach(cell=>put('td',String(cell??'—'),tr))})
   }
   table(rows.map(([label,value])=>[label,value||'—']))
-  if(config.reportMap){
+  if(config.reportMap&&!incident.archivedAt){
     put('h2','Kaartuitsnede')
     if(image){const pic=doc.createElement('img');pic.alt='Kaartbeeld zoals zichtbaar bij export';pic.src=image;doc.body.append(pic)}
     else put('p','Kaartbeeld niet beschikbaar.')
@@ -169,13 +170,15 @@ export function printReport(tab:Window,config:Config,incident:Incident,image:str
     })
   }
   if(incident.handover?.text.trim()){put('h2','Overdrachtsconcept');put('p',incident.handover.text)}
-  put('h2','Meteorologie')
-  if(weather) table([['Bron','Open-Meteo (modeldata) · opgehaald '+dateTime(weather.received)],['Modeltijd',dateTime(weather.current.at)],
-    ['Wind',weather.current.speed+' km/u uit '+weather.current.direction+'°'],['Volgend modeluur',weather.hours[0]?dateTime(weather.hours[0].at)+' · '+weather.hours[0].speed+' km/u uit '+weather.hours[0].direction+'°':'—']])
-  else put('p','Geen actuele, bijpassende meteorologie opgenomen.')
-  put('h2','Omgevingsanalyse')
-  if(analysis){put('p',analysis.radius+' m · '+dateTime(analysis.at)+' · afstanden indicatief.');table(resultRows(analysis))}
-  else put('p','Geen analyse op deze locatie opgenomen.')
+  if(!incident.archivedAt){
+    put('h2','Meteorologie')
+    if(weather) table([['Bron','Open-Meteo (modeldata) · opgehaald '+dateTime(weather.received)],['Modeltijd',dateTime(weather.current.at)],
+      ['Wind',weather.current.speed+' km/u uit '+weather.current.direction+'°'],['Volgend modeluur',weather.hours[0]?dateTime(weather.hours[0].at)+' · '+weather.hours[0].speed+' km/u uit '+weather.hours[0].direction+'°':'—']])
+    else put('p','Geen actuele, bijpassende meteorologie opgenomen.')
+    put('h2','Omgevingsanalyse')
+    if(analysis){put('p',analysis.radius+' m · '+dateTime(analysis.at)+' · afstanden indicatief.');table(resultRows(analysis))}
+    else put('p','Geen analyse op deze locatie opgenomen.')
+  }
   if(incident.p2000?.length){
     put('h2','Gekoppelde P2000-alarmeringen')
     put('p',p2000Notice)
@@ -204,8 +207,10 @@ export function printReport(tab:Window,config:Config,incident:Incident,image:str
       }else put('p','De bron vermeldt geen namen van eenheden, posten of ontvangers.')
     })
   }
-  put('h2','Bronnen')
-  config.layers.filter(l=>l.active||l.id===config.baseline).forEach(l=>put('p',[l.name,l.credit,l.license,l.url].filter(Boolean).join(' · ')))
+  if(!incident.archivedAt){
+    put('h2','Bronnen')
+    config.layers.filter(l=>l.active||l.id===config.baseline).forEach(l=>put('p',[l.name,l.credit,l.license,l.url].filter(Boolean).join(' · ')))
+  }
   put('p','Lokale demonstratieregistratie. Indicatieve kaartobjecten en brondekking vragen controle.')
   tab.focus()
 }

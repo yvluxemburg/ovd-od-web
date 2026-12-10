@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.5
+
+- Doorzoekbare werkvoorraad en archief voor incidenten. Archiveer en hervat een dossier met de bestaande incidentstatus, locatie, dossiergegevens en tijdlijn.
+- Raadpleeg en exporteer gearchiveerde dossiers ook offline. Het archiefrapport gebruikt bewaarde bronmomentopnamen. Archiveren en terugzetten zijn zichtbaar in het logboek.
+
 ## 3.0.0-dev.4
 
 - Registreer testmonsters per incident met een eigen kaartpunt, WGS84- en RD-coördinaten, tijdstip, omstandigheden, bevindingen en overdrachtsnotitie. Toevoegen en wijzigen komt in het logboek. Exporteer de monsters als CSV of GeoJSON.

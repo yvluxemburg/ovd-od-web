@@ -22,3 +22,8 @@ De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie va
 
 - De lokale unit- en adaptertests controleerden monstervalidatie, RD, GeoJSON, logboekverwijzingen, back-up en overdracht met openstaande acties. De geconfigureerde productiebuild doorliep controle van het GitHub Pages-pad, het manifest en de service worker.
 - De nieuwe browserproef slaagde in desktop-, mobiele en tabletprofielen. De proef klikte een monsterpunt op de kaart aan, verifieerde dat de incidentlocatie intact bleef en controleerde de GeoJSON-download, het logboek, de PDF-afdrukweergave en offline hervatten en exporteren.
+
+## 3.0.0-dev.5
+
+- De archiefproeven gebruiken een synthetische back-up met acties, monster, rapporten en bronmomentopname. Ze controleren terugzoeken, het behoud van de actieve incidentlocatie bij inzage, JSON en de afdrukweergave, en opnieuw bewerken na terugzetten.
+- De opslag- en back-upcontroles omvatten een ongeldige archiefdatum, een oude locatieverwijzing naar een gearchiveerd dossier en de bestaande gescheiden DEV- en productieopslag.
