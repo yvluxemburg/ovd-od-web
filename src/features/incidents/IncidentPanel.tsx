@@ -1,19 +1,24 @@
 import {ArrowLeft,ClipboardList,MapPin,Plus,Search} from 'lucide-react'
-import {useState,type ReactNode} from 'react'
+import {lazy,Suspense,useState,type ReactNode} from 'react'
 import {ActionRow,Checklist,Empty,Field,Notice} from '../../components/common'
 import type {Config,Coordinate,Profile} from '../../config'
 import {type Incident,type Entry,logCategories} from '../../storage'
 import {coordinateLabel} from '../geometry'
 import {asCsv,dateTime,logRows} from '../reports'
+import type {Weather} from '../../services/sources'
+import type {Analysis} from '../environment'
+import type {IncidentChange} from './incidentWork'
+const IncidentWorkspace=lazy(()=>import('./IncidentWorkspace'))
 const localTime=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60_000).toISOString()
 const fields=[
   ['escalation','Opschalingsniveau'],['organizations','Betrokken organisaties'],['description','Omschrijving'],
   ['actions','Uitgevoerde handelingen'],['observations','Waarnemingen'],['decisions','Besluiten'],['concerns','Aandachtspunten'],
 ] as const
 const states=['Open','In behandeling','Overgedragen','Afgesloten']
-export function IncidentPanel({config,incidents,active,location,address,onSave,onFocus,onProfile,onWeather,onReport,overview}:{
+export function IncidentPanel({config,incidents,active,location,address,onSave,onFocus,onProfile,onWeather,onReport,overview,change,weather,analysis,writable}:{
   config:Config;incidents:Incident[];active:Incident|null;location:Coordinate|null;address:string;onSave:(i:Incident)=>void;
   onFocus:(i:Incident|null)=>void;onProfile:(p:Profile)=>void;onWeather:()=>void;onReport:()=>void;overview:(openLog:()=>void)=>ReactNode;
+  change:(id:string,update:IncidentChange)=>void;weather:Weather|null;analysis:Analysis|null;writable:boolean;
 }){
   const [creating,setCreating]=useState(false)
   const [type,setType]=useState(config.incidentTypes[0].id)
@@ -56,8 +61,13 @@ export function IncidentPanel({config,incidents,active,location,address,onSave,o
     <button className="plain back" onClick={()=>onFocus(null)}><ArrowLeft size={17}/> Alle incidenten</button>
     <section className="card"><h3>{profile?.name??active.type}</h3><p className="help">{active.number} · {active.status}</p>
     <p>{active.address||coordinateLabel(active.location)}</p><ActionRow><button onClick={onWeather}>Weer op locatie</button><button onClick={onReport}>Rapportage</button></ActionRow></section>
-    <div className="segmented" aria-label="Incidentonderdelen">{['Overzicht','Gegevens','Logboek'].map(s=><button key={s} onClick={()=>setSubtab(s)} aria-pressed={subtab===s}>{s}{s==='Logboek'?' ('+active.log.length+')':''}</button>)}</div>
-    {subtab==='Overzicht'?overview(()=>setSubtab('Logboek')):subtab==='Logboek'?<Logbook key={active.id} incident={active} onAdd={entry=>save({log:[...active.log,entry]})}/>:<div className="form-stack">
+    <div className="segmented incident-tabs" aria-label="Incidentonderdelen">{['Overzicht','Gegevens','Logboek','Werkruimte'].map(s=><button key={s} onClick={()=>setSubtab(s)} aria-pressed={subtab===s}>{s}{s==='Logboek'?' ('+active.log.length+')':''}</button>)}</div>
+    {subtab==='Overzicht'?overview(()=>setSubtab('Logboek')):subtab==='Logboek'?<Logbook key={active.id} incident={active}
+      onAdd={entry=>change(active.id,current=>({...current,log:[...current.log,entry]}))}/>
+      :subtab==='Werkruimte'?<Suspense fallback={<p role="status">Werkruimte laden…</p>}>
+        <IncidentWorkspace key={active.id} incident={active} change={update=>change(active.id,update)}
+          weather={weather} analysis={analysis} writable={writable}/>
+      </Suspense>:<div className="form-stack">
       <div className="two"><Field label="Datum"><input type="date" value={active.date} onChange={e=>{if(e.target.value)save({date:e.target.value})}}/></Field>
         <Field label="Aanvangstijd"><input type="time" value={active.start} onChange={e=>{if(e.target.value)save({start:e.target.value})}}/></Field></div>
       <Field label="Status"><select value={active.status} onChange={e=>save({status:e.target.value,closed:e.target.value==='Afgesloten'?active.closed||new Date().toISOString():''})}>{states.map(s=><option key={s}>{s}</option>)}</select></Field>
@@ -95,6 +105,7 @@ function Logbook({incident,onAdd}:{incident:Incident;onAdd:(entry:Entry)=>void})
     {entries.map(entry=><article className="log-row" key={entry.id}>
       <strong>{entry.category}</strong><small>{dateTime(entry.at)} · {entry.id.slice(0,8)}</small><p>{entry.text}</p>
       {entry.correctionOf&&<small>Correctie op {entry.correctionOf.slice(0,8)}</small>}
+      {entry.actionItemId&&<small>Gekoppelde actie {entry.actionItemId.slice(0,8)}</small>}
       <button className="plain link" onClick={()=>setCorrection(entry.id)}>Correctie vastleggen</button>
     </article>)}
     <p className="help">Lokaal demonstratielogboek. Tijdstempels volgen de apparaatklok en browsergegevens zijn wijzigbaar.</p>

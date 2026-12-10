@@ -1,7 +1,9 @@
 import {describe,expect,it} from 'vitest'
 import {defaults,updateCatalog,validateConfig,safeUrl} from '../src/config'
 import {combineBackup,makeBackup,parseBackup} from '../src/features/settings/backup'
-import {csv} from '../src/features/reports'
+import {csv,reportRows} from '../src/features/reports'
+import {openActions,recordAction,sitrepText,type ActionInput} from '../src/features/incidents/incidentWork'
+import type {Incident} from '../src/storage'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {isStale} from '../src/services/sources'
 import {airFreshness,latestAirMeasurement} from '../src/services/air'
@@ -9,6 +11,43 @@ import {normalizeWaterReading,waterFreshness} from '../src/services/water'
 import {environmentMapCount,summarizeEnvironment} from '../src/features/summarizeEnvironment'
 import {normalizeWindGrid} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
+
+describe('incidentwerkruimte',()=>{
+  const at='2026-03-01T10:00:00Z'
+  const legacy:Incident={id:'test',number:'TEST-1',date:'2026-03-01',start:'10:00',type:'incident-0',location:[5.12,52.09],
+    address:'',description:'Synthetische melding',status:'Open',escalation:'',organizations:'',actions:'',observations:'Feitelijke waarneming',
+    decisions:'',concerns:'',closed:'',log:[],checklist:[]}
+  const input:ActionInput={title:'  Bronhouder bellen  ',owner:'Waterbeheer',deadline:'2026-03-02',notes:'',priority:'Hoog',status:'Open'}
+  const event={id:'actie-a',logId:'log-a',at,editing:false}
+  it('werkt op een oud dossier en legt iedere echte actiewijziging eenmaal gekoppeld vast',()=>{
+    const first=recordAction(legacy,input,event)
+    expect(first.actionItems?.[0]).toMatchObject({title:'Bronhouder bellen',createdAt:at,status:'Open'})
+    expect(first.log).toHaveLength(1)
+    expect(first.log[0]).toMatchObject({id:'log-a',category:'Actie',actionItemId:'actie-a'})
+    expect(recordAction(first,input,{...event,editing:true})).toBe(first)
+    const done=recordAction(first,{...input,status:'Afgerond'},{...event,logId:'log-b',editing:true})
+    expect(openActions(done)).toEqual([])
+    expect(done.actionItems?.[0].completedAt).toBe(at)
+    expect(done.log[1].text).toContain('van Open naar Afgerond')
+    const reopened=recordAction(done,input,{...event,logId:'log-c',editing:true})
+    expect(openActions(reopened)[0].completedAt).toBeUndefined()
+    expect(recordAction(legacy,{...input,deadline:'2026-02-31'},event)).toBe(legacy)
+  })
+  it('neemt alleen vastgelegde gegevens en open acties op in een concept en bewaart de nieuwe velden via back-up',()=>{
+    const withAction=recordAction({...legacy,bob:{uncertainties:'Bron nog vaststellen'}},input,event)
+    const text=sitrepText(withAction,{seenAt:at,position:'52.09, 5.12',weather:'',analysis:''})
+    expect(text).toContain('Onzekerheden en aandachtspunten\nBron nog vaststellen')
+    expect(text).toContain('Openstaande acties\n– Bronhouder bellen')
+    expect(text).toContain('Milieueffecten en risico’s\nNog niet vastgelegd.')
+    const completed=recordAction(withAction,{...input,status:'Afgerond'},{...event,logId:'log-b',editing:true})
+    expect(sitrepText(completed,{seenAt:at,position:'52.09, 5.12',weather:'',analysis:''})).not.toContain('Bronhouder bellen')
+    const full={...completed,sitrep:{text,generatedAt:at,updatedAt:at}}
+    const backup=makeBackup({config:defaults,incidents:[full],complaints:[]})
+    expect(parseBackup(backup).incidents[0]).toEqual(full)
+    expect(reportRows(defaults,full,null,null)).toContainEqual(['SITRAP-concept',at])
+    expect(()=>parseBackup({...backup,data:{...backup.data,incidents:[{...full,actionItems:[]}]}})).toThrow(/ongeldige testregistraties/)
+  })
+})
 describe('coördinaten en indicatieve gebieden',()=>{
   it('leest WGS84 met punten of decimale komma’s en ondersteunt RD',()=>{
     expect(parseCoordinate('52.09, 5.12')).toEqual([5.12,52.09])
