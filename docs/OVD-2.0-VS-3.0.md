@@ -8,4 +8,5 @@
 | Betrouwbaarheid | Geen bescherming tegen wegschrijven na mislukte startlezing | Opslagwijzigingen worden na een leesfout niet automatisch opgeslagen | App-guard en regressiecontrole. |
 | Beveiliging | Cacheprefix kon meerdere projectpaden treffen | Eigen cacheprefix voor DEV, test en productie | Serviceworker en Cache Storage. |
 | Deployment | Main publiceert naar één Pages-project | Main publiceert DEV. Aparte publicatie en rollback na beoordeling | GitHub-instellingen en [teststatus](REGRESSION-TEST-REPORT.md). |
+| Incidentwerk | Vrije tekst voor handelingen en besluiten | Afzonderlijke acties met status en logboek, BOB en een bewerkbaar SITRAP. Vrije tekst blijft beschikbaar. | Unit voor oude dossiers en rapportage. Browserproef voor aanmaken, afronden en offline hervatten. |
 | Performance | [Referenties](PERFORMANCE-BENCHMARKS.md) | Geen vergelijkende veldmeting | Geen gemeten veldwinst geclaimd. |

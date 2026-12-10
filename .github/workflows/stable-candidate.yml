@@ -48,7 +48,7 @@ jobs:
           pnpm test:e2e
       - name: Verify isolation and legacy data alongside the exact production artifact
         run: |
-          OVD_ENVIRONMENT=development OVD_VERSION=3.0.0-dev.1 pnpm build --outDir "$RUNNER_TEMP/ovd-dev"
+          env -u OVD_VERSION OVD_ENVIRONMENT=development pnpm build --outDir "$RUNNER_TEMP/ovd-dev"
           OVD_TEST_PATH=/ovd-od-web/ OVD_TEST_DIST="$RUNNER_TEMP/ovd-dev" OVD_TEST_OTHER_DIST=dist \
             pnpm test:e2e --project=desktop tests/e2e/environments.spec.ts
       - name: Archive the tested site

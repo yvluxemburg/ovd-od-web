@@ -7,6 +7,7 @@ import {MapPanel,type Area,type MapApi,type Tool} from './features/map/MapPanel'
 import {SearchBox} from './features/map/SearchBox'
 import {LayerPanel} from './features/map/LayerPanel'
 import {IncidentPanel} from './features/incidents/IncidentPanel'
+import type {IncidentChange} from './features/incidents/incidentWork'
 import {IncidentOverview} from './features/incidents/IncidentOverview'
 import {ComplaintPanel} from './features/complaints/ComplaintPanel'
 import {SettingsPanel} from './features/settings/SettingsPanel'
@@ -184,6 +185,9 @@ export default function App(){
     setFocused(incident.id)
     setData(prev=>({...prev,mapIncident:{id:incident.id},
       incidents:prev.incidents.some(i=>i.id===incident.id)?prev.incidents.map(i=>i.id===incident.id?{...incident,p2000:i.p2000}:i):[incident,...prev.incidents]}))
+  }
+  const changeIncident=(id:string,update:IncidentChange)=>{
+    setData(prev=>({...prev,incidents:prev.incidents.map(incident=>incident.id===id?update(incident):incident)}))
   }
   const focusIncident=(i:Incident|null)=>{
     setFocused(i?.id??'');setPlacingIncident(false)
@@ -475,6 +479,7 @@ export default function App(){
             filter={p2000Filter} setFilter={setP2000Filter} origin={incidentPosition} show={showP2000}
             active={active} attaching={p2000Attaching} attach={alert=>void attachP2000(alert)}/></>}
           {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={draft?.location??null} address={draft?.address??''} onSave={saveIncident}
+            change={changeIncident} weather={reportWeather} analysis={reportAnalysis} writable={!storageReadFailed}
             onFocus={incident=>{focusIncident(incident);const profile=cfg.incidentTypes.find(type=>type.id===incident?.type);if(profile)applyProfile(profile)}} onProfile={applyProfile}
             onWeather={()=>{if(active){go(active.location,active.address);showWeather(active.location)}}} onReport={()=>openTab('reports')}
             overview={openLog=>active&&<><IncidentOverview key={active.id+':'+active.location.join(',')} incident={active} config={cfg} clock={clock}

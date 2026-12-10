@@ -1,6 +1,7 @@
 import {updateCatalog,validateConfig,type Coordinate} from '../../config'
 import type {LocalData} from '../../storage'
 import {p2000Services} from '../../services/p2000'
+import {actionLimit,actionPriorities,actionStatuses,bobFields,sitrepLimit,validActionDeadline} from '../incidents/incidentWork'
 
 export const maximumBackupBytes=12_000_000
 export const makeBackup=(data:LocalData)=>({format:'ovd-od-local-backup',version:1,savedAt:new Date().toISOString(),data})
@@ -9,13 +10,13 @@ const text=(value:unknown):value is string=>typeof value==='string'&&value.lengt
 const id=(value:unknown):value is string=>typeof value==='string'&&/^[\w-]{1,120}$/.test(value)
 const fields=(value:Record<string,unknown>,names:string[])=>names.every(name=>text(value[name]))
 const list=(value:unknown,isValid:(row:unknown)=>boolean,max=2_000):value is unknown[]=>Array.isArray(value)&&value.length<=max&&value.every(isValid)
-const items=(value:unknown,isValid:(row:Record<string,unknown>)=>boolean)=>{
+const items=(value:unknown,isValid:(row:Record<string,unknown>)=>boolean,max?:number):value is {id:string}[]=>{
   const found=new Set<string>()
   return list(value,row=>{
     if(!object(row)||!id(row.id)||found.has(row.id)||!isValid(row))return false
     found.add(row.id)
     return true
-  })
+  },max)
 }
 const coordinate=(value:unknown):value is Coordinate=>Array.isArray(value)&&value.length===2&&value.every(n=>typeof n==='number'&&Number.isFinite(n))&&Math.abs(value[0])<=180&&Math.abs(value[1])<=85
 const sourceUrl=(value:unknown)=>{
@@ -32,13 +33,27 @@ const attachment=(value:unknown)=>object(value)&&alert(value.alert)&&text(value.
   list(value.units,unit=>object(unit)&&text(unit.name)&&list(unit.services,service,8)&&(unit.url===undefined||sourceUrl(unit.url)))&&
   (value.cluster===undefined||object(value.cluster)&&id(value.cluster.id)&&sourceUrl(value.cluster.url)&&typeof value.cluster.count==='number'&&
     Number.isSafeInteger(value.cluster.count)&&value.cluster.count>=0&&list(value.cluster.alerts,alert))
+const bounded=(value:unknown,max:number):value is string=>typeof value==='string'&&value.length<=max
+const timestamp=(value:unknown)=>bounded(value,40)&&Number.isFinite(Date.parse(value))
+const actionItem=(row:Record<string,unknown>)=>bounded(row.title,180)&&!!row.title.trim()&&bounded(row.owner,120)&&bounded(row.notes,1000)&&
+  bounded(row.deadline,10)&&validActionDeadline(row.deadline)&&actionPriorities.some(value=>value===row.priority)&&
+  actionStatuses.some(value=>value===row.status)&&timestamp(row.createdAt)&&timestamp(row.updatedAt)&&
+  (row.status==='Afgerond'?timestamp(row.completedAt):row.completedAt===undefined)
+function validIncidentWork(item:Record<string,unknown>){
+  if(item.actionItems!==undefined&&!items(item.actionItems,actionItem,actionLimit))return false
+  const actionIds=new Set(item.actionItems?.map(action=>action.id))
+  return items(item.log,entry=>fields(entry,['at','category','text'])&&(entry.correctionOf===undefined||id(entry.correctionOf))&&
+    (entry.actionItemId===undefined||id(entry.actionItemId)&&actionIds.has(entry.actionItemId)))&&
+    (item.bob===undefined||object(item.bob)&&Object.entries(item.bob).every(([key,value])=>bobFields.some(([known])=>known===key)&&bounded(value,4000)))&&
+    (item.sitrep===undefined||object(item.sitrep)&&bounded(item.sitrep.text,sitrepLimit)&&timestamp(item.sitrep.generatedAt)&&timestamp(item.sitrep.updatedAt))
+}
 
 export function parseBackup(value:unknown):LocalData{
   if(!object(value)||value.format!=='ovd-od-local-backup'||value.version!==1||!object(value.data))throw Error('Onbekend back-upformaat of schemaversie.')
   const data=value.data
   const incidentFields=['number','date','start','type','address','description','status','escalation','organizations','actions','observations','decisions','concerns','closed']
   if(!items(data.incidents,item=>fields(item,incidentFields)&&coordinate(item.location)&&list(item.checklist,text)&&
-    items(item.log,entry=>fields(entry,['at','category','text'])&&(entry.correctionOf===undefined||id(entry.correctionOf)))&&
+    validIncidentWork(item)&&
     (item.p2000===undefined||list(item.p2000,attachment)))||
     !items(data.complaints,item=>fields(item,['type','address','at','observations'])&&coordinate(item.location)&&list(item.checklist,text))){
     throw Error('De back-up bevat ongeldige testregistraties.')

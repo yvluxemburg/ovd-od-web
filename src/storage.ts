@@ -2,11 +2,12 @@ import type { Config, Coordinate } from './config'
 import type {P2000Attachment} from './services/p2000'
 import {namespaces} from './environment'
 import {storageSchema} from './buildTargets'
+import type {ActionItem,Bob,Sitrep} from './features/incidents/incidentWork'
 export const logCategories=['Melding','Alarmering','Waarneming','Telefonisch contact','Overleg','Actie','Besluit','Opschaling','Overdracht','Aankomst','Vertrek','Afronding','Correctie']
-export type Entry={id:string; at:string; category:string; text:string; correctionOf?:string}
+export type Entry={id:string; at:string; category:string; text:string; correctionOf?:string; actionItemId?:string}
 export type Incident={id:string; number:string; date:string; start:string; type:string; location:Coordinate; address:string; description:string;
   status:string; escalation:string; organizations:string; actions:string; observations:string; decisions:string; concerns:string; p2000?:P2000Attachment[];
-  closed:string; log:Entry[]; checklist:string[]}
+  closed:string; log:Entry[]; checklist:string[]; actionItems?:ActionItem[]; bob?:Bob; sitrep?:Sitrep}
 export type Complaint={id:string; type:string; location:Coordinate; address:string; at:string; observations:string; checklist:string[]}
 export type IncidentLocation={location:Coordinate;address:string}
 export type LocalData={config:Config; incidents:Incident[]; complaints:Complaint[]; mapIncident?:IncidentLocation|{id:string}}

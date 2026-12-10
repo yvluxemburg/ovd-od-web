@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0-dev.2
+
+- Incidentwerkruimte met acties, verantwoordelijke, prioriteit, deadline en afhandeling. Actiewijzigingen krijgen een gekoppelde logboekregel.
+- BOB en een bewerkbaar lokaal SITRAP op basis van vastgelegde informatie. Export via TXT of browserafdruk en opname in het bestaande incidentrapport.
+- Back-up en herstel nemen de incidentwerkruimte mee. Het bestaande IndexedDB-schema blijft gelijk en oudere builds worden bij rollback als incompatibel behandeld.
+
 ## 3.0.0-dev.1
 
 - Herkenbare DEV-build met afzonderlijke productie-PWA, caches en gegevensopslag. De DEV-build opent bestaande 2.0-gegevens.
