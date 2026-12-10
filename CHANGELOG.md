@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.3
+
+- Bewaar bronmomentopnamen bij een incident, met kaartinstellingen, ontvangen modelweer, zoekgebied, brondekking en de dichtstbijzijnde punten per categorie.
+- Bekijk een historische opname offline, exporteer deze als JSON of GeoJSON en gebruik haar expliciet in een nieuw SITRAP. Het logboek registreert het vastleggen.
+
 ## 3.0.0-dev.2
 
 - Incidentwerkruimte met acties, verantwoordelijke, prioriteit, deadline en afhandeling. Actiewijzigingen krijgen een gekoppelde logboekregel.

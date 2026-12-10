@@ -4,6 +4,7 @@ import type {Weather} from '../services/sources'
 import type {Analysis} from './environment'
 import {coordinateLabel} from './geometry'
 import {actionRows,bobFields} from './incidents/incidentWork'
+import {savedPointCount,snapshotGeo,snapshotRange,snapshotWind} from './incidents/incidentSnapshots'
 import {p2000ContextLabel,p2000LinkedAlerts,p2000Notice,p2000Services,p2000Title,type P2000Attachment} from '../services/p2000'
 export function download(name:string,data:BlobPart,type:string){
   const href=URL.createObjectURL(new Blob([data],{type}))
@@ -24,8 +25,21 @@ export function csv(rows:unknown[][]){
 }
 export const asCsv=(name:string,rows:unknown[][])=>download(name,csv(rows),'text/csv;charset=utf-8')
 export const dateTime=(s:string)=>s?new Date(s).toLocaleString('nl-NL'):'—'
-export const logRows=(incident:Incident)=>[['ID','Tijdstip','Categorie','Notitie','Correctie op','Actie-ID'],...incident.log.map(e=>[e.id,e.at,e.category,e.text,e.correctionOf,e.actionItemId])]
+export const logRows=(incident:Incident)=>[['ID','Tijdstip','Categorie','Notitie','Correctie op','Actie-ID','Momentopname-ID'],
+  ...incident.log.map(e=>[e.id,e.at,e.category,e.text,e.correctionOf,e.actionItemId,e.snapshotId])]
 const bobRows=(incident:Incident)=>bobFields.flatMap(([key,label])=>incident.bob?.[key]?.trim()?[[label,incident.bob[key]]]:[])
+function snapshotRows(incident:Incident,formatTime:(time:string)=>string){
+  return [
+    ['Momentopname','Vastgelegd','Incidentlocatie bij vastleggen','Modelweer bij vastleggen','Omgevingsanalyse bij vastleggen','Kaartlagen'],
+    ...(incident.snapshots??[]).map(({id,at,label,address,location,weather,analysis,layers})=>[
+      label||id.slice(0,8),formatTime(at),address||coordinateLabel(location),
+      weather?[weather.source,formatTime(weather.current.at),snapshotWind(weather),weather.staleAtCapture&&'al verouderd bij vastleggen'].filter(Boolean).join(' · '):'Geen modelweer vastgelegd',
+      analysis?[formatTime(analysis.at),snapshotRange(analysis),`${analysis.total} resultaten · ${savedPointCount(analysis)} bewaarde punten`,
+        ...analysis.coverage.map(source=>source.source+' · '+source.status)].join('\n'):'Geen omgevingsanalyse vastgelegd',
+      layers.map(layer=>[layer.name,Math.round(layer.opacity*100)+'%',layer.source,layer.license].filter(Boolean).join(' · ')).join('\n'),
+    ]),
+  ]
+}
 export const resultRows=(analysis:Analysis)=>[
   ...(analysis.sector?[['Indicatieve sector',analysis.sector.mode==='upwind'?'Herkomst':'Verspreiding'],['Richting naar (°)',analysis.sector.direction],['Openingshoek (°)',analysis.sector.angle],['Open-Meteo modeltijd',analysis.sector.weatherAt],['Doel','Eerste beeldvorming'],[]]:[]),
   ['Type','Naam','Afstand (m)','Lengtegraad','Breedtegraad','Bron','Actualiteit','Bron-ID'],
@@ -57,6 +71,7 @@ export function reportRows(config:Config,incident:Incident,weather:Weather|null,
     ...(incident.actionItems?.length?[[],['Actielijst'],...actionRows(incident)]:[]),
     ...(bobRows(incident).length?[[],['BOB'],...bobRows(incident)]:[]),
     ...(incident.sitrep?.text.trim()?[[],['SITRAP-concept',incident.sitrep.updatedAt],['Concepttekst',incident.sitrep.text]]:[]),
+    ...(incident.snapshots?.length?[[],['Historische bronmomentopnamen'],...snapshotRows(incident,time=>time)]:[]),
   ]
 }
 export function analysisFeatures(analysis:Analysis){
@@ -70,7 +85,8 @@ export function reportGeo(incident:Incident,analysis:Analysis|null){
       clusterUrl:attachment.cluster?.url,linkedUnits:attachment.units},
   })))
   return {type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Point',coordinates:incident.location},
-    properties:{number:incident.number,type:incident.type,address:incident.address}},...(analysis?analysisFeatures(analysis):[]),...alerts]}
+    properties:{number:incident.number,type:incident.type,address:incident.address}},...(analysis?analysisFeatures(analysis):[]),...alerts,
+    ...(incident.snapshots??[]).flatMap(snapshot=>snapshotGeo(snapshot).features)]}
 }
 export function reserveReport(){
   const tab=window.open('','_blank')
@@ -132,11 +148,13 @@ export function printReport(tab:Window,config:Config,incident:Incident,image:str
     else put('p','Kaartbeeld niet beschikbaar.')
   }
   put('h2','Tijdlijn')
-  table([['Tijdstip','Categorie','Notitie','Regel-ID','Correctie op','Actie-ID'],...[...incident.log].sort((a,b)=>a.at.localeCompare(b.at)).map(e=>[dateTime(e.at),e.category,e.text,e.id,e.correctionOf??'',e.actionItemId??''])])
+  table([['Tijdstip','Categorie','Notitie','Regel-ID','Correctie op','Actie-ID','Momentopname-ID'],
+    ...[...incident.log].sort((a,b)=>a.at.localeCompare(b.at)).map(e=>[dateTime(e.at),e.category,e.text,e.id,e.correctionOf??'',e.actionItemId??'',e.snapshotId??''])])
   if(incident.actionItems?.length){put('h2','Actielijst');table(actionRows(incident))}
   const bob=bobRows(incident)
   if(bob.length){put('h2','Beeld-, oordeel- en besluitvorming');table(bob)}
   if(incident.sitrep?.text.trim()){put('h2','SITRAP-concept');put('p',incident.sitrep.text)}
+  if(incident.snapshots?.length){put('h2','Historische bronmomentopnamen');table(snapshotRows(incident,dateTime))}
   put('h2','Meteorologie')
   if(weather) table([['Bron','Open-Meteo (modeldata) · opgehaald '+dateTime(weather.received)],['Modeltijd',dateTime(weather.current.at)],
     ['Wind',weather.current.speed+' km/u uit '+weather.current.direction+'°'],['Volgend modeluur',weather.hours[0]?dateTime(weather.hours[0].at)+' · '+weather.hours[0].speed+' km/u uit '+weather.hours[0].direction+'°':'—']])

@@ -5,3 +5,4 @@
 - Nieuwe installatie, updates en verwijderen op fysieke iOS-, Android- en desktopapparaten zijn nog niet volledig geaccepteerd.
 - De juridische, hydrologische, meteorologische en andere bronbeperkingen blijven van toepassing. [Bronnen](bronnen.md).
 - Kaartgebieden, tijdelijke onderzoeksgegevens, browsercache en pushabonnement worden niet in een lokale back-up opgenomen.
+- Handmatig vastgelegde bronmomentopnamen gaan wel mee in de back-up. Ze bevatten maximaal twaalf punten per analysecategorie, zonder oorspronkelijke objectvlakken, bronbestanden of tegels. Er kunnen maximaal twintig opnamen per incident worden vastgelegd.

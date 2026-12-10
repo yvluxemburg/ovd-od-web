@@ -8,6 +8,7 @@ import {asCsv,dateTime,logRows} from '../reports'
 import type {Weather} from '../../services/sources'
 import type {Analysis} from '../environment'
 import type {IncidentChange} from './incidentWork'
+import type {MapSnapshotView} from './incidentSnapshots'
 const IncidentWorkspace=lazy(()=>import('./IncidentWorkspace'))
 const localTime=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60_000).toISOString()
 const fields=[
@@ -15,10 +16,10 @@ const fields=[
   ['actions','Uitgevoerde handelingen'],['observations','Waarnemingen'],['decisions','Besluiten'],['concerns','Aandachtspunten'],
 ] as const
 const states=['Open','In behandeling','Overgedragen','Afgesloten']
-export function IncidentPanel({config,incidents,active,location,address,onSave,onFocus,onProfile,onWeather,onReport,overview,change,weather,analysis,writable}:{
+export function IncidentPanel({config,incidents,active,location,address,onSave,onFocus,onProfile,onWeather,onReport,overview,change,weather,snapshotWeather,analysis,view,writable}:{
   config:Config;incidents:Incident[];active:Incident|null;location:Coordinate|null;address:string;onSave:(i:Incident)=>void;
   onFocus:(i:Incident|null)=>void;onProfile:(p:Profile)=>void;onWeather:()=>void;onReport:()=>void;overview:(openLog:()=>void)=>ReactNode;
-  change:(id:string,update:IncidentChange)=>void;weather:Weather|null;analysis:Analysis|null;writable:boolean;
+  change:(id:string,update:IncidentChange)=>void;weather:Weather|null;snapshotWeather:Weather|null;analysis:Analysis|null;view:()=>MapSnapshotView|undefined;writable:boolean;
 }){
   const [creating,setCreating]=useState(false)
   const [type,setType]=useState(config.incidentTypes[0].id)
@@ -66,7 +67,7 @@ export function IncidentPanel({config,incidents,active,location,address,onSave,o
       onAdd={entry=>change(active.id,current=>({...current,log:[...current.log,entry]}))}/>
       :subtab==='Werkruimte'?<Suspense fallback={<p role="status">Werkruimte laden…</p>}>
         <IncidentWorkspace key={active.id} incident={active} change={update=>change(active.id,update)}
-          weather={weather} analysis={analysis} writable={writable}/>
+          config={config} view={view} weather={weather} snapshotWeather={snapshotWeather} analysis={analysis} writable={writable}/>
       </Suspense>:<div className="form-stack">
       <div className="two"><Field label="Datum"><input type="date" value={active.date} onChange={e=>{if(e.target.value)save({date:e.target.value})}}/></Field>
         <Field label="Aanvangstijd"><input type="time" value={active.start} onChange={e=>{if(e.target.value)save({start:e.target.value})}}/></Field></div>
@@ -106,6 +107,7 @@ function Logbook({incident,onAdd}:{incident:Incident;onAdd:(entry:Entry)=>void})
       <strong>{entry.category}</strong><small>{dateTime(entry.at)} · {entry.id.slice(0,8)}</small><p>{entry.text}</p>
       {entry.correctionOf&&<small>Correctie op {entry.correctionOf.slice(0,8)}</small>}
       {entry.actionItemId&&<small>Gekoppelde actie {entry.actionItemId.slice(0,8)}</small>}
+      {entry.snapshotId&&<small>Gekoppelde momentopname {entry.snapshotId.slice(0,8)}</small>}
       <button className="plain link" onClick={()=>setCorrection(entry.id)}>Correctie vastleggen</button>
     </article>)}
     <p className="help">Lokaal demonstratielogboek. Tijdstempels volgen de apparaatklok en browsergegevens zijn wijzigbaar.</p>

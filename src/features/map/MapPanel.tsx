@@ -35,7 +35,7 @@ import {asbestosLayerId,asbestosService} from '../../services/asbestos'
 import {AsbestosRoofCard,type RoofSelection} from './AsbestosRoofCard'
 export type Tool='point'|'line'|'polygon'|'circle'|'distance'|'area'|'effect-polygon'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
-export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number}; gps:(onLocated?:()=>void)=>void;
+export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number;rotation:number}; gps:(onLocated?:()=>void)=>void;
   windPoints:()=>Coordinate[];
   showEnvironmentObject:(item:EnvironmentMarker)=>void; showEnvironmentArea:()=>void; showP2000:(alert:P2000Alert)=>void;
   clear:()=>void; exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
@@ -175,7 +175,11 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     }catch{status('De browser kon de locatieopvraag niet starten. Open OvD-OD rechtstreeks en probeer opnieuw.')}
   }
   useImperativeHandle(ref,()=>({
-    go,center:()=>({position:toLonLat(mapRef.current?.getView().getCenter()??fromLonLat(props.config.center)) as Coordinate,zoom:mapRef.current?.getView().getZoom()??props.config.zoom}),
+    go,center:()=>{
+      const view=mapRef.current?.getView()
+      return {position:toLonLat(view?.getCenter()??fromLonLat(props.config.center)) as Coordinate,
+        zoom:view?.getZoom()??props.config.zoom,rotation:(view?.getRotation()??0)%(2*Math.PI)}
+    },
     gps:onLocated=>locate(false,onLocated),clear:()=>drawings.current.clear(),
     windPoints:()=>{
       const map=mapRef.current,size=map?.getSize()

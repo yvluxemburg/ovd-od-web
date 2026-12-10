@@ -1,0 +1,119 @@
+import type {Config,Coordinate} from '../../config'
+import {isStale,type Weather} from '../../services/sources'
+import type {Incident} from '../../storage'
+import type {Analysis,Coverage,WindSector} from '../environment'
+import {compass,downwind,ring} from '../geometry'
+import {environmentObjectType,summarizeEnvironment} from '../summarizeEnvironment'
+
+export const snapshotLimit=20
+const pointsPerCategory=12
+const categoryLimit=11
+export type MapSnapshotView={position:Coordinate;zoom:number;rotation:number}
+type SnapshotLayer={id:string;name:string;source:string;opacity:number;base:boolean;license?:string}
+type SnapshotPoint={position:Coordinate;meters:number;type:string;name:string;source:string;updated:string;reference?:string}
+type SnapshotCategory={id:string;label:string;total:number;points:SnapshotPoint[]}
+export type SnapshotAnalysis={at:string;radius:number;total:number;coverage:Coverage[];categories:SnapshotCategory[];sector?:WindSector}
+export type SnapshotWeather={source:'Open-Meteo';received:string;position:Coordinate;current:Weather['current'];staleAtCapture:boolean}
+export type IncidentSnapshot={
+  id:string;at:string;label:string;location:Coordinate;address:string;layers:SnapshotLayer[];
+  view?:MapSnapshotView;weather?:SnapshotWeather;analysis?:SnapshotAnalysis;
+}
+
+const samePosition=(a:Coordinate,b:Coordinate)=>a[0]===b[0]&&a[1]===b[1]
+const limitText=(value:string)=>value.slice(0,250)
+export function createSnapshot(incident:Incident,context:{
+  id:string;at:string;label:string;config:Config;view?:MapSnapshotView;weather:Weather|null;analysis:Analysis|null;
+}):IncidentSnapshot{
+  const {id,at,label,config,view,weather,analysis}=context
+  const visibleLayers=config.layers.filter(layer=>layer.base?layer.id===config.baseline:layer.active).slice(0,9)
+  const snapshot:IncidentSnapshot={
+    id,at,label:label.trim().slice(0,120),location:[...incident.location],address:incident.address.slice(0,300),
+    layers:visibleLayers.map(layer=>({
+      id:layer.id,name:layer.name,source:layer.credit,opacity:layer.opacity,base:!!layer.base,...(layer.license?{license:layer.license}:{}),
+    })),
+    ...(view?{view:{...view,position:[...view.position] as Coordinate}}:{}),
+  }
+  if(weather&&samePosition(weather.position,incident.location)){
+    snapshot.weather={source:'Open-Meteo',received:weather.received,position:[...weather.position],current:{...weather.current},staleAtCapture:isStale(weather.current,Date.parse(at))}
+  }
+  if(analysis&&samePosition(analysis.center,incident.location)){
+    const {attention,context:groups}=summarizeEnvironment(analysis)
+    snapshot.analysis={
+      at:analysis.at,radius:analysis.radius,total:analysis.results.length,
+      coverage:analysis.coverage.map(source=>({...source,status:limitText(source.status)})),
+      ...(analysis.sector?{sector:{...analysis.sector}}:{}),
+      categories:[...attention,...groups].filter(group=>group.objects.length).map(group=>({
+        id:group.id,label:group.label,total:group.objects.length,
+        points:group.objects.slice(0,pointsPerCategory).map(item=>({
+          position:[...item.position],meters:item.meters,type:limitText(environmentObjectType(item)),name:limitText(item.name),
+          source:limitText(item.source),updated:limitText(item.updated),...(item.reference?{reference:limitText(item.reference)}:{}),
+        })),
+      })),
+    }
+  }
+  return snapshot
+}
+
+export function recordSnapshot(incident:Incident,snapshot:IncidentSnapshot,logId:string):Incident{
+  const saved=incident.snapshots??[]
+  if(saved.length>=snapshotLimit||saved.some(item=>item.id===snapshot.id)||!samePosition(incident.location,snapshot.location))return incident
+  return {...incident,snapshots:[...saved,snapshot],log:[...incident.log,{
+    id:logId,at:snapshot.at,category:'Waarneming',text:snapshot.label?'Bronmomentopname vastgelegd · '+snapshot.label:'Bronmomentopname vastgelegd',snapshotId:snapshot.id,
+  }]}
+}
+
+export function snapshotWind(weather:SnapshotWeather){
+  return weather.current.speed+' km/u uit '+compass(weather.current.direction)+' naar '+compass(downwind(weather.current.direction))
+}
+export const savedPointCount=(analysis:SnapshotAnalysis)=>analysis.categories.reduce((total,group)=>total+group.points.length,0)
+export const snapshotRange=(analysis:SnapshotAnalysis)=>analysis.radius+' m'+(analysis.sector?' · '+(analysis.sector.mode==='upwind'?'indicatieve herkomst':'indicatieve benedenwindse richting')+' '+compass(analysis.sector.direction)+' · '+analysis.sector.angle+'°':' · cirkel')
+
+export function snapshotGeo(snapshot:IncidentSnapshot){
+  const metadata={snapshotId:snapshot.id,snapshotAt:snapshot.at,snapshotLabel:snapshot.label}
+  const features:Record<string,unknown>[]=[{
+    type:'Feature',geometry:{type:'Point',coordinates:snapshot.location},properties:{...metadata,kind:'Incidentlocatie bij vastleggen',address:snapshot.address},
+  }]
+  const analysis=snapshot.analysis
+  if(analysis){
+    features.push({type:'Feature',geometry:{type:'Polygon',coordinates:[ring(snapshot.location,analysis.radius,analysis.sector?.direction,analysis.sector?.angle)]},
+      properties:{...metadata,kind:'Onderzoeksgebied',analysisAt:analysis.at,radius:analysis.radius,sector:analysis.sector,coverage:analysis.coverage,totalResults:analysis.total,storedPoints:savedPointCount(analysis)}})
+    for(const category of analysis.categories)for(const {position,...properties} of category.points){
+      features.push({type:'Feature',geometry:{type:'Point',coordinates:position},properties:{...metadata,...properties,category:category.label,kind:'Vastgelegd kaartpunt'}})
+    }
+  }
+  return {type:'FeatureCollection',features}
+}
+
+const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value)
+const text=(value:unknown,max=250):value is string=>typeof value==='string'&&value.length<=max
+const number=(value:unknown,min:number,max:number):value is number=>typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max
+const timestamp=(value:unknown)=>text(value,40)&&Number.isFinite(Date.parse(value))
+const point=(value:unknown):value is Coordinate=>Array.isArray(value)&&value.length===2&&number(value[0],-180,180)&&number(value[1],-90,90)
+const id=(value:unknown):value is string=>text(value,120)&&/^[\w-]+$/.test(value)
+const rows=(value:unknown,max:number,check:(row:Record<string,unknown>)=>boolean)=>Array.isArray(value)&&value.length<=max&&value.every(row=>object(row)&&check(row))
+const optionalText=(value:unknown)=>value===undefined||text(value)
+const numericFields=(value:Record<string,unknown>,fields:string[])=>fields.every(field=>typeof value[field]==='number'&&Number.isFinite(value[field]))
+
+export function validSnapshot(value:unknown):value is IncidentSnapshot{
+  if(!object(value)||!id(value.id)||!timestamp(value.at)||!text(value.label,120)||!point(value.location)||!text(value.address,300)||
+    !rows(value.layers,9,layer=>id(layer.id)&&text(layer.name)&&text(layer.source)&&typeof layer.base==='boolean'&&number(layer.opacity,0,1)&&optionalText(layer.license)))return false
+  const {view,weather,analysis}=value
+  if(view!==undefined&&(!object(view)||!point(view.position)||!number(view.zoom,0,30)||!number(view.rotation,-Math.PI*2,Math.PI*2)))return false
+  if(weather!==undefined&&(!object(weather)||weather.source!=='Open-Meteo'||!timestamp(weather.received)||!point(weather.position)||
+    !samePosition(weather.position,value.location)||typeof weather.staleAtCapture!=='boolean'||!object(weather.current)||!timestamp(weather.current.at)||
+    !numericFields(weather.current,['speed','gust','direction','temperature','rain','humidity'])))return false
+  if(analysis===undefined)return true
+  if(!object(analysis)||!timestamp(analysis.at)||!number(analysis.radius,10,20_000)||!number(analysis.total,0,10_000)||!Number.isInteger(analysis.total))return false
+  const counts=new Map<string,number>()
+  const validCategories=rows(analysis.categories,categoryLimit,group=>{
+    if(!id(group.id)||counts.has(group.id)||!text(group.label)||!number(group.total,1,10_000)||!Number.isInteger(group.total)||
+      !rows(group.points,pointsPerCategory,p=>point(p.position)&&number(p.meters,0,25_000)&&text(p.type)&&text(p.name)&&text(p.source)&&text(p.updated)&&optionalText(p.reference))||
+      !Array.isArray(group.points)||group.points.length!==Math.min(group.total,pointsPerCategory))return false
+    counts.set(group.id,group.total)
+    return true
+  })
+  const {sector}=analysis
+  return validCategories&&[...counts.values()].reduce((sum,count)=>sum+count,0)===analysis.total&&
+    rows(analysis.coverage,110,s=>id(s.layerId)&&text(s.source)&&text(s.status)&&optionalText(s.updated)&&['returned','partial','unavailable'].some(status=>status===s.coverage))&&
+    (sector===undefined||object(sector)&&(sector.mode==='upwind'||sector.mode==='downwind')&&number(sector.direction,0,360)&&number(sector.angle,1,360)&&timestamp(sector.weatherAt))
+}

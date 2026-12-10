@@ -1,24 +1,29 @@
 import {useState} from 'react'
 import {ActionRow,Field,Notice} from '../../components/common'
 import type {Incident} from '../../storage'
+import type {Config} from '../../config'
 import type {Weather} from '../../services/sources'
 import type {Analysis} from '../environment'
 import {compass,coordinateLabel,downwind} from '../geometry'
 import {dateTime,download,printSitrep} from '../reports'
 import {ActionPanel} from './ActionPanel'
+import {SnapshotPanel} from './SnapshotPanel'
+import {snapshotRange,snapshotWind,type MapSnapshotView} from './incidentSnapshots'
 import {bobFields,sitrepLimit,sitrepText,type IncidentChange} from './incidentWork'
 
-export default function IncidentWorkspace({incident,change,weather,analysis,writable}:{
-  incident:Incident;change:(update:IncidentChange)=>void;weather:Weather|null;analysis:Analysis|null;writable:boolean;
+export default function IncidentWorkspace({incident,change,config,view,weather,snapshotWeather,analysis,writable}:{
+  incident:Incident;change:(update:IncidentChange)=>void;config:Config;view:()=>MapSnapshotView|undefined;
+  weather:Weather|null;snapshotWeather:Weather|null;analysis:Analysis|null;writable:boolean;
 }){
-  const [tab,setTab]=useState<'Acties'|'BOB'|'SITRAP'>('Acties')
+  const [tab,setTab]=useState<'Acties'|'BOB'|'SITRAP'|'Momentopnamen'>('Acties')
   return <div className="form-stack">
-    <div className="segmented" aria-label="Werkruimteonderdelen">
-      {(['Acties','BOB','SITRAP'] as const).map(item=><button key={item} aria-pressed={tab===item} onClick={()=>setTab(item)}>{item}</button>)}
+    <div className="segmented incident-tabs" aria-label="Werkruimteonderdelen">
+      {(['Acties','BOB','SITRAP','Momentopnamen'] as const).map(item=><button key={item} aria-pressed={tab===item} onClick={()=>setTab(item)}>{item}</button>)}
     </div>
     {tab==='Acties'?<ActionPanel incident={incident} change={change} writable={writable}/>
       :tab==='BOB'?<BobPanel incident={incident} change={change} writable={writable}/>
-      :<SitrepPanel incident={incident} change={change} weather={weather} analysis={analysis} writable={writable}/>}
+      :tab==='SITRAP'?<SitrepPanel incident={incident} change={change} weather={weather} analysis={analysis} writable={writable}/>
+      :<SnapshotPanel incident={incident} change={change} config={config} view={view} weather={snapshotWeather} analysis={analysis} writable={writable}/>}
   </div>
 }
 
@@ -51,6 +56,8 @@ function SitrepPanel({incident,change,weather,analysis,writable}:{
   const [confirm,setConfirm]=useState(false)
   const [error,setError]=useState('')
   const draft=incident.sitrep
+  const [snapshotId,setSnapshotId]=useState(draft?.snapshotId??'')
+  const snapshot=incident.snapshots?.find(item=>item.id===snapshotId)
   const generate=()=>{
     const now=new Date().toISOString()
     const weatherText=weather?[
@@ -63,15 +70,26 @@ function SitrepPanel({incident,change,weather,analysis,writable}:{
       ...(analysis.coverage.some(source=>source.coverage!=='returned')?['Bronnen deels beschikbaar of onbereikbaar.']:[]),
       'Zie de volledige analyse voor bronstatus, resultaten en beperkingen.',
     ].join(' · '):''
+    const historicalWeather=snapshot?.weather
+    const historicalAnalysis=snapshot?.analysis
+    const source=snapshot?['Bronmomentopname',snapshot.label,dateTime(snapshot.at),'incidentlocatie '+coordinateLabel(snapshot.location)].filter(Boolean).join(' · '):''
     change(current=>({...current,sitrep:{
-      text:sitrepText(current,{seenAt:dateTime(now),position:coordinateLabel(current.location),weather:weatherText,analysis:analysisText}),
-      generatedAt:now,updatedAt:now,
+      text:sitrepText(current,{seenAt:dateTime(now),position:coordinateLabel(current.location),source,
+        weather:snapshot?(historicalWeather?historicalWeather.source+' · '+dateTime(historicalWeather.current.at)+' · '+snapshotWind(historicalWeather)+(historicalWeather.staleAtCapture?' · al verouderd bij vastleggen':''):'Geen modelweer vastgelegd in de bronmomentopname.'):weatherText,
+        analysis:snapshot?(historicalAnalysis?snapshotRange(historicalAnalysis)+' · analyse '+dateTime(historicalAnalysis.at)+' · zie de momentopname voor bronstatus en beperkingen.':'Geen omgevingsanalyse vastgelegd in de bronmomentopname.'):analysisText,
+      }),
+      generatedAt:now,updatedAt:now,...(snapshot?{snapshotId:snapshot.id}:{}),
     }}))
     setConfirm(false)
   }
   return <section className="card form-stack" aria-label="Situatierapportage">
     <h3>Situatierapportage (SITRAP)</h3>
     <p className="help">Controleer het concept voor overdracht. Een opgeslagen concept blijft gelijk tot je het bewerkt of bewust opnieuw opbouwt.</p>
+    {!!incident.snapshots?.length&&<Field label="Bron voor het volgende SITRAP"><select aria-label="Bron voor het volgende SITRAP"
+      value={snapshotId} disabled={!writable||confirm} onChange={event=>setSnapshotId(event.target.value)}>
+      <option value="">Beschikbare actuele incidentgegevens</option>
+      {[...incident.snapshots].reverse().map(item=><option key={item.id} value={item.id}>{[item.label,dateTime(item.at)].filter(Boolean).join(' · ')}</option>)}
+    </select></Field>}
     {confirm?<><Notice>Een nieuw concept vervangt de bestaande tekst en handmatige aanpassingen.</Notice>
       <ActionRow><button onClick={generate}>Concept vervangen</button><button onClick={()=>setConfirm(false)}>Annuleren</button></ActionRow>
     </>:<button className="primary" disabled={!writable} onClick={()=>draft?setConfirm(true):generate()}>{draft?'Concept opnieuw opbouwen':'SITRAP opstellen'}</button>}

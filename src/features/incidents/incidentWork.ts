@@ -14,7 +14,7 @@ export const bobFields=[
   ['assessment','Oordeel'],['effects','Milieueffecten en risico’s'],['expected','Verwachte ontwikkelingen'],['advice','Advies'],
 ] as const
 export type Bob=Partial<Record<typeof bobFields[number][0],string>>
-export type Sitrep={text:string;generatedAt:string;updatedAt:string}
+export type Sitrep={text:string;generatedAt:string;updatedAt:string;snapshotId?:string}
 export type IncidentChange=(current:Incident)=>Incident
 
 export function validActionDeadline(value:string){
@@ -48,7 +48,7 @@ export const actionRows=(incident:Incident)=>[
   ...(incident.actionItems??[]).map(item=>[item.id,item.title,item.owner,item.priority,item.status,item.deadline,item.notes,item.createdAt,item.updatedAt,item.completedAt??'']),
 ]
 
-export function sitrepText(incident:Incident,context:{seenAt:string;position:string;weather:string;analysis:string}){
+export function sitrepText(incident:Incident,context:{seenAt:string;position:string;weather:string;analysis:string;source?:string}){
   const bob=incident.bob
   const pending=openActions(incident).map(item=>[
     item.title,item.status,item.priority,item.owner,item.deadline&&'deadline '+item.deadline,
@@ -62,6 +62,7 @@ export function sitrepText(incident:Incident,context:{seenAt:string;position:str
   ]
   return [
     'SITRAP · '+incident.number,`Opgesteld ${context.seenAt}`,`Status ${incident.status}`,`Locatie ${[incident.address,context.position].filter(Boolean).join(' · ')}`,
+    ...(context.source?[context.source]:[]),
     ...sections.map(([heading,value])=>`\n${heading}\n${value?.trim()||'Nog niet vastgelegd.'}`),
   ].join('\n')
 }
