@@ -48,7 +48,8 @@ test('bronmomentopname bewaart historische bronstatus en voedt offline het SITRA
   speed=29
   await page.getByRole('button',{name:'Overzicht',exact:true}).click()
   await page.getByRole('button',{name:'Incidentbeeld actualiseren'}).click()
-  await expect(page.getByText('29 km/u',{exact:true})).toBeVisible()
+  await expect(page.getByText(/^29\.0 km\/u$/)).toBeVisible()
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready})
   await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true)
   await context.setOffline(true)
   await page.reload()
@@ -58,7 +59,7 @@ test('bronmomentopname bewaart historische bronstatus en voedt offline het SITRA
   await workspace.click()
   await history.click()
   await expect(historical).toContainText('14 km/u')
-  await expect(historical).not.toContainText('29 km/u')
+  await expect(historical).not.toContainText(/29(?:\.0)? km\/u/)
   await historical.getByText('Brondekking bij vastleggen',{exact:true}).click()
   await expect(historical.getByText(/OpenStreetMap/).first()).toBeVisible()
   await page.getByRole('button',{name:'SITRAP',exact:true}).click()
