@@ -67,6 +67,13 @@ export function snapshotWind(weather:SnapshotWeather){
 }
 export const savedPointCount=(analysis:SnapshotAnalysis)=>analysis.categories.reduce((total,group)=>total+group.points.length,0)
 export const snapshotRange=(analysis:SnapshotAnalysis)=>analysis.radius+' m'+(analysis.sector?' · '+(analysis.sector.mode==='upwind'?'indicatieve herkomst':'indicatieve benedenwindse richting')+' '+compass(analysis.sector.direction)+' · '+analysis.sector.angle+'°':' · cirkel')
+export function snapshotAnalysisSummary(analysis:SnapshotAnalysis){
+  if(!analysis.total&&!analysis.coverage.some(source=>source.coverage!=='unavailable'))return 'Geen bruikbare bronselectie vastgelegd.'
+  const count=savedPointCount(analysis)
+  const result=analysis.total?`${analysis.total} ${analysis.total===1?'resultaat':'resultaten'} in de bronselectie · ${count} ${count===1?'kaartpunt':'kaartpunten'} bewaard`
+    :'Geen resultaten ontvangen uit de bevraagde bronnen'
+  return analysis.coverage.some(source=>source.coverage!=='returned')?result+' · beperkte brondekking':result
+}
 
 export function snapshotGeo(snapshot:IncidentSnapshot){
   const metadata={snapshotId:snapshot.id,snapshotAt:snapshot.at,snapshotLabel:snapshot.label}

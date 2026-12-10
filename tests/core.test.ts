@@ -2,7 +2,7 @@ import {describe,expect,it} from 'vitest'
 import {defaults,updateCatalog,validateConfig,safeUrl} from '../src/config'
 import {combineBackup,makeBackup,parseBackup} from '../src/features/settings/backup'
 import {csv,reportGeo,reportRows} from '../src/features/reports'
-import {createSnapshot,recordSnapshot,savedPointCount,snapshotGeo,validSnapshot} from '../src/features/incidents/incidentSnapshots'
+import {createSnapshot,recordSnapshot,savedPointCount,snapshotAnalysisSummary,snapshotGeo,validSnapshot} from '../src/features/incidents/incidentSnapshots'
 import {openActions,recordAction,sitrepText,type ActionInput} from '../src/features/incidents/incidentWork'
 import type {Incident} from '../src/storage'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
@@ -60,6 +60,9 @@ describe('incidentwerkruimte',()=>{
     analysis.results[14].position=[6,53]
     expect(snapshot.weather).toMatchObject({staleAtCapture:true,current:{speed:14}})
     expect(snapshot.analysis?.coverage[0].status).toBe('Deelresultaat')
+    expect(snapshotAnalysisSummary(snapshot.analysis!)).toContain('beperkte brondekking')
+    const unavailable={...snapshot.analysis!,total:0,categories:[],coverage:[{...analysis.coverage[0],coverage:'unavailable' as const}]}
+    expect(snapshotAnalysisSummary(unavailable)).toBe('Geen bruikbare bronselectie vastgelegd.')
     expect(savedPointCount(snapshot.analysis!)).toBe(12)
     expect(snapshot.analysis?.categories[0].points[0]).toMatchObject({name:'Testschool 14',position})
     expect(snapshot.analysis?.categories[0].points[0]).not.toHaveProperty('geometry')

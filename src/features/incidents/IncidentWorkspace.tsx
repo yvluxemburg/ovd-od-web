@@ -8,7 +8,7 @@ import {compass,coordinateLabel,downwind} from '../geometry'
 import {dateTime,download,printSitrep} from '../reports'
 import {ActionPanel} from './ActionPanel'
 import {SnapshotPanel} from './SnapshotPanel'
-import {snapshotRange,snapshotWind,type MapSnapshotView} from './incidentSnapshots'
+import {snapshotAnalysisSummary,snapshotRange,snapshotWind,type MapSnapshotView} from './incidentSnapshots'
 import {bobFields,sitrepLimit,sitrepText,type IncidentChange} from './incidentWork'
 
 export default function IncidentWorkspace({incident,change,config,view,weather,snapshotWeather,analysis,writable}:{
@@ -76,7 +76,8 @@ function SitrepPanel({incident,change,weather,analysis,writable}:{
     change(current=>({...current,sitrep:{
       text:sitrepText(current,{seenAt:dateTime(now),position:coordinateLabel(current.location),source,
         weather:snapshot?(historicalWeather?historicalWeather.source+' · '+dateTime(historicalWeather.current.at)+' · '+snapshotWind(historicalWeather)+(historicalWeather.staleAtCapture?' · al verouderd bij vastleggen':''):'Geen modelweer vastgelegd in de bronmomentopname.'):weatherText,
-        analysis:snapshot?(historicalAnalysis?snapshotRange(historicalAnalysis)+' · analyse '+dateTime(historicalAnalysis.at)+' · zie de momentopname voor bronstatus en beperkingen.':'Geen omgevingsanalyse vastgelegd in de bronmomentopname.'):analysisText,
+        analysis:snapshot?(historicalAnalysis?[snapshotRange(historicalAnalysis),'analyse '+dateTime(historicalAnalysis.at),snapshotAnalysisSummary(historicalAnalysis)].join(' · ')
+          :'Geen omgevingsanalyse vastgelegd in de bronmomentopname.'):analysisText,
       }),
       generatedAt:now,updatedAt:now,...(snapshot?{snapshotId:snapshot.id}:{}),
     }}))

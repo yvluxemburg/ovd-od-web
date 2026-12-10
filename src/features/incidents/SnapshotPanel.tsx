@@ -7,7 +7,7 @@ import type {Analysis} from '../environment'
 import {coordinateLabel,displayDistance} from '../geometry'
 import {asJson,dateTime} from '../reports'
 import type {IncidentChange} from './incidentWork'
-import {createSnapshot,recordSnapshot,savedPointCount,snapshotGeo,snapshotLimit,snapshotRange,snapshotWind,type IncidentSnapshot,type MapSnapshotView} from './incidentSnapshots'
+import {createSnapshot,recordSnapshot,snapshotAnalysisSummary,snapshotGeo,snapshotLimit,snapshotRange,snapshotWind,type IncidentSnapshot,type MapSnapshotView} from './incidentSnapshots'
 
 export function SnapshotPanel({incident,change,config,view,weather,analysis,writable}:{
   incident:Incident;change:(update:IncidentChange)=>void;config:Config;view:()=>MapSnapshotView|undefined;
@@ -52,7 +52,6 @@ export function SnapshotPanel({incident,change,config,view,weather,analysis,writ
 
 function SnapshotDetails({snapshot,units}:{snapshot:IncidentSnapshot;units:Config['units']}){
   const {weather,analysis}=snapshot
-  const count=analysis?savedPointCount(analysis):0
   return <article className="log-row form-stack" aria-label="Historische momentopname">
     <strong>{snapshot.label||'Historische momentopname'}</strong>
     <small>Vastgelegd {dateTime(snapshot.at)} · {snapshot.address||coordinateLabel(snapshot.location)}</small>
@@ -69,7 +68,7 @@ function SnapshotDetails({snapshot,units}:{snapshot:IncidentSnapshot;units:Confi
     </details>
     {analysis?<div className="form-stack">
       <strong>Omgevingsanalyse · {snapshotRange(analysis)}</strong>
-      <small>Uitgevoerd {dateTime(analysis.at)} · {analysis.total} {analysis.total===1?'resultaat':'resultaten'} in de bronselectie · {count} {count===1?'kaartpunt':'kaartpunten'} bewaard</small>
+      <small>Uitgevoerd {dateTime(analysis.at)} · {snapshotAnalysisSummary(analysis)}</small>
       {analysis.sector&&<small>Modeltijd zoeksector {dateTime(analysis.sector.weatherAt)} · eerste beeldvorming</small>}
       <details>
         <summary>Brondekking bij vastleggen</summary>

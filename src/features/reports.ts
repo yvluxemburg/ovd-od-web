@@ -4,7 +4,7 @@ import type {Weather} from '../services/sources'
 import type {Analysis} from './environment'
 import {coordinateLabel} from './geometry'
 import {actionRows,bobFields} from './incidents/incidentWork'
-import {savedPointCount,snapshotGeo,snapshotRange,snapshotWind} from './incidents/incidentSnapshots'
+import {snapshotAnalysisSummary,snapshotGeo,snapshotRange,snapshotWind} from './incidents/incidentSnapshots'
 import {p2000ContextLabel,p2000LinkedAlerts,p2000Notice,p2000Services,p2000Title,type P2000Attachment} from '../services/p2000'
 export function download(name:string,data:BlobPart,type:string){
   const href=URL.createObjectURL(new Blob([data],{type}))
@@ -34,7 +34,7 @@ function snapshotRows(incident:Incident,formatTime:(time:string)=>string){
     ...(incident.snapshots??[]).map(({id,at,label,address,location,weather,analysis,layers})=>[
       label||id.slice(0,8),formatTime(at),address||coordinateLabel(location),
       weather?[weather.source,formatTime(weather.current.at),snapshotWind(weather),weather.staleAtCapture&&'al verouderd bij vastleggen'].filter(Boolean).join(' · '):'Geen modelweer vastgelegd',
-      analysis?[formatTime(analysis.at),snapshotRange(analysis),`${analysis.total} resultaten · ${savedPointCount(analysis)} bewaarde punten`,
+      analysis?[formatTime(analysis.at),snapshotRange(analysis),snapshotAnalysisSummary(analysis),
         ...analysis.coverage.map(source=>source.source+' · '+source.status)].join('\n'):'Geen omgevingsanalyse vastgelegd',
       layers.map(layer=>[layer.name,Math.round(layer.opacity*100)+'%',layer.source,layer.license].filter(Boolean).join(' · ')).join('\n'),
     ]),
