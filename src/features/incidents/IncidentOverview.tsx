@@ -5,6 +5,7 @@ import {isStale,type Weather} from '../../services/sources'
 import type {Incident} from '../../storage'
 import type {Analysis} from '../environment'
 import {displayDistance,compass,downwind} from '../geometry'
+import {describeAnalysisArea} from '../researchArea'
 import {LocationContext} from '../LocationContext'
 import {dateTime} from '../reports'
 import {environmentObjectType,summarizeEnvironment,type EnvironmentMarker} from '../summarizeEnvironment'
@@ -42,7 +43,9 @@ export function IncidentOverview({incident,profile,config,weather,analysis,clock
     <section className="card form-stack">
       <h3>Omgeving</h3>
       {analysis&&summary?<>
-        <p className="help">{analysis.sector?'Indicatieve zoeksector '+compass(analysis.sector.direction)+' · '+analysis.sector.angle+'°':'Cirkel rond de incidentlocatie'} · {displayDistance(analysis.radius,config.units)} · {dateTime(analysis.at)}</p>
+        <p className="help">{analysis.polygon?describeAnalysisArea(analysis,config.units):
+          (analysis.sector?'Indicatieve zoeksector '+compass(analysis.sector.direction)+' · '+analysis.sector.angle+'°':'Cirkel rond de incidentlocatie')
+          +' · '+displayDistance(analysis.radius,config.units)} · {dateTime(analysis.at)}</p>
         {analysis.sector&&<p className="help">Gebaseerd op modelwind van {dateTime(analysis.sector.weatherAt)}. De sector dient voor eerste beeldvorming.</p>}
         <dl className="incident-partners">{summary.attention.map(group=>{
           const nearest=group.objects[0]

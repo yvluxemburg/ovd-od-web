@@ -2,7 +2,8 @@ import type {Config,Coordinate} from '../../config'
 import {isStale,type Weather} from '../../services/sources'
 import type {Incident} from '../../storage'
 import type {Analysis,Coverage,WindSector} from '../environment'
-import {compass,downwind,ring} from '../geometry'
+import {compass,downwind} from '../geometry'
+import {analysisOutline,describeAnalysisArea,polygonGeometry,readResearchArea} from '../researchArea'
 import {environmentObjectType,summarizeEnvironment} from '../summarizeEnvironment'
 
 export const snapshotLimit=20
@@ -12,7 +13,7 @@ export type MapSnapshotView={position:Coordinate;zoom:number;rotation:number}
 type SnapshotLayer={id:string;name:string;source:string;opacity:number;base:boolean;license?:string}
 type SnapshotPoint={position:Coordinate;meters:number;type:string;name:string;source:string;updated:string;reference?:string}
 type SnapshotCategory={id:string;label:string;total:number;points:SnapshotPoint[]}
-export type SnapshotAnalysis={at:string;radius:number;total:number;coverage:Coverage[];categories:SnapshotCategory[];sector?:WindSector}
+export type SnapshotAnalysis={at:string;radius:number;total:number;coverage:Coverage[];categories:SnapshotCategory[];sector?:WindSector;polygon?:Coordinate[]}
 export type SnapshotWeather={source:'Open-Meteo';received:string;position:Coordinate;current:Weather['current'];staleAtCapture:boolean}
 export type IncidentSnapshot={
   id:string;at:string;label:string;location:Coordinate;address:string;layers:SnapshotLayer[];
@@ -42,6 +43,7 @@ export function createSnapshot(incident:Incident,context:{
       at:analysis.at,radius:analysis.radius,total:analysis.results.length,
       coverage:analysis.coverage.map(source=>({...source,status:limitText(source.status)})),
       ...(analysis.sector?{sector:{...analysis.sector}}:{}),
+      ...(analysis.polygon?{polygon:analysis.polygon.map(([lon,lat])=>[lon,lat])}:{}),
       categories:[...attention,...groups].filter(group=>group.objects.length).map(group=>({
         id:group.id,label:group.label,total:group.objects.length,
         points:group.objects.slice(0,pointsPerCategory).map(item=>({
@@ -66,7 +68,8 @@ export function snapshotWind(weather:SnapshotWeather){
   return weather.current.speed+' km/u uit '+compass(weather.current.direction)+' naar '+compass(downwind(weather.current.direction))
 }
 export const savedPointCount=(analysis:SnapshotAnalysis)=>analysis.categories.reduce((total,group)=>total+group.points.length,0)
-export const snapshotRange=(analysis:SnapshotAnalysis)=>analysis.radius+' m'+(analysis.sector?' · '+(analysis.sector.mode==='upwind'?'indicatieve herkomst':'indicatieve benedenwindse richting')+' '+compass(analysis.sector.direction)+' · '+analysis.sector.angle+'°':' · cirkel')
+export const snapshotRange=(analysis:SnapshotAnalysis)=>analysis.polygon?describeAnalysisArea(analysis):
+  analysis.radius+' m'+(analysis.sector?' · '+(analysis.sector.mode==='upwind'?'indicatieve herkomst':'indicatieve benedenwindse richting')+' '+compass(analysis.sector.direction)+' · '+analysis.sector.angle+'°':' · cirkel')
 export function snapshotAnalysisSummary(analysis:SnapshotAnalysis){
   if(!analysis.total&&!analysis.coverage.some(source=>source.coverage!=='unavailable'))return 'Geen bruikbare bronselectie vastgelegd.'
   const count=savedPointCount(analysis)
@@ -82,7 +85,7 @@ export function snapshotGeo(snapshot:IncidentSnapshot){
   }]
   const analysis=snapshot.analysis
   if(analysis){
-    features.push({type:'Feature',geometry:{type:'Polygon',coordinates:[ring(snapshot.location,analysis.radius,analysis.sector?.direction,analysis.sector?.angle)]},
+    features.push({type:'Feature',geometry:polygonGeometry(analysisOutline(snapshot.location,analysis.radius,analysis.sector,analysis.polygon)),
       properties:{...metadata,kind:'Onderzoeksgebied',analysisAt:analysis.at,radius:analysis.radius,sector:analysis.sector,coverage:analysis.coverage,totalResults:analysis.total,storedPoints:savedPointCount(analysis)}})
     for(const category of analysis.categories)for(const {position,...properties} of category.points){
       features.push({type:'Feature',geometry:{type:'Point',coordinates:position},properties:{...metadata,...properties,category:category.label,kind:'Vastgelegd kaartpunt'}})
@@ -111,6 +114,10 @@ export function validSnapshot(value:unknown):value is IncidentSnapshot{
     !numericFields(weather.current,['speed','gust','direction','temperature','rain','humidity'])))return false
   if(analysis===undefined)return true
   if(!object(analysis)||!timestamp(analysis.at)||!number(analysis.radius,10,20_000)||!number(analysis.total,0,10_000)||!Number.isInteger(analysis.total))return false
+  if(analysis.polygon!==undefined){
+    if(analysis.sector!==undefined)return false
+    try{if(readResearchArea(analysis.polygon,value.location).radius!==analysis.radius)return false}catch{return false}
+  }
   const counts=new Map<string,number>()
   const validCategories=rows(analysis.categories,categoryLimit,group=>{
     if(!id(group.id)||counts.has(group.id)||!text(group.label)||!number(group.total,1,10_000)||!Number.isInteger(group.total)||

@@ -32,3 +32,8 @@ De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie va
 
 - De unitproeven controleren welke velden uit een bronincident worden gebruikt, wat er gebeurt bij een verwijderd incidenttype en hoe een eerder gemarkeerde locatie bij een gewone registratie beschikbaar blijft.
 - De browserproef gebruikt een actief en een gearchiveerd oefenincident. Zij controleert annuleren, hergebruik van de huidige checklist, een afzonderlijke conceptlocatie, formulierbehoud bij het sluiten van het paneel en het aanmaken van een nieuw dossier zonder bestaande registraties over te nemen.
+
+## 3.0.0-dev.7
+
+- De unitproeven controleren kruisende, ongesloten en te ver weg gelegen vlakken, een lijn die de grens kruist, hergebruik van een cirkel en behoud van het vlak in back-up en rapportage.
+- De browserproeven gebruiken synthetische bronreacties. Ze controleren treffers binnen de grens, uitsluiting van een treffer binnen het opvraagvenster maar buiten het vlak, zichtbare bronuitval en dezelfde GeoJSON-grens in een bewaarde momentopname.

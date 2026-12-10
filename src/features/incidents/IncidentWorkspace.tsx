@@ -5,6 +5,7 @@ import type {Config,Coordinate} from '../../config'
 import type {Weather} from '../../services/sources'
 import type {Analysis} from '../environment'
 import {compass,coordinateLabel,downwind} from '../geometry'
+import {describeAnalysisArea} from '../researchArea'
 import {dateTime,download,printTextReport} from '../reports'
 import {ActionPanel} from './ActionPanel'
 import {SnapshotPanel} from './SnapshotPanel'
@@ -72,7 +73,7 @@ function SitrepPanel({incident,change,weather,analysis,writable}:{
       weather.current.speed+' km/u uit '+compass(weather.current.direction)+' naar '+compass(downwind(weather.current.direction)),
     ].join(' · '):''
     const analysisText=analysis?[
-      'Omgevingsanalyse van '+dateTime(analysis.at),analysis.radius+' m',
+      'Omgevingsanalyse van '+dateTime(analysis.at),describeAnalysisArea(analysis),
       ...(analysis.sector?['Indicatieve zoeksector '+compass(analysis.sector.direction)+' · '+analysis.sector.angle+'°']:[]),
       ...(analysis.coverage.some(source=>source.coverage!=='returned')?['Bronnen deels beschikbaar of onbereikbaar.']:[]),
       'Zie de volledige analyse voor bronstatus, resultaten en beperkingen.',

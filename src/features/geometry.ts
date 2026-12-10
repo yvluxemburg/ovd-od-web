@@ -22,7 +22,7 @@ export const downwind=(direction:number)=>(direction+180)%360
 export const compass=(degrees:number)=>['N','NO','O','ZO','Z','ZW','W','NW'][Math.round(degrees/45)%8]
 export function ring(center:Coordinate, radius:number, direction=0, angle=360){
   const arc=Array.from({length:73},(_,i)=>offset(center,radius,(direction-angle/2+angle*i/72)*Math.PI/180))
-  return angle>=360?[...arc,arc[0]]:[center,...arc,center]
+  return angle>=360?[...arc.slice(0,-1),arc[0]]:[center,...arc,center]
 }
 export const distance=(a:Coordinate,b:Coordinate)=>getDistance(a,b)
 export function displayDistance(m:number,units:'metric'|'imperial'){

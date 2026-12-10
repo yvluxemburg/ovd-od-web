@@ -3,6 +3,7 @@ import type {Incident} from '../storage'
 import type {Weather} from '../services/sources'
 import type {Analysis} from './environment'
 import {coordinateLabel} from './geometry'
+import {describeAnalysisArea,polygonGeometry,polygonSize} from './researchArea'
 import {actionRows,bobFields} from './incidents/incidentWork'
 import {snapshotAnalysisSummary,snapshotGeo,snapshotRange,snapshotWind} from './incidents/incidentSnapshots'
 import {sampleFeatures,sampleNotice,sampleRD,sampleRows} from './incidents/incidentSamples'
@@ -43,6 +44,8 @@ function snapshotRows(incident:Incident,formatTime:(time:string)=>string){
   ]
 }
 export const resultRows=(analysis:Analysis)=>[
+  ...(analysis.polygon?[['Onderzoeksgebied','Getekend zoekgebied'],['Oppervlakte (m²)',Math.round(polygonSize(analysis.polygon))],
+    ['Afstandsreferentie WGS84',coordinateLabel(analysis.center)],['Grens WGS84 (GeoJSON)',JSON.stringify(polygonGeometry(analysis.polygon))],[]]:[]),
   ...(analysis.sector?[['Indicatieve sector',analysis.sector.mode==='upwind'?'Herkomst':'Verspreiding'],['Richting naar (°)',analysis.sector.direction],['Openingshoek (°)',analysis.sector.angle],['Open-Meteo modeltijd',analysis.sector.weatherAt],['Doel','Eerste beeldvorming'],[]]:[]),
   ['Type','Naam','Afstand (m)','Lengtegraad','Breedtegraad','Bron','Actualiteit','Bron-ID'],
   ...analysis.results.map(r=>[r.type,r.name,r.meters,...r.position,r.source,r.updated,r.reference]),
@@ -68,7 +71,7 @@ export function reportRows(config:Config,incident:Incident,weather:Weather|null,
     ...(weather?[['Weerbron','Open-Meteo'],['Modeltijd',weather.current.at],['Ophaaltijd',weather.received],
       ['Wind (km/u)',weather.current.speed],['Wind uit (graden)',weather.current.direction],[]]:[]),
     ...logRows(incident),[],
-    ...(analysis?[['Onderzoeksafstand (m)',analysis.radius],['Analyse uitgevoerd',analysis.at],...resultRows(analysis)]:[]),
+    ...(analysis?[...(analysis.polygon?[]:[['Onderzoeksafstand (m)',analysis.radius]]),['Analyse uitgevoerd',analysis.at],...resultRows(analysis)]:[]),
     ...(incident.p2000?.length?[[],['P2000-alarmeringen',p2000Notice],...incident.p2000.flatMap(p2000Rows)]:[]),
     ...(incident.actionItems?.length?[[],['Actielijst'],...actionRows(incident)]:[]),
     ...(bobRows(incident).length?[[],['BOB'],...bobRows(incident)]:[]),
@@ -79,7 +82,10 @@ export function reportRows(config:Config,incident:Incident,weather:Weather|null,
   ]
 }
 export function analysisFeatures(analysis:Analysis){
-  return analysis.results.map(({geometry,...properties})=>({type:'Feature',geometry,properties}))
+  const features=analysis.results.map(({geometry,...properties})=>({type:'Feature',geometry,properties}))
+  if(!analysis.polygon)return features
+  return [{type:'Feature',geometry:polygonGeometry(analysis.polygon),
+    properties:{kind:'Onderzoeksgebied',distanceFrom:analysis.center,coverage:analysis.coverage}},...features]
 }
 export function reportGeo(incident:Incident,analysis:Analysis|null){
   const alerts=(incident.p2000??[]).flatMap(attachment=>p2000LinkedAlerts(attachment).map(({position,...fields})=>({
@@ -176,7 +182,7 @@ export function printReport(tab:Window,config:Config,incident:Incident,image:str
       ['Wind',weather.current.speed+' km/u uit '+weather.current.direction+'°'],['Volgend modeluur',weather.hours[0]?dateTime(weather.hours[0].at)+' · '+weather.hours[0].speed+' km/u uit '+weather.hours[0].direction+'°':'—']])
     else put('p','Geen actuele, bijpassende meteorologie opgenomen.')
     put('h2','Omgevingsanalyse')
-    if(analysis){put('p',analysis.radius+' m · '+dateTime(analysis.at)+' · afstanden indicatief.');table(resultRows(analysis))}
+    if(analysis){put('p',describeAnalysisArea(analysis,config.units)+' · '+dateTime(analysis.at)+' · afstanden indicatief.');table(resultRows(analysis))}
     else put('p','Geen analyse op deze locatie opgenomen.')
   }
   if(incident.p2000?.length){

@@ -4,6 +4,7 @@ import {ActionRow,Field,Notice} from '../components/common'
 import type {Config,Coordinate} from '../config'
 import type {Area,MapApi,Tool} from './map/MapPanel'
 import type {Analysis,WindSector} from './environment'
+import {describeAnalysisArea,type ResearchArea} from './researchArea'
 import {coordinateLabel,displayDistance,downwind,toRD} from './geometry'
 import {analysisFeatures,asCsv,asJson,clickDownload,dateTime,resultRows} from './reports'
 import {isStale,type Weather} from '../services/sources'
@@ -40,35 +41,46 @@ export function ToolsPanel({location,address,tool,setTool,measurement,map,status
     <button className="outline-wide" onClick={openAreas}>Indicatieve aandachtsgebieden ({areas.length})</button>
   </>
 }
-export function AnalysisPanel({location,address,config,analysis,busy,error,run,cancel,focus,showArea,expandedMapGroups,toggleMapGroup,weather,refreshWeather,weatherLoading,weatherError}:{location:Coordinate|null;address:string;config:Config;analysis:Analysis|null;
-  busy:boolean;error:string;run:(m:number,sector?:WindSector)=>void;cancel:()=>void;focus:(item:EnvironmentMarker)=>void;
+export function AnalysisPanel({location,address,config,analysis,busy,error,run,cancel,focus,showArea,expandedMapGroups,toggleMapGroup,weather,refreshWeather,weatherLoading,weatherError,researchArea,drawResearchArea}:{location:Coordinate|null;address:string;config:Config;analysis:Analysis|null;
+  busy:boolean;error:string;run:(m:number,sector?:WindSector,polygon?:Coordinate[])=>void;cancel:()=>void;focus:(item:EnvironmentMarker)=>void;
   showArea:()=>void;expandedMapGroups:EnvironmentGroupId[];toggleMapGroup:(id:EnvironmentGroupId)=>void;
+  researchArea:ResearchArea|null;drawResearchArea:()=>void;
   weather:Weather|null;refreshWeather:()=>void;weatherLoading:boolean;weatherError:string}){
   const [preset,setPreset]=useState(String(config.distances.includes(500)?500:config.distances[0]))
   const [custom,setCustom]=useState('500')
-  const [mode,setMode]=useState('circle')
+  const [mode,setMode]=useState(researchArea?'polygon':'circle')
   const [angle,setAngle]=useState(60)
   const wind=weather&&!isStale(weather.current)?weather.current:null
+  const usesWind=mode==='upwind'||mode==='downwind'
   if(!location)return <Notice>Plaats eerst een incidentlocatie met de zwevende knop op de kaart.</Notice>
   const form=<form className="card form-stack" onSubmit={e=>{
       e.preventDefault()
       const radius=Number(preset==='other'?custom:preset)
       if(mode==='circle')run(radius)
+      else if(mode==='polygon'){if(researchArea)run(researchArea.radius,undefined,researchArea.outline)}
       else if(wind)run(radius,{mode:mode==='upwind'?'upwind':'downwind',direction:mode==='upwind'?wind.direction:downwind(wind.direction),angle,weatherAt:wind.at})
     }}>
-      <Field label="Onderzoeksafstand"><select value={preset} onChange={e=>setPreset(e.target.value)}>
+      {mode!=='polygon'&&<Field label="Onderzoeksafstand"><select value={preset} onChange={e=>setPreset(e.target.value)}>
         {config.distances.map((m,i)=><option key={i} value={m}>{displayDistance(m,config.units)}</option>)}<option value="other">Eigen afstand</option>
+      </select></Field>}
+      {mode!=='polygon'&&preset==='other'&&<Field label="Afstand in meter"><input type="number" min="10" max="20000" required value={custom} onChange={e=>setCustom(e.target.value)}/></Field>}
+      <Field label="Analysevorm"><select value={mode} onChange={e=>setMode(e.target.value)}>
+        <option value="circle">Rondom de locatie</option><option value="upwind">Herkomstsector · bovenwinds</option>
+        <option value="downwind">Verspreidingssector · benedenwinds</option><option value="polygon">Zelfgetekend zoekgebied</option>
       </select></Field>
-      {preset==='other'&&<Field label="Afstand in meter"><input type="number" min="10" max="20000" required value={custom} onChange={e=>setCustom(e.target.value)}/></Field>}
-      <Field label="Analysevorm"><select value={mode} onChange={e=>setMode(e.target.value)}><option value="circle">Rondom de locatie</option><option value="upwind">Herkomstsector · bovenwinds</option><option value="downwind">Verspreidingssector · benedenwinds</option></select></Field>
-      {mode!=='circle'&&<>
+      {mode==='polygon'&&<>
+        <p className="help">{researchArea?describeAnalysisArea({radius:researchArea.radius,polygon:researchArea.outline},config.units):
+          'Teken een zoekgebied binnen 20 km van de incidentlocatie. Tik achtereenvolgens op de hoekpunten en dubbeltik om af te ronden.'}</p>
+        <button type="button" disabled={busy} onClick={drawResearchArea}>{researchArea?'Teken een ander zoekgebied':'Teken zoekgebied op kaart'}</button>
+      </>}
+      {usesWind&&<>
         <Notice>Indicatieve selectie voor eerste beeldvorming. Geen gevalideerde verspreidingsberekening of vaststelling van de emissiebron. De herkomstsector zoekt geregistreerde REV-activiteiten. De verspreidingssector zoekt objecten in de aangesloten vectorbronnen.</Notice>
         <Field label="Openingshoek in graden"><input required type="number" min="1" max="180" value={angle} onChange={e=>setAngle(Number(e.target.value))}/></Field>
         <button type="button" disabled={weatherLoading} onClick={refreshWeather}>{weatherLoading?'Wind ophalen…':'Windmodel op locatie ophalen'}</button>
         {weatherError&&<Notice>{weatherError}</Notice>}
         {wind&&<p className="help">Open-Meteo · {dateTime(wind.at)} · uit {wind.direction}° · naar {downwind(wind.direction)}°</p>}
       </>}
-      <button className="primary" disabled={busy||(mode!=='circle'&&!wind)}>{busy?'Bronnen onderzoeken…':'Omgeving analyseren'}</button>
+      <button className="primary" disabled={busy||usesWind&&!wind||mode==='polygon'&&!researchArea}>{busy?'Bronnen onderzoeken…':'Omgeving analyseren'}</button>
       {busy&&<button type="button" onClick={cancel}>Analyse annuleren</button>}
     </form>
   return <>
@@ -76,20 +88,20 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
     {!analysis&&form}
     {error&&<Notice>{error}</Notice>}
     {analysis&&<>
-      <p className="help">{coordinateLabel(analysis.center)} · {displayDistance(analysis.radius,config.units)} · {dateTime(analysis.at)}</p>
+      <p className="help">{coordinateLabel(analysis.center)} · {describeAnalysisArea(analysis,config.units)} · {dateTime(analysis.at)}</p>
       {analysis.sector&&<Notice>Indicatieve {analysis.sector.mode==='upwind'?'herkomstsector':'verspreidingssector'} naar {analysis.sector.direction}° · {analysis.sector.angle}° openingshoek · modeltijd {dateTime(analysis.sector.weatherAt)}.</Notice>}
       <EnvironmentOverview key={analysis.at} analysis={analysis} units={config.units} focus={focus} showArea={showArea}
         expandedMapGroups={expandedMapGroups} toggleMapGroup={toggleMapGroup}/>
       <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage,sector:analysis.sector})}>GeoJSON</button></ActionRow>
       <details className="card"><summary>Brondekking en beperkingen</summary>
-        {analysis.coverage.map(c=><p key={c.source}>{c.source} <small>{c.status}</small></p>)}
+        {analysis.coverage.map(c=><p key={c.layerId}>{c.source} <small>{c.status}</small></p>)}
         <p className="help">Scholen, kinderopvang, zorglocaties, woningen per gebruiksfunctie, kwetsbare gebouwen, bedrijven en milieuregisters worden alleen meegenomen als hiervoor een geconfigureerde analysetypebron beschikbaar is.</p>
       </details>
       <details className="card" open={busy||undefined}><summary>Nieuwe analyse instellen</summary>{form}</details>
     </>}
   </>
 }
-export function AreaPanel({location,weather,areas,save,map,draw}:{location:Coordinate|null;weather:Weather|null;areas:Area[];save:(v:Area[])=>void;map:MapApi|null;draw:()=>void}){
+export function AreaPanel({location,weather,areas,save,map,draw,useForAnalysis}:{location:Coordinate|null;weather:Weather|null;areas:Area[];save:(v:Area[])=>void;map:MapApi|null;draw:()=>void;useForAnalysis?:(area:Area)=>void}){
   const [mode,setMode]=useState('circle')
   const [radius,setRadius]=useState(500)
   const [direction,setDirection]=useState(0)
@@ -108,6 +120,9 @@ export function AreaPanel({location,weather,areas,save,map,draw}:{location:Coord
       <button className="primary" disabled={!location||(mode==='wind'&&!validWind)||areas.length>=20}>Aandachtsgebied toevoegen</button>
     </form>
     <ActionRow><button onClick={draw}>Vrij gebied tekenen</button><button onClick={()=>asJson('ovd-od-gebieden.geojson',map?.exportFeatures(true)??{type:'FeatureCollection',features:[]})}>GeoJSON</button></ActionRow>
-    {areas.map((a,i)=><div className="area-row" key={a.id}><span>Gebied {i+1} · {a.radius} m · {a.angle}°</span><button aria-label={'Gebied '+(i+1)+' verwijderen'} onClick={()=>save(areas.filter(v=>v.id!==a.id))}><Trash2 size={16}/></button></div>)}
+    {!!areas.length&&!useForAnalysis&&<p className="help">Zet een incidentlocatie vast om een gebied als zoekgebied te gebruiken.</p>}
+    {areas.map((a,i)=><div className="area-row" key={a.id}><span>Gebied {i+1} · {a.radius} m · {a.angle}°</span>
+      {useForAnalysis&&<button aria-label={'Gebied '+(i+1)+' als zoekgebied gebruiken'} onClick={()=>useForAnalysis(a)}>Gebruik als zoekgebied</button>}
+      <button aria-label={'Gebied '+(i+1)+' verwijderen'} onClick={()=>save(areas.filter(v=>v.id!==a.id))}><Trash2 size={16}/></button></div>)}
   </>
 }

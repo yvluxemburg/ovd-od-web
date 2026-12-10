@@ -22,8 +22,8 @@ function category(tags:Record<string,string>):Facility|undefined{
 }
 const facilityType=new Map(Object.entries({hospital:'Ziekenhuis',clinic:'Kliniek',nursing_home:'Verpleeghuis',assisted_living:'Woonzorglocatie',kindergarten:'Peuter- of kleuteropvang'}))
 
-export async function queryPublicFacilities(center:Coordinate,radius:number,polygon:number[][],signal:AbortSignal){
-  if(radius>5000)return {results:[],coverage:errorCoverage('OSM-voorzieningen worden bevraagd tot 5 km.')}
+export async function queryPublicFacilities(center:Coordinate,radius:number,polygon:number[][],signal:AbortSignal,custom=false){
+  if(radius>5000)return {results:[],coverage:errorCoverage('OSM-voorzieningen worden bevraagd tot 5 km van de incidentlocatie.')}
   const xs=polygon.map(p=>p[0]),ys=polygon.map(p=>p[1])
   const bbox=[Math.floor(Math.min(...ys)*100)/100,Math.floor(Math.min(...xs)*100)/100,
     Math.ceil(Math.max(...ys)*100)/100,Math.ceil(Math.max(...xs)*100)/100].join(',')
@@ -53,7 +53,7 @@ export async function queryPublicFacilities(center:Coordinate,radius:number,poly
       const geometry={type:'Point' as const,coordinates:position}
       const name=(tags.name??'').slice(0,180)
       const key=[layerId,name,...position.map(p=>p.toFixed(5))].join('|')
-      if(meters>radius||!booleanIntersects(area,geometry)||seen.has(key))continue
+      if(!custom&&meters>radius||!booleanIntersects(area,geometry)||seen.has(key))continue
       seen.add(key)
       const type=[tags.healthcare,tags.social_facility,tags.amenity].map(tag=>facilityType.get(tag)).find(Boolean)??facilityGroups[layerId]
       results.push({layerId,type,name,position,meters,source,updated:'Onbekend',geometry})

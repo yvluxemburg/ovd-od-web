@@ -53,7 +53,9 @@ export function EnvironmentOverview({analysis,units,focus,showArea,expandedMapGr
     <section ref={summary} className={'card environment-summary'+(hasAttention?' environment-found':'')}>
       <div className="card-heading"><AlertTriangle size={18}/><h3>{headline}</h3></div>
       <p>{limited?'Voor sommige categorieën ontbreken gegevens of zijn er maar gedeeltelijke resultaten.':'De getoonde bronnen zijn binnen de zoekopdracht bevraagd.'}</p>
-      <p className="help">Tik op een gekleurd kaartpunt of kies een locatie uit de lijst. Bij een gebied, weg of watergang geeft het punt de dichtstbijzijnde plek van het kaartobject weer.</p>
+      <p className="help">Tik op een gekleurd kaartpunt of kies een locatie uit de lijst. {analysis.polygon?
+        'Bij een gebied, weg of watergang markeert het punt een plek in het onderzochte vlak. De afstand loopt van het incident tot dat kaartpunt.':
+        'Bij een gebied, weg of watergang geeft het punt de dichtstbijzijnde plek van het kaartobject weer.'}</p>
       <p className="help">Wat dit voor het incident betekent, hangt ook af van de stof en de verspreiding.</p>
       <button onClick={showArea}>Toon onderzoeksgebied op kaart</button>
     </section>
