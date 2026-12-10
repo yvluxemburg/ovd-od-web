@@ -15,7 +15,9 @@ import {AirPanel} from './features/AirPanel'
 import {WaterPanel} from './features/WaterPanel'
 import {WaterIncidentPanel} from './features/WaterIncidentPanel'
 import {P2000Links,P2000Panel,useP2000} from './features/P2000Panel'
-import {fetchP2000Attachment,p2000Notice,p2000Refresh,p2000Window,type P2000Alert,type P2000Service} from './services/p2000'
+import {GripPushPanel} from './features/GripPushPanel'
+import {fetchP2000Alert,fetchP2000Attachment,p2000Notice,p2000Refresh,p2000Window,type P2000Alert,type P2000Service} from './services/p2000'
+import {forgetPushToken,unregisterPush} from './services/push'
 import type {WaterOverlay} from './services/waterIncident'
 import {TransitPanel,useTransit} from './features/transit'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
@@ -45,6 +47,7 @@ export default function App(){
   const [p2000Enabled,setP2000Enabled]=useState(false)
   const [p2000Filter,setP2000Filter]=useState<P2000Service|''>('')
   const [p2000Attaching,setP2000Attaching]=useState(false)
+  const [linkedP2000,setLinkedP2000]=useState<P2000Alert|null>(null)
   const p2000Job=useRef<AbortController|null>(null)
   const p2000=useP2000(p2000Enabled,offline)
   const [systemDark,setSystemDark]=useState(matchMedia('(prefers-color-scheme: dark)').matches)
@@ -275,8 +278,32 @@ export default function App(){
     mapApi?.showEnvironmentArea()
     revealEnvironmentMap()
   }
-  const p2000Alerts=useMemo(()=>p2000Enabled?p2000.alerts.filter(alert=>
-    (!p2000Filter||alert.service===p2000Filter)&&clock-Date.parse(alert.at)<=p2000Window):[],[p2000Enabled,p2000Filter,p2000.alerts,clock])
+  const p2000Alerts=useMemo(()=>{
+    if(!p2000Enabled)return []
+    const recent=p2000.alerts.filter(alert=>(!p2000Filter||alert.service===p2000Filter)&&clock-Date.parse(alert.at)<=p2000Window)
+    if(linkedP2000&&(!p2000Filter||linkedP2000.service===p2000Filter)&&!recent.some(alert=>alert.id===linkedP2000.id))return [linkedP2000,...recent]
+    return recent
+  },[p2000Enabled,p2000Filter,p2000.alerts,clock,linkedP2000])
+  useEffect(()=>{
+    if(!mapApi)return
+    const url=new URL(location.href)
+    const id=url.searchParams.get('p2000')
+    if(!id)return
+    const job=new AbortController()
+    setP2000Enabled(true);setTab('p2000');setOpen(true)
+    void fetchP2000Alert(id,job.signal).then(alert=>{
+      if(job.signal.aborted)return
+      setLinkedP2000(alert)
+      if(alert.position){
+        mapApi.showP2000(alert)
+        if(matchMedia('(max-width: 929px)').matches)setOpen(false)
+      }
+    }).catch(error=>{if(!job.signal.aborted)setStatus(message(error))})
+    // Keep retries available by revisiting the original push link.
+    url.searchParams.delete('p2000')
+    history.replaceState(null,'',url.href)
+    return ()=>job.abort()
+  },[mapApi])
   const openP2000=()=>{setP2000Enabled(true);openTab('p2000')}
   const showP2000=(alert:P2000Alert)=>{
     mapApi?.showP2000(alert)
@@ -319,6 +346,7 @@ export default function App(){
   const [,,PanelIcon]=nav.find(([id])=>id===tab)!
   const clearLocal=async()=>{
     p2000Job.current?.abort()
+    try{await unregisterPush()}catch{forgetPushToken()}
     await persist.current
     await storeLocal(undefined)
     analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');resetWeatherRequest()
@@ -416,10 +444,10 @@ export default function App(){
                   if(matchMedia('(max-width: 929px)').matches)setOpen(false)
                 }} useOrigin={(position,label)=>go(position,label,17)}/>}
           </>}
-          {tab==='p2000'&&<P2000Panel enabled={p2000Enabled} toggle={()=>setP2000Enabled(value=>!value)}
+          {tab==='p2000'&&<><GripPushPanel offline={offline}/><P2000Panel enabled={p2000Enabled} toggle={()=>setP2000Enabled(value=>!value)}
             offline={offline} alerts={p2000Alerts} status={p2000.status} updated={p2000.updated} clock={clock}
             filter={p2000Filter} setFilter={setP2000Filter} origin={incidentPosition} show={showP2000}
-            active={active} attaching={p2000Attaching} attach={alert=>void attachP2000(alert)}/>}
+            active={active} attaching={p2000Attaching} attach={alert=>void attachP2000(alert)}/></>}
           {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={draft?.location??null} address={draft?.address??''} onSave={saveIncident}
             onFocus={incident=>{focusIncident(incident);const profile=cfg.incidentTypes.find(type=>type.id===incident?.type);if(profile)applyProfile(profile)}} onProfile={applyProfile}
             onWeather={()=>{if(active){go(active.location,active.address);showWeather(active.location)}}} onReport={()=>openTab('reports')}

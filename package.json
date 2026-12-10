@@ -10,10 +10,11 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run tests/core.test.ts",
+    "test": "vitest run tests/core.test.ts && node --test tests/push.test.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
     "@turf/boolean-intersects": "^7.5.1",
     "lucide-react": "^0.562.0",
     "ol": "^10.8.0",

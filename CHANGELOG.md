@@ -1,5 +1,9 @@
 # Changelog
 
+## GRIP-pushmeldingen
+
+- Stel op het apparaat een provincie en minimum GRIP-niveau in. Een aparte geplande Worker bezorgt openbare GRIP-alarmeringen nadat Web Push en de Worker zijn geconfigureerd.
+
 ## P2000
 
 - Optionele kaartlaag met openbare meldingen van Zwaailicht.nl. Koppel een melding en de beschikbare bronmeldingen en eenheden aan een lokaal incidentrapport.

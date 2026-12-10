@@ -1,0 +1,13 @@
+{
+  "name": "ovd-od-push",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-03-01",
+  "workers_dev": true,
+  "vars": {
+    "APP_ORIGIN": "https://yvluxemburg.github.io",
+    "VAPID_SUBJECT": "https://yvluxemburg.github.io/ovd-od-web/"
+  },
+  "triggers": { "crons": ["*/2 * * * *"] },
+  "durable_objects": { "bindings": [{ "name": "SUBSCRIPTIONS", "class_name": "PushStore" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PushStore"] }]
+}

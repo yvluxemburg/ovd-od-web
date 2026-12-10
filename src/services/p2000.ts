@@ -68,12 +68,17 @@ export async function fetchP2000(signal:AbortSignal,now=Date.now()){
     return alert&&age>=-120_000&&age<=p2000Window?[[alert.id,alert] as const]:[]
   })).values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))
 }
+export async function fetchP2000Alert(id:string,signal:AbortSignal){
+  if(!idOf(id))throw Error('Ongeldige meldingscode.')
+  const alert=parseAlert(await get('alerts/'+id,signal))
+  if(!alert||alert.id!==id)throw Error('Dit kaartpunt is niet meer beschikbaar bij Zwaailicht.nl.')
+  return alert
+}
 
 export async function fetchP2000Attachment(selected:P2000Alert,signal:AbortSignal):Promise<P2000Attachment>{
   if(!idOf(selected.id))throw Error('Ongeldige meldingscode.')
   const path='alerts/'+selected.id
-  const alert=parseAlert(await get(path,signal))
-  if(!alert||alert.id!==selected.id)throw Error('De P2000-bron geeft deze melding niet terug.')
+  const alert=await fetchP2000Alert(selected.id,signal)
   const units=new Map<string,P2000Unit>()
   const add=(name:string,services:P2000Service[],url?:string)=>{
     const key=name.toLocaleLowerCase('nl-NL')
