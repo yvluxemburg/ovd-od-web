@@ -7,9 +7,9 @@
 | 2 · Fundament | Gedeeltelijk geïmplementeerd | Getypeerde buildconfiguratie en gecontroleerde lokale uitwisseling. OpenLayers, kaartcontext en bestaande domeinmodules hergebruikt. |
 | 3 · GIS | Bestaande functies behouden | Meten, tekenen en import/export behouden. Bewerking, hoogteprofiel en historische vergelijking vragen implementatie. |
 | 4 · Analyse | Bestaande functies behouden; uitbreidingen open | Wind, water, REV, OV, P2000 en omgevingsanalyse blijven bruikbaar. Juridische kennisbank en bredere officiële bronnen ontbreken. |
-| 5 · Incidentmanagement | Gedeeltelijk geïmplementeerd | Acties, BOB, SITRAP, bronmomentopnamen, monsterneming, overdracht en een doorzoekbaar incidentarchief met hervatten en export. Bijlagen, incidentele verwijdering per dossier en dupliceren als sjabloon blijven open. |
+| 5 · Incidentmanagement | Gedeeltelijk geïmplementeerd | Acties, BOB, SITRAP, bronmomentopnamen, monsterneming, overdracht, een doorzoekbaar incidentarchief en hergebruik van het typeprofiel in een nieuw dossier. Bijlagen en verwijderen per dossier blijven open. |
 | 6–8 · Kwaliteit en release | Gedeeltelijk of nog niet uitgevoerd | Fysieke apparaten, prestatievergelijking, herstelscenario’s, organisatieacceptatie en volledige release candidate blijven open. |
 
 Geen bestaande kaartengine, bronintegratie of applicatiecodebase vervangen. Geen nieuwe pakketafhankelijkheid. De bestaande opslag is leesbaar onder hetzelfde DEV-adres. Geen productie-release aangevraagd of uitgevoerd. Vertrouwelijke dossiers en geparkeerde pushdienst blijven buiten deze uitrol.
 
-Een volgend incidentonderdeel is hergebruik van incidenttypen en checklists als sjabloon voor een nieuw leeg dossier. Gebruik voor release de [Quality Gates](QUALITY-GATES.md), [teststatus](REGRESSION-TEST-REPORT.md) en [bekende beperkingen](KNOWN-LIMITATIONS.md).
+Een volgende analytische uitbreiding is het gebruik van een zelf getekend kaartgebied als zoekgebied voor de omgevingsanalyse. Gebruik voor release de [Quality Gates](QUALITY-GATES.md), [teststatus](REGRESSION-TEST-REPORT.md) en [bekende beperkingen](KNOWN-LIMITATIONS.md).

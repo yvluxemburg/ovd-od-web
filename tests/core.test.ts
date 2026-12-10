@@ -7,6 +7,7 @@ import {openActions,recordAction,sitrepText,type ActionInput} from '../src/featu
 import {recordSample,sampleFeatures,sampleRows,type SampleInput} from '../src/features/incidents/incidentSamples'
 import {handoverText} from '../src/features/incidents/incidentHandover'
 import {moveIncident,searchIncidents} from '../src/features/incidents/incidentArchive'
+import {createIncidentRecord,newIncidentDraft} from '../src/features/incidents/incidentDraft'
 import type {Incident} from '../src/storage'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {isStale} from '../src/services/sources'
@@ -27,6 +28,33 @@ describe('incidentwerkruimte',()=>{
   const sampleInput:SampleInput={number:' TEST-W1 ',kind:'Oppervlaktewater',position:[5.15,52.1],takenAt:sampleTime,
     description:'Synthetische oefening',conditions:'',observations:'Geen meting ingevoerd',transfer:'Oefenoverdracht'}
   const sampleEvent={id:'monster-a',logId:'log-monster',at:sampleTime,editing:false}
+  it('gebruikt bij een sjabloon uitsluitend het beschikbare type en maakt een leeg nieuw dossier',()=>{
+    const source:Incident={...legacy,type:'incident-3',status:'Afgesloten',closed:sampleTime,archivedAt:sampleTime,
+      address:'Oude oefenlocatie',checklist:['Afgevinkt in het oude dossier'],log:[{id:'oud',at,category:'Actie',text:'Oude notitie'}],
+      handover:{text:'Oude overdracht',generatedAt:sampleTime,updatedAt:sampleTime}}
+    const mark={location:source.location,address:source.address}
+    const now=new Date(2026,1,16,14,25)
+    const draft=newIncidentDraft(defaults.incidentTypes,now,source,mark)
+    expect(draft).toEqual({type:source.type,location:null,address:'',description:'',date:'2026-02-16',start:'14:25',template:true})
+    expect(createIncidentRecord(draft,defaults.incidentTypes,'test-nieuw')).toBeUndefined()
+    const incident=createIncidentRecord({...draft,location:[5.31,52.25],description:'Nieuwe melding'},defaults.incidentTypes,'abcdef12-01')
+    expect(incident).toEqual({
+      id:'abcdef12-01',number:'OVD-20260216-ABCDEF12',date:'2026-02-16',start:'14:25',type:source.type,
+      location:[5.31,52.25],address:'',description:'Nieuwe melding',status:'Open',escalation:'',organizations:'',actions:'',
+      observations:'',decisions:'',concerns:'',closed:'',log:[],checklist:[],
+    })
+    expect(source).toMatchObject({status:'Afgesloten',address:mark.address,location:mark.location})
+  })
+  it('vereist een typekeuze bij een verwijderd profiel en behoudt normaal een vooraf gekozen kaartmarkering',()=>{
+    const now=new Date(2026,1,16,14,25)
+    const mark={location:legacy.location,address:'Vooraf gemarkeerd'}
+    const draft=newIncidentDraft(defaults.incidentTypes,now,{type:'verwijderd'},mark)
+    expect(draft).toMatchObject({type:'',location:null,address:''})
+    expect(createIncidentRecord({...draft,location:mark.location},defaults.incidentTypes,'test-nieuw')).toBeUndefined()
+    expect(newIncidentDraft(defaults.incidentTypes,now,undefined,mark)).toMatchObject({
+      type:defaults.incidentTypes[0].id,location:mark.location,address:mark.address,template:false,
+    })
+  })
   it('archiveert en hervat een volledig dossier zonder status, locatie of bestaande registraties te wijzigen',()=>{
     const closed={...legacy,status:'Afgesloten',closed:sampleTime}
     const withAction=recordAction(closed,input,event)

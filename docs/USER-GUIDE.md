@@ -27,3 +27,9 @@ Kies **Werkruimte → Overdracht** en **Overdrachtsconcept opstellen**. Controle
 Open het incident en kies **Dossierbeheer → Incident archiveren**. Je vindt het dossier daarna onder **Incidenten → Archief**. Zoek op incidentnummer, type, status, datum, locatie of omschrijving. In het archief kun je het dossier raadplegen en exporteren. Bronmomentopnamen blijven beschikbaar voor het archiefrapport.
 
 Kies **Terug naar werkvoorraad** om het incident weer te bewerken en de incidentlocatie op de kaart te activeren. Pas desgewenst de operationele status aan onder **Gegevens**. De verplaatsingen staan in het logboek en kunnen ook offline.
+
+### Incident als sjabloon gebruiken
+
+Open een incident uit de werkvoorraad of het archief en kies **Dossierbeheer → Gebruik als sjabloon**. Het huidige profiel van dat incidenttype bepaalt de kaartlagen en checklist. Alle stappen uit het huidige profiel beginnen open. Als het type uit de instellingen is verwijderd, kies je een ander type in het formulier.
+
+Kies **Kies locatie op de kaart**. Tik een kaartpunt aan, of bevestig een opnieuw geselecteerd adres, coördinaat of GPS-punt. De app toont dit als conceptlocatie. Vul de nieuwe dossiergegevens in en kies **Incident registreren**. Met **Concept annuleren** keer je terug naar het bronincident. Het concept blijft binnen de appsessie beschikbaar als je het paneel sluit of tussen functies wisselt.

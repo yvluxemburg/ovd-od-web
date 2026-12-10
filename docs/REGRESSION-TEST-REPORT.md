@@ -27,3 +27,8 @@ De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie va
 
 - De archiefproeven gebruiken een synthetische back-up met acties, monster, rapporten en bronmomentopname. Ze controleren terugzoeken, het behoud van de actieve incidentlocatie bij inzage, JSON en de afdrukweergave, en opnieuw bewerken na terugzetten.
 - De opslag- en back-upcontroles omvatten een ongeldige archiefdatum, een oude locatieverwijzing naar een gearchiveerd dossier en de bestaande gescheiden DEV- en productieopslag.
+
+## 3.0.0-dev.6
+
+- De unitproeven controleren welke velden uit een bronincident worden gebruikt, wat er gebeurt bij een verwijderd incidenttype en hoe een eerder gemarkeerde locatie bij een gewone registratie beschikbaar blijft.
+- De browserproef gebruikt een actief en een gearchiveerd oefenincident. Zij controleert annuleren, hergebruik van de huidige checklist, een afzonderlijke conceptlocatie, formulierbehoud bij het sluiten van het paneel en het aanmaken van een nieuw dossier zonder bestaande registraties over te nemen.

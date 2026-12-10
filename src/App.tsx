@@ -9,6 +9,7 @@ import {LayerPanel} from './features/map/LayerPanel'
 import {IncidentPanel} from './features/incidents/IncidentPanel'
 import type {IncidentChange} from './features/incidents/incidentWork'
 import {moveIncident} from './features/incidents/incidentArchive'
+import {newIncidentDraft,type IncidentDraft} from './features/incidents/incidentDraft'
 import type {IncidentSample} from './features/incidents/incidentSamples'
 import {IncidentOverview} from './features/incidents/IncidentOverview'
 import {ComplaintPanel} from './features/complaints/ComplaintPanel'
@@ -68,6 +69,7 @@ export default function App(){
   const [address,setAddress]=useState('')
   const [center,setCenter]=useState(defaults.center)
   const [focused,setFocused]=useState('')
+  const [incidentDraft,setIncidentDraft]=useState<(IncidentDraft&{initialSelection:Coordinate|null})|null>(null)
   const [status,setStatus]=useState('')
   const [tool,setTool]=useState<Tool>(null)
   const [placingIncident,setPlacingIncident]=useState(false)
@@ -127,6 +129,9 @@ export default function App(){
   const pinnedIncident=mapIncident&&'id' in mapIncident?data.incidents.find(i=>i.id===mapIncident.id&&!i.archivedAt):undefined
   const pinned=pinnedIncident??draft
   const incidentPosition=pinned?.location??null
+  const draftingIncident=!!incidentDraft&&tab==='incidents'
+  const displayedLocation=draftingIncident?incidentDraft?.location:pinned?.location
+  const displayedSelection=draftingIncident&&incidentDraft?.template&&incidentDraft.initialSelection===selected?null:selected
   useEffect(()=>{
     let mounted=true
     void readLocal().then(saved=>{
@@ -186,10 +191,22 @@ export default function App(){
       })}}
     })
   }
-  const createIncident=(incident:Incident)=>{
+  const startIncidentDraft=(template?:Pick<Incident,'type'>)=>{
     if(!ready||storageReadFailed)return
+    setPlacingIncident(false)
+    setIncidentDraft({...newIncidentDraft(cfg.incidentTypes,new Date(),template,draft),initialSelection:selected})
+  }
+  const editIncidentDraft=(patch:Partial<IncidentDraft>)=>setIncidentDraft(current=>current?{...current,...patch}:null)
+  const cancelIncidentDraft=()=>{setPlacingIncident(false);setIncidentDraft(null)}
+  const createIncident=(incident:Incident)=>{
+    if(!ready||storageReadFailed||!incidentDraft)return
+    const profile=cfg.incidentTypes.find(type=>type.id===incident.type)
+    if(!profile)return
+    changeAnalysisOrigin(incident.location)
+    cancelIncidentDraft()
     setFocused(incident.id)
     setData(prev=>({...prev,mapIncident:{id:incident.id},incidents:[incident,...prev.incidents]}))
+    applyProfile(profile)
   }
   const changeIncident=(id:string,update:IncidentChange)=>{
     if(!ready||storageReadFailed)return
@@ -229,6 +246,13 @@ export default function App(){
   }
   const placeIncident=(location:Coordinate,label='')=>{
     setPlacingIncident(false)
+    if(draftingIncident&&incidentDraft){
+      const newAddress=label||(equal(location,incidentDraft.location)?incidentDraft.address:'')
+      editIncidentDraft({location,address:newAddress})
+      select(location,newAddress)
+      setOpen(true)
+      return
+    }
     const newAddress=label||(equal(location,editableIncident?.location)?editableIncident?.address??'':'')
     changeAnalysisOrigin(location)
     setData(prev=>{
@@ -240,13 +264,12 @@ export default function App(){
     select(location,newAddress)
     setStatus(editableIncident?'Incidentlocatie verplaatst':'Incidentlocatie vastgezet')
   }
-  const toggleIncidentPlacement=()=>{
-    if(!placingIncident){
-      setTool(null)
-      if(matchMedia('(max-width: 929px)').matches)setOpen(false)
-    }
-    setPlacingIncident(!placingIncident)
+  const startIncidentPlacement=()=>{
+    setTool(null)
+    if(matchMedia('(max-width: 929px)').matches)setOpen(false)
+    setPlacingIncident(true)
   }
+  const toggleIncidentPlacement=()=>placingIncident?setPlacingIncident(false):startIncidentPlacement()
   useEffect(()=>{
     if(!placingIncident)return
     const cancel=(event:KeyboardEvent)=>{if(event.key==='Escape')setPlacingIncident(false)}
@@ -314,13 +337,13 @@ export default function App(){
   const incidentAnalysis=analysis&&equal(analysis.center,incidentPosition)?analysis:null
   const selectedWater=waterOverlay&&equal(waterOverlay.result.center,selected)?waterOverlay:null
   const analysisOverlay=useMemo(()=>{
-    if(!incidentAnalysis)return {ring:null,results:[]}
+    if(!incidentAnalysis||draftingIncident)return {ring:null,results:[]}
     const {attention,context}=summarizeEnvironment(incidentAnalysis)
     return {
       ring:{center:incidentAnalysis.center,radius:incidentAnalysis.radius,direction:incidentAnalysis.sector?.direction,angle:incidentAnalysis.sector?.angle},
       results:[...attention,...context].flatMap(group=>group.objects.slice(0,environmentMapCount(group,expandedMapGroups.includes(group.id)))),
     }
-  },[incidentAnalysis,expandedMapGroups])
+  },[incidentAnalysis,expandedMapGroups,draftingIncident])
   const revealEnvironmentMap=()=>{
     if(matchMedia('(max-width: 929px)').matches)setOpen(false)
   }
@@ -407,7 +430,7 @@ export default function App(){
     await persist.current
     await storeLocal(undefined)
     analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');resetWeatherRequest()
-    setData(initial);setFocused('');setPlacingIncident(false);setAreas([]);setAnalysis(null);setSelected(null);setAddress('');setWeather(null);mapApi?.clear();mapApi?.go(defaults.center,defaults.zoom)
+    setData(initial);setFocused('');cancelIncidentDraft();setAreas([]);setAnalysis(null);setSelected(null);setAddress('');setWeather(null);mapApi?.clear();mapApi?.go(defaults.center,defaults.zoom)
   }
   const snapshotWeather=editableIncident&&weather&&equal(weather.position,editableIncident.location)?weather:null
   const reportWeather=snapshotWeather&&!isStale(snapshotWeather.current,clock)?snapshotWeather:null
@@ -450,14 +473,14 @@ export default function App(){
           className={open&&id===tab?'active':''} onClick={()=>openTab(id)}><Icon size={20}/><span>{id==='environment'?'Omgeving':id==='areas'?'Gebieden':id==='weather'?'Weer':id==='complaints'?'Klachten':id==='sources'?'Bronnen':label}</span></button>)}
       </nav>
       <main className="map-region" aria-label="Operationele kaart">
-        {ready&&<MapPanel ref={setMapApi} config={cfg} selected={selected} onSelect={select} tool={tool}
-          incidentLocation={pinned?.location} onPlaceIncident={placingIncident?placeIncident:undefined}
-          samples={pinnedIncident?.samples} onSamplePopup={revealEnvironmentMap}
+        {ready&&<MapPanel ref={setMapApi} config={cfg} selected={displayedSelection} onSelect={select} tool={tool}
+          incidentLocation={displayedLocation??undefined} incidentPreview={draftingIncident} onPlaceIncident={placingIncident?placeIncident:undefined}
+          samples={draftingIncident?undefined:pinnedIncident?.samples} onSamplePopup={revealEnvironmentMap}
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
-          analysisAt={incidentAnalysis?.at} results={analysisOverlay.results} onEnvironmentPopup={revealEnvironmentMap}
+          analysisAt={draftingIncident?undefined:incidentAnalysis?.at} results={analysisOverlay.results} onEnvironmentPopup={revealEnvironmentMap}
           p2000Alerts={p2000Alerts} onP2000Popup={revealEnvironmentMap} attachP2000={alert=>void attachP2000(alert)}
-          canAttachP2000={!!editableIncident&&!storageReadFailed} p2000Attaching={p2000Attaching} p2000Stale={clock-p2000.updated>2*p2000Refresh}
-          facilityAttribution={incidentAnalysis?.results.some(item=>['schools','childcare','care'].includes(item.layerId))??false}
+          canAttachP2000={!!editableIncident&&!draftingIncident&&!storageReadFailed} p2000Attaching={p2000Attaching} p2000Stale={clock-p2000.updated>2*p2000Refresh}
+          facilityAttribution={!draftingIncident&&(incidentAnalysis?.results.some(item=>['schools','childcare','care'].includes(item.layerId))??false)}
           weather={windOn?[]:vectors} windField={windValues} windPaused={windPaused} stationMarker={stationMarker} vehicles={transit.vehicles} status={setStatus}
           waterOverlay={tab==='water'&&waterMode==='incident'?selectedWater:null}
           onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open}
@@ -476,17 +499,17 @@ export default function App(){
         </div>}
         {offline&&<div className="map-notice">Offline · kaartdiensten niet beschikbaar</div>}
         {!offline&&baseStatus&&baseStatus!=='Laden…'&&baseStatus!=='Beschikbaar'&&<div className="map-notice">Achtergrondkaart onbereikbaar <button onClick={()=>{setHealth({});setRetry(v=>v+1)}}>Opnieuw laden</button>{cfg.layers.some(l=>l.id==='osm')&&cfg.baseline!=='osm'&&<button onClick={()=>update({...cfg,baseline:'osm'})}>OpenStreetMap</button>}</div>}
-        <div className="map-breadcrumb"><MapPin size={14}/>{selected?(address||coordinateLabel(selected)):'Nederland · Utrecht'}</div>
+        <div className="map-breadcrumb"><MapPin size={14}/>{displayedSelection?(address||coordinateLabel(displayedSelection)):'Nederland · Utrecht'}</div>
         {ready&&<button className="incident-pin-control" aria-pressed={placingIncident}
-          title={pinned?'Incidentlocatie · '+coordinateLabel(pinned.location):'Plaats een incidentlocatie op de kaart'}
-          aria-label={placingIncident?'Plaatsen incidentlocatie annuleren':pinned?'Incidentlocatie verplaatsen':'Incidentlocatie plaatsen'}
+          title={displayedLocation?(draftingIncident?'Conceptlocatie':'Incidentlocatie')+' · '+coordinateLabel(displayedLocation):'Plaats een incidentlocatie op de kaart'}
+          aria-label={placingIncident?'Plaatsen incidentlocatie annuleren':displayedLocation?'Incidentlocatie verplaatsen':'Incidentlocatie plaatsen'}
           onClick={toggleIncidentPlacement}><MapPinPlus size={21}/><span>Incidentlocatie</span></button>}
         {placingIncident&&<div className="incident-placement">
           <strong>Tik op de kaart om de incidentlocatie vast te zetten.</strong>
-          {selected&&<button onClick={()=>placeIncident(selected,address)}>Gebruik geselecteerde locatie</button>}
+          {displayedSelection&&<button onClick={()=>placeIncident(displayedSelection,address)}>Gebruik geselecteerde locatie</button>}
         </div>}
         {tool&&<div className="drawing-banner"><span>{['line','polygon','distance','area','effect-polygon'].includes(tool)?'Tik op ieder punt en dubbeltik om af te ronden.':'Tik op de kaart om te tekenen.'}</span><button onClick={()=>setTool(null)}>Stoppen</button></div>}
-        {selected&&!open&&!tool&&!placingIncident&&<button className="selection-quick" onClick={()=>openTab('tools')}><MapPin size={16}/> Locatiegegevens</button>}
+        {displayedSelection&&!open&&!tool&&!placingIncident&&<button className="selection-quick" onClick={()=>openTab('tools')}><MapPin size={16}/> Locatiegegevens</button>}
       </main>
       {open&&<aside className="panel" aria-label={nav.find(([id])=>id===tab)?.[1]}>
         <div className="panel-head"><span className="panel-icon"><PanelIcon size={22}/></span>
@@ -518,7 +541,8 @@ export default function App(){
             offline={offline} alerts={p2000Alerts} status={p2000.status} updated={p2000.updated} clock={clock}
             filter={p2000Filter} setFilter={setP2000Filter} origin={incidentPosition} show={showP2000}
             active={storageReadFailed?null:editableIncident} attaching={p2000Attaching} attach={alert=>void attachP2000(alert)}/></>}
-          {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={draft?.location??null} address={draft?.address??''} onCreate={createIncident}
+          {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} draft={incidentDraft} onCreate={createIncident}
+            onStart={startIncidentDraft} onDraftChange={editIncidentDraft} onChooseLocation={startIncidentPlacement} onCancel={cancelIncidentDraft}
             change={changeIncident} weather={reportWeather} snapshotWeather={snapshotWeather} analysis={reportAnalysis} view={()=>mapApi?.center()} writable={ready&&!storageReadFailed}
             selected={selected} showSample={showSample}
             onFocus={incident=>{

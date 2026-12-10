@@ -35,6 +35,93 @@ async function localData(page:Page):Promise<LocalData|undefined>{
     })
   })
 }
+async function restoreLocalData(page:Page,data:LocalData,replaceConfig=false){
+  await page.getByRole('button',{name:'Beheer',exact:true}).click()
+  await page.getByLabel('Back-upbestand kiezen').evaluate((element,content)=>{
+    const transfer=new DataTransfer()
+    transfer.items.add(new File([content],'synthetisch.json',{type:'application/json'}))
+    Object.assign(element,{files:transfer.files})
+    element.dispatchEvent(new Event('change',{bubbles:true}))
+  },JSON.stringify({format:'ovd-od-local-backup',version:1,data}))
+  if(replaceConfig)await page.getByRole('checkbox',{name:'Ook instellingen vervangen',exact:true}).check()
+  await page.getByRole('button',{name:'Back-up toepassen'}).click()
+  await expect(page.getByText('Back-up lokaal verwerkt.')).toBeVisible()
+}
+test('incidentsjabloon gebruikt het huidige profiel en begint offline met een leeg dossier en een nieuwe kaartlocatie',async({page,context})=>{
+  const at='2026-03-01T10:00:00.000Z'
+  const source:Incident={id:'sjabloon-bron',number:'TEST-SJABLOON',date:'2026-03-01',start:'10:00',type:'incident-3',
+    location:[5.07,52.1],address:'Oud oefenadres',description:'Oude dossierbeschrijving',status:'Afgesloten',closed:at,archivedAt:at,
+    escalation:'Oude opschaling',organizations:'Oude organisatie',actions:'Oude handeling',observations:'Oude waarneming',
+    decisions:'Oude beslissing',concerns:'Oud aandachtspunt',checklist:['Controlepunt voor oefeningen'],
+    log:[{id:'oud-log',at,category:'Actie',text:'Oude logregel'}],handover:{text:'Oude overdracht',generatedAt:at,updatedAt:at}}
+  const active:Incident={...source,id:'ander-incident',number:'TEST-ACTIEF',type:'incident-0',status:'Open',closed:'',archivedAt:undefined,
+    location:[5.21,52.19],address:'Actief oefenadres',description:'Een apart actief dossier',checklist:[],log:[]}
+  const config={...defaults,incidentTypes:defaults.incidentTypes.map(profile=>profile.id===source.type?
+    {...profile,steps:['Controlepunt voor oefeningen'],layers:['quiet']}:profile),
+    layers:defaults.layers.map(layer=>layer.id==='quiet'?{...layer,active:false}:layer)}
+  await restoreLocalData(page,{config,incidents:[source,active],complaints:[]},true)
+  const incidents=page.getByRole('button',{name:'Incidenten',exact:true})
+  const description=page.getByRole('textbox',{name:'Omschrijving',exact:true})
+  const openTemplate=async()=>{
+    await page.getByText('Dossierbeheer',{exact:true}).click()
+    await page.getByRole('button',{name:'Gebruik als sjabloon'}).click()
+  }
+  await incidents.click()
+  await page.getByRole('button',{name:/TEST-ACTIEF/}).click()
+  await openTemplate()
+  await page.getByRole('button',{name:'Concept annuleren'}).click()
+  const pin=page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})
+  await expect(pin).toHaveAttribute('title',/Incidentlocatie · 52\.19000, 5\.21000/)
+  await page.getByRole('button',{name:'Alle incidenten',exact:true}).click()
+  await page.getByRole('button',{name:'Archief (1)',exact:true}).click()
+  await page.getByRole('button',{name:/TEST-SJABLOON/}).click()
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true)
+  await context.setOffline(true)
+  await openTemplate()
+  await expect(page.getByRole('heading',{name:'Nieuw incident vanuit sjabloon'})).toBeVisible()
+  await expect(page.getByRole('combobox',{name:'Incidenttype',exact:true})).toHaveValue('incident-3')
+  await expect(page.getByLabel('Adres',{exact:true})).toBeEmpty()
+  await expect(description).toBeEmpty()
+  await expect(page.getByLabel('Datum',{exact:true})).not.toHaveValue(source.date)
+  const register=page.getByRole('button',{name:'Incident registreren'})
+  await expect(register).toBeDisabled()
+  await page.getByText('Checklist voor het nieuwe incident',{exact:true}).click()
+  await expect(page.getByText('Controlepunt voor oefeningen',{exact:true})).toBeVisible()
+  await page.getByRole('button',{name:'Kies locatie op de kaart',exact:true}).click()
+  const useLocation=page.getByRole('button',{name:'Gebruik geselecteerde locatie',exact:true})
+  await expect(useLocation).toHaveCount(0)
+  const search=page.getByLabel('Zoek adres, postcode of coördinaten')
+  await search.fill('52.25, 5.31')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await useLocation.click()
+  await expect(register).toBeEnabled()
+  await expect(pin).toHaveAttribute('title',/Conceptlocatie · 52\.25000, 5\.31000/)
+  await description.fill('Nieuwe oefenregistratie')
+  await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
+  await incidents.click()
+  await expect(description).toHaveValue('Nieuwe oefenregistratie')
+  await expect.poll(async()=>(await localData(page))?.mapIncident).toEqual({id:active.id})
+  expect((await localData(page))?.config.layers.find(layer=>layer.id==='quiet')?.active).toBe(false)
+  await register.click()
+  await expect(pin).toHaveAttribute('title',/Incidentlocatie · 52\.25000, 5\.31000/)
+  await page.getByRole('button',{name:'Gegevens',exact:true}).click()
+  await expect(page.getByRole('combobox',{name:'Status',exact:true})).toHaveValue('Open')
+  await expect(page.getByRole('checkbox',{name:'Controlepunt voor oefeningen'})).not.toBeChecked()
+  await expect(page.getByRole('button',{name:'Logboek (0)',exact:true})).toBeVisible()
+  const expected={type:source.type,status:'Open',location:[5.31,52.25],description:'Nieuwe oefenregistratie',checklist:[],log:[],
+    organizations:'',actions:'',observations:'',decisions:'',concerns:''}
+  await expect.poll(async()=>(await localData(page))?.incidents[0]).toMatchObject(expected)
+  const stored=await localData(page)
+  expect(stored?.incidents.find(incident=>incident.id===source.id)).toEqual(source)
+  expect(stored?.incidents[0].handover).toBeUndefined()
+  expect(stored?.incidents[0].archivedAt).toBeUndefined()
+  expect(stored?.config.layers.find(layer=>layer.id==='quiet')?.active).toBe(true)
+  await page.reload()
+  expect(await page.evaluate(()=>fetch('build-info.json?template-offline='+Date.now(),{cache:'no-store'}).then(()=>true,()=>false))).toBe(false)
+  await incidents.click()
+  await page.getByRole('button',{name:'Gegevens',exact:true}).click()
+  await expect(description).toHaveValue('Nieuwe oefenregistratie')
+})
 test('incidentarchief houdt het volledige dossier offline leesbaar en herstelt de incidentlocatie',async({page,context})=>{
   const at='2026-03-01T10:00:00.000Z'
   const legacy:Incident={id:'test-archief',number:'TEST-ARCHIEF',date:'2026-03-01',start:'10:00',type:'incident-0',
@@ -54,15 +141,7 @@ test('incidentarchief houdt het volledige dossier offline leesbaar en herstelt d
       {id:'monster-log',at,category:'Monsterneming',text:'Testmonster toegevoegd',sampleId:'monster'},
       {id:'opname-log',at,category:'Waarneming',text:'Bronmomentopname vastgelegd',snapshotId:'opname'}],
   }
-  await page.getByRole('button',{name:'Beheer',exact:true}).click()
-  await page.getByLabel('Back-upbestand kiezen').evaluate((element,content)=>{
-    const transfer=new DataTransfer()
-    transfer.items.add(new File([content],'synthetisch-archief.json',{type:'application/json'}))
-    Object.assign(element,{files:transfer.files})
-    element.dispatchEvent(new Event('change',{bubbles:true}))
-  },JSON.stringify({format:'ovd-od-local-backup',version:1,data:{config:defaults,incidents:[full,other],complaints:[]}}))
-  await page.getByRole('button',{name:'Back-up toepassen'}).click()
-  await expect(page.getByText('Back-up lokaal verwerkt.')).toBeVisible()
+  await restoreLocalData(page,{config:defaults,incidents:[full,other],complaints:[]})
 
   const incidents=page.getByRole('button',{name:'Incidenten',exact:true})
   const search=page.getByRole('searchbox',{name:'Doorzoek incidenten'})
