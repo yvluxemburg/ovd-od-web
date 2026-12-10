@@ -7,3 +7,5 @@ Overbrengen verloopt via Beheer → Lokale back-up. De import valideert het best
 De geautomatiseerde isolatieproef gebruikt synthetische gegevens volgens het 2.0-schema. Fysieke 2.0-installaties, zeer grote dossiers, onderbroken upgrades en meerdere gelijktijdige schrijvende tabs vragen aanvullende acceptatie.
 
 DEV.2 voegt optionele velden toe aan een incident en een optionele actie-ID aan het logboek. Oude dossiers openen zonder omzetting in dezelfde database. Nieuwe back-ups valideren actievelden, verwijzingen en concepttekst. De rollback-compatibiliteitsindicator staat op 2, zodat oudere artifacts een dossier met de nieuwe werkruimte niet opnieuw beheren.
+
+DEV.3 voegt een optionele lijst met bronmomentopnamen en verwijzingen vanuit het logboek en SITRAP toe. Bestaande dossiers hebben die velden bij opening niet nodig. Back-ups valideren de opname en de verwijzingen. Het IndexedDB-schema blijft versie 1. De rollback-compatibiliteitsindicator is verhoogd naar 3.

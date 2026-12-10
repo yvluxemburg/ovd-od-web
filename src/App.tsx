@@ -371,7 +371,8 @@ export default function App(){
     analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');resetWeatherRequest()
     setData(initial);setFocused('');setPlacingIncident(false);setAreas([]);setAnalysis(null);setSelected(null);setAddress('');setWeather(null);mapApi?.clear();mapApi?.go(defaults.center,defaults.zoom)
   }
-  const reportWeather=active&&weather&&equal(weather.position,active.location)&&!isStale(weather.current,clock)?weather:null
+  const snapshotWeather=active&&weather&&equal(weather.position,active.location)?weather:null
+  const reportWeather=snapshotWeather&&!isStale(snapshotWeather.current,clock)?snapshotWeather:null
   const reportAnalysis=active&&analysis&&equal(analysis.center,active.location)?analysis:null
   const pdf=async()=>{
     if(!active)return
@@ -479,7 +480,7 @@ export default function App(){
             filter={p2000Filter} setFilter={setP2000Filter} origin={incidentPosition} show={showP2000}
             active={active} attaching={p2000Attaching} attach={alert=>void attachP2000(alert)}/></>}
           {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={draft?.location??null} address={draft?.address??''} onSave={saveIncident}
-            change={changeIncident} weather={reportWeather} analysis={reportAnalysis} writable={!storageReadFailed}
+            change={changeIncident} weather={reportWeather} snapshotWeather={snapshotWeather} analysis={reportAnalysis} view={()=>mapApi?.center()} writable={!storageReadFailed}
             onFocus={incident=>{focusIncident(incident);const profile=cfg.incidentTypes.find(type=>type.id===incident?.type);if(profile)applyProfile(profile)}} onProfile={applyProfile}
             onWeather={()=>{if(active){go(active.location,active.address);showWeather(active.location)}}} onReport={()=>openTab('reports')}
             overview={openLog=>active&&<><IncidentOverview key={active.id+':'+active.location.join(',')} incident={active} config={cfg} clock={clock}

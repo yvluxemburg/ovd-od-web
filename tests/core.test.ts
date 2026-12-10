@@ -1,7 +1,8 @@
 import {describe,expect,it} from 'vitest'
 import {defaults,updateCatalog,validateConfig,safeUrl} from '../src/config'
 import {combineBackup,makeBackup,parseBackup} from '../src/features/settings/backup'
-import {csv,reportRows} from '../src/features/reports'
+import {csv,reportGeo,reportRows} from '../src/features/reports'
+import {createSnapshot,recordSnapshot,savedPointCount,snapshotAnalysisSummary,snapshotGeo,validSnapshot} from '../src/features/incidents/incidentSnapshots'
 import {openActions,recordAction,sitrepText,type ActionInput} from '../src/features/incidents/incidentWork'
 import type {Incident} from '../src/storage'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
@@ -46,6 +47,38 @@ describe('incidentwerkruimte',()=>{
     expect(parseBackup(backup).incidents[0]).toEqual(full)
     expect(reportRows(defaults,full,null,null)).toContainEqual(['SITRAP-concept',at])
     expect(()=>parseBackup({...backup,data:{...backup.data,incidents:[{...full,actionItems:[]}]}})).toThrow(/ongeldige testregistraties/)
+  })
+  it('bevriest de juiste locatie, bronstanden en representatieve analysepunten zonder ruwe geometrie',()=>{
+    const position=legacy.location
+    const weather={position,received:at,current:{at:'2026-03-01T07:00:00Z',speed:14,gust:20,direction:270,temperature:10,rain:0,humidity:77},hours:[]}
+    const analysis:Analysis={center:position,radius:500,at,coverage:[{layerId:'schools',source:'Voorbeeldbron',status:'Deelresultaat',coverage:'partial'}],
+      results:Array.from({length:15},(_,index)=>({layerId:'schools',type:'School',name:'Testschool '+index,position,meters:20-index,
+        source:'Voorbeeldbron',updated:'Onbekend',geometry:{type:'Polygon',coordinates:[]}}))}
+    const snapshot=createSnapshot(legacy,{id:'moment-a',at,label:'  Eerste beeld ',config:defaults,weather,analysis})
+    weather.current.speed=50
+    analysis.coverage[0].status='Nieuwe status'
+    analysis.results[14].position=[6,53]
+    expect(snapshot.weather).toMatchObject({staleAtCapture:true,current:{speed:14}})
+    expect(snapshot.analysis?.coverage[0].status).toBe('Deelresultaat')
+    expect(snapshotAnalysisSummary(snapshot.analysis!)).toContain('beperkte brondekking')
+    const unavailable={...snapshot.analysis!,total:0,categories:[],coverage:[{...analysis.coverage[0],coverage:'unavailable' as const}]}
+    expect(snapshotAnalysisSummary(unavailable)).toBe('Geen bruikbare bronselectie vastgelegd.')
+    expect(savedPointCount(snapshot.analysis!)).toBe(12)
+    expect(snapshot.analysis?.categories[0].points[0]).toMatchObject({name:'Testschool 14',position})
+    expect(snapshot.analysis?.categories[0].points[0]).not.toHaveProperty('geometry')
+    expect(validSnapshot(snapshot)).toBe(true)
+    expect(snapshotGeo(snapshot).features).toHaveLength(14)
+    const recorded=recordSnapshot(legacy,snapshot,'log-moment')
+    expect(recorded.log[0]).toMatchObject({snapshotId:'moment-a',text:'Bronmomentopname vastgelegd · Eerste beeld'})
+    expect(reportGeo(recorded,null).features).toHaveLength(15)
+    expect(reportRows(defaults,recorded,null,null)).toContainEqual(['Historische bronmomentopnamen'])
+    const backup=makeBackup({config:defaults,incidents:[recorded],complaints:[]})
+    expect(parseBackup(backup).incidents[0].snapshots).toEqual([snapshot])
+    expect(()=>parseBackup({...backup,data:{...backup.data,incidents:[{...recorded,snapshots:[]}]}})).toThrow(/ongeldige testregistraties/)
+    const elsewhere=createSnapshot({...legacy,location:[5.3,52.3]},{id:'moment-b',at,label:'',config:defaults,weather,analysis})
+    expect(elsewhere.weather).toBeUndefined()
+    expect(elsewhere.analysis).toBeUndefined()
+    expect(recordSnapshot(legacy,elsewhere,'log-b')).toBe(legacy)
   })
 })
 describe('coördinaten en indicatieve gebieden',()=>{

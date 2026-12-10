@@ -2,6 +2,7 @@ import {updateCatalog,validateConfig,type Coordinate} from '../../config'
 import type {LocalData} from '../../storage'
 import {p2000Services} from '../../services/p2000'
 import {actionLimit,actionPriorities,actionStatuses,bobFields,sitrepLimit,validActionDeadline} from '../incidents/incidentWork'
+import {snapshotLimit,validSnapshot} from '../incidents/incidentSnapshots'
 
 export const maximumBackupBytes=12_000_000
 export const makeBackup=(data:LocalData)=>({format:'ovd-od-local-backup',version:1,savedAt:new Date().toISOString(),data})
@@ -41,11 +42,14 @@ const actionItem=(row:Record<string,unknown>)=>bounded(row.title,180)&&!!row.tit
   (row.status==='Afgerond'?timestamp(row.completedAt):row.completedAt===undefined)
 function validIncidentWork(item:Record<string,unknown>){
   if(item.actionItems!==undefined&&!items(item.actionItems,actionItem,actionLimit))return false
+  if(item.snapshots!==undefined&&!items(item.snapshots,validSnapshot,snapshotLimit))return false
   const actionIds=new Set(item.actionItems?.map(action=>action.id))
+  const snapshotIds=new Set(item.snapshots?.map(snapshot=>snapshot.id))
+  const snapshotReference=(value:unknown)=>value===undefined||id(value)&&snapshotIds.has(value)
   return items(item.log,entry=>fields(entry,['at','category','text'])&&(entry.correctionOf===undefined||id(entry.correctionOf))&&
-    (entry.actionItemId===undefined||id(entry.actionItemId)&&actionIds.has(entry.actionItemId)))&&
+    (entry.actionItemId===undefined||id(entry.actionItemId)&&actionIds.has(entry.actionItemId))&&snapshotReference(entry.snapshotId))&&
     (item.bob===undefined||object(item.bob)&&Object.entries(item.bob).every(([key,value])=>bobFields.some(([known])=>known===key)&&bounded(value,4000)))&&
-    (item.sitrep===undefined||object(item.sitrep)&&bounded(item.sitrep.text,sitrepLimit)&&timestamp(item.sitrep.generatedAt)&&timestamp(item.sitrep.updatedAt))
+    (item.sitrep===undefined||object(item.sitrep)&&bounded(item.sitrep.text,sitrepLimit)&&timestamp(item.sitrep.generatedAt)&&timestamp(item.sitrep.updatedAt)&&snapshotReference(item.sitrep.snapshotId))
 }
 
 export function parseBackup(value:unknown):LocalData{

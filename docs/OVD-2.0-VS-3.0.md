@@ -9,4 +9,5 @@
 | Beveiliging | Cacheprefix kon meerdere projectpaden treffen | Eigen cacheprefix voor DEV, test en productie | Serviceworker en Cache Storage. |
 | Deployment | Main publiceert naar één Pages-project | Main publiceert DEV. Aparte publicatie en rollback na beoordeling | GitHub-instellingen en [teststatus](REGRESSION-TEST-REPORT.md). |
 | Incidentwerk | Vrije tekst voor handelingen en besluiten | Afzonderlijke acties met status en logboek, BOB en een bewerkbaar SITRAP. Vrije tekst blijft beschikbaar. | Unit voor oude dossiers en rapportage. Browserproef voor aanmaken, afronden en offline hervatten. |
+| Bronhistorie | Modelweer en omgevingsanalyse zijn beschikbaar in de huidige sessie | Expliciet bewaarde historische momentopnamen per incident met modeltijd, brondekking en kaartinstellingen, ook offline | Vergelijk een historisch windresultaat vóór en na een nieuwe bronopvraag. |
 | Performance | [Referenties](PERFORMANCE-BENCHMARKS.md) | Geen vergelijkende veldmeting | Geen gemeten veldwinst geclaimd. |
