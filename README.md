@@ -1,6 +1,6 @@
-# OvD-OD 2.0
+# OvD-OD 3.0 · ontwikkeling
 
-Nederlandstalige PWA voor de operationele omgevingskaart en lokale demonstratieregistratie. De applicatie opent rond Utrecht. De productieversie draait statisch op GitHub Pages of iedere andere HTTPS-host.
+Nederlandstalige PWA voor de operationele omgevingskaart en lokale demonstratieregistratie. De applicatie opent rond Utrecht. Actuele status en resterend werk staan in het [implementatierapport](docs/OVD-3.0-IMPLEMENTATION-REPORT.md).
 
 ## Lokaal starten
 
@@ -32,9 +32,12 @@ Op Windows is een geïnstalleerde Edge bruikbaar met `$env:OVD_TEST_BROWSER='mse
 
 ## Publiceren
 
-De [Pages-handleiding](docs/github-pages.md) bevat de instelstappen. Deze werkmap is zonder Git-remote aangeleverd. Er is geen publieke deployment of URL vastgesteld.
+[OvD-OD DEV](https://yvluxemburg.github.io/ovd-od-web/) volgt de ontwikkelbranch main. De afzonderlijke [productierepository](https://github.com/yvluxemburg/ovd-od-production) publiceert een gecontroleerd artifact na handmatige goedkeuring. Zie het [releaseproces](docs/RELEASE-PROCESS.md) en de [omgevingen](docs/ENVIRONMENTS.md).
 
 ## Documentatie
+
+- [2.0-nulmeting](docs/OVD-2.0-BASELINE.md), [beschermd register](docs/FUNCTIONALITY-REGISTER.md) en [gap-analyse](docs/OVD-3.0-GAP-ANALYSIS.md)
+- [Architectuur](docs/ARCHITECTURE.md), [testen](docs/TESTING.md) en [migratie](docs/DATA-MIGRATION-REPORT.md)
 
 - [Gebruikershandleiding en functies](docs/gebruik.md)
 - [Beheer en architectuur](docs/beheer.md)

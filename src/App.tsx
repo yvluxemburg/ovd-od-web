@@ -1,5 +1,6 @@
 import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe2,Layers3,MapPin,MapPinPlus,Pause,Play,Radio,ScanLine,Settings2,ShieldCheck,Wind,X} from 'lucide-react'
 import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
+import {buildInfo} from './environment'
 import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type Profile} from './config'
 import {Field,Empty,Notice,ActionRow} from './components/common'
 import {MapPanel,type Area,type MapApi,type Tool} from './features/map/MapPanel'
@@ -9,6 +10,8 @@ import {IncidentPanel} from './features/incidents/IncidentPanel'
 import {IncidentOverview} from './features/incidents/IncidentOverview'
 import {ComplaintPanel} from './features/complaints/ComplaintPanel'
 import {SettingsPanel} from './features/settings/SettingsPanel'
+import {BackupPanel} from './features/settings/BackupPanel'
+import {combineBackup} from './features/settings/backup'
 import {WeatherPanel,WindScale,windSpeed} from './features/weather/WeatherPanel'
 import {fetchWindGrid,type WindGrid} from './features/weather/windField'
 import {AirPanel} from './features/AirPanel'
@@ -41,6 +44,8 @@ export default function App(){
   const [data,setData]=useState(initial)
   const [ready,setReady]=useState(false)
   const [storageFailed,setStorageFailed]=useState(false)
+  const [storageReadFailed,setStorageReadFailed]=useState(false)
+  const [settingsRevision,setSettingsRevision]=useState(0)
   const [offlineReady,setOfflineReady]=useState(false)
   const [offline,setOffline]=useState(!navigator.onLine)
   const transit=useTransit(offline)
@@ -122,12 +127,13 @@ export default function App(){
     void readLocal().then(saved=>{
       if(!mounted||!saved)return
       const validated=validateConfig(saved.config)
+      if(!Array.isArray(saved.incidents)||!Array.isArray(saved.complaints))throw Error('Ongeldige opgeslagen registraties.')
       const config=updateCatalog(validated)
       const valid={...saved,config}
       if(config===validated)skipSave.current=valid
       setData(valid);setCenter(config.center)
       if(saved.mapIncident&&'id' in saved.mapIncident)setFocused(saved.mapIncident.id)
-    }).catch(()=>{if(mounted)setStorageFailed(true)}).finally(()=>{if(mounted)setReady(true)})
+    }).catch(()=>{if(mounted){setStorageFailed(true);setStorageReadFailed(true)}}).finally(()=>{if(mounted)setReady(true)})
     const check=()=>setOffline(!navigator.onLine)
     const media=matchMedia('(prefers-color-scheme: dark)')
     const theme=()=>setSystemDark(media.matches)
@@ -140,9 +146,9 @@ export default function App(){
     return ()=>{mounted=false;clearInterval(timer);window.removeEventListener('online',check);window.removeEventListener('offline',check);media.removeEventListener('change',theme);weatherJob.current?.abort();analysisJob.current?.abort();p2000Job.current?.abort()}
   },[])
   useEffect(()=>{
-    if(!ready||data===initial||skipSave.current===data)return
+    if(!ready||storageReadFailed||data===initial||skipSave.current===data)return
     persist.current=persist.current.catch(()=>{}).then(()=>storeLocal(data)).then(()=>setStorageFailed(false)).catch(()=>setStorageFailed(true))
-  },[ready,data])
+  },[ready,data,storageReadFailed])
   useEffect(()=>{
     if(!status)return
     const id=setTimeout(()=>setStatus(''),5500)
@@ -156,6 +162,15 @@ export default function App(){
   }
   const go=(position:Coordinate,label='',zoom=15)=>{select(position,label);mapApi?.go(position,zoom)}
   const update=(config:Config)=>setData(prev=>({...prev,config}))
+  const restoreBackup=async(backup:LocalData,replaceConfig:boolean)=>{
+    if(!ready||storageReadFailed)throw Error('Bestaande opslag kon niet worden gecontroleerd. De import is gestopt.')
+    await persist.current
+    const restored=combineBackup((await readLocal())??data,backup,replaceConfig)
+    await storeLocal(restored)
+    skipSave.current=restored
+    setData(restored)
+    if(replaceConfig)setSettingsRevision(revision=>revision+1)
+  }
   const applyProfile=(profile:Profile)=>{
     setData(prev=>{
       let count=prev.config.layers.filter(l=>!l.base&&l.active).length
@@ -369,9 +384,20 @@ export default function App(){
     <header className="topbar">
       <button className="brand" onClick={()=>{setOpen(false);setPlacingIncident(false);mapApi?.go(cfg.center,cfg.zoom)}} aria-label="Naar de overzichtskaart">
         {cfg.logo?<img src={cfg.logo} alt=""/>:<span className="brandmark"><Compass size={24}/></span>}
-        <span><strong>{cfg.name}</strong><small>Operationele omgevingskaart</small></span>
+        <span><strong>{cfg.name==='OvD-OD'?buildInfo.name:cfg.name+(buildInfo.environment==='development'?' DEV':'')}</strong><small>Operationele omgevingskaart</small></span>
       </button>
-      <div className="top-meta"><span className="demo"><ShieldCheck size={15}/> Demonstratie</span>
+      <div className="top-meta">
+        {buildInfo.environment!=='production'&&<details className="build-meta">
+          <summary>{buildInfo.environment==='development'?'DEVELOPMENT':'TEST'}</summary>
+          <div className="build-details">
+            <strong>Versie {buildInfo.version}</strong>
+            <span>Build {buildInfo.buildId}</span>
+            <span>Commit {buildInfo.commit.slice(0,12)}</span>
+            <span>{new Date(buildInfo.builtAt).toLocaleString('nl-NL',{timeZone:'Europe/Amsterdam'})}</span>
+            <span>Publieke demonstratie</span>
+          </div>
+        </details>}
+        {buildInfo.environment==='production'&&<span className="demo"><ShieldCheck size={15}/> Demonstratie</span>}
         <span className={'connection '+(offline?'offline':'')}><i/>{offline?'Offline':'Online'}</span>
       </div>
     </header>
@@ -486,10 +512,14 @@ export default function App(){
             {resources.map(([label,url])=><a className="source-row" key={url} href={url} target="_blank" rel="noreferrer"><BookOpen size={16}/>{label}</a>)}
             <button onClick={openP2000}>Open openbare P2000-meldingen</button>
             <p className="help">AIS en ADS-B zijn beschikbaar als externe informatievoorziening voor zover gekoppeld.</p></>}
-          {tab==='settings'&&<SettingsPanel config={cfg} map={mapApi} offlineReady={offlineReady} save={config=>{
+          {tab==='settings'&&<>
+            {storageReadFailed&&<Notice>De bestaande browseropslag kon niet worden gelezen. Wijzigingen worden niet opgeslagen.</Notice>}
+            <SettingsPanel key={settingsRevision} config={cfg} map={mapApi} offlineReady={offlineReady} save={config=>{
             if(!equal(config.center,cfg.center)||config.zoom!==cfg.zoom)mapApi?.go(config.center,config.zoom)
             update(updateCatalog(config))
-          }} erase={clearLocal}/>}
+          }} erase={clearLocal}/>
+            <BackupPanel data={data} restore={restoreBackup}/>
+          </>}
         </div>
         {tab==='layers'&&<div className="panel-foot"><Database size={15}/><span>Openbare databronnen</span><button className="plain link" onClick={()=>openTab('sources')}>Bekijk bronnen</button></div>}
       </aside>}

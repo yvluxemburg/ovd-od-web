@@ -1,0 +1,11 @@
+# Vergelijking 2.0 en 3.0-dev
+
+| Onderdeel | OvD-OD 2.0 | 3.0-dev fundament | Verificatie |
+| --- | --- | --- | --- |
+| Kaart en primaire processen | OpenLayers en operationele panelen | Kaart en bediening behouden | Bestaande browserregressies. |
+| Omgevingsherkenning | Eén productnaam en Pages-site | DEV-badge met buildgegevens, productie-PWA met eigen identiteit | Manifesten, build-info en browsertest. |
+| Opslag | IndexedDB v1 per pad | DEV hergebruikt 2.0-opslag. Productie gebruikt een aparte database. Handmatige back-up met beperkte import. | Synthetische oude browsergegevens en twee builds onder één origin. |
+| Betrouwbaarheid | Geen bescherming tegen wegschrijven na mislukte startlezing | Opslagwijzigingen worden na een leesfout niet automatisch opgeslagen | App-guard en regressiecontrole. |
+| Beveiliging | Cacheprefix kon meerdere projectpaden treffen | Eigen cacheprefix voor DEV, test en productie | Serviceworker en Cache Storage. |
+| Deployment | Main publiceert naar één Pages-project | Main publiceert DEV. Aparte publicatie en rollback na beoordeling | GitHub-instellingen en [teststatus](REGRESSION-TEST-REPORT.md). |
+| Performance | [Referenties](PERFORMANCE-BENCHMARKS.md) | Geen vergelijkende veldmeting | Geen gemeten veldwinst geclaimd. |

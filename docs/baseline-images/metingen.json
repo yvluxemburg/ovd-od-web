@@ -1,0 +1,34 @@
+[
+  {
+    "name": "telefoon-portret",
+    "width": 390,
+    "height": 844,
+    "mapMs": 2805,
+    "requests": 17,
+    "heapBytes": 5974236
+  },
+  {
+    "name": "telefoon-landschap",
+    "width": 844,
+    "height": 390,
+    "mapMs": 4468,
+    "requests": 17,
+    "heapBytes": 5246652
+  },
+  {
+    "name": "tablet",
+    "width": 768,
+    "height": 1024,
+    "mapMs": 1607,
+    "requests": 9,
+    "heapBytes": 5185180
+  },
+  {
+    "name": "desktop",
+    "width": 1366,
+    "height": 768,
+    "mapMs": 619,
+    "requests": 9,
+    "heapBytes": 5925300
+  }
+]

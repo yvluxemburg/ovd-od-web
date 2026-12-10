@@ -1,4 +1,6 @@
-const storageKey='ovd-od-push-device'
+import {namespaces} from '../environment'
+
+const storageKey=namespaces.push
 const configuredUrl=import.meta.env.VITE_PUSH_URL
 export const pushApi=(()=>{
   if(typeof configuredUrl!=='string'||!configuredUrl)return null

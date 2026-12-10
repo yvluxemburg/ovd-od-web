@@ -1,6 +1,6 @@
 {
   "name": "ovd-od-web",
-  "version": "2.0.0",
+  "version": "3.0.0-dev.1",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.25.0",
@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run tests/core.test.ts && node --test tests/push.test.mjs",
+    "test": "vitest run tests/core.test.ts && node --test tests/push.test.mjs tests/release.test.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {

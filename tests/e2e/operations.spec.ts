@@ -2,13 +2,30 @@ import {expect,test,type Page} from '@playwright/test'
 test.beforeEach(async({page})=>{
   // Deterministic browser checks. The public services are verified separately.
   await page.context().route('https://**',route=>route.abort())
-  await page.goto('/ovd-od/')
+  await page.goto('./')
   await expect(page.getByLabel('Interactieve kaart')).toBeVisible()
 })
 async function pinSelection(page:Page){
   await page.getByRole('button',{name:'Incidentlocatie plaatsen',exact:true}).click()
   await page.getByRole('button',{name:'Gebruik geselecteerde locatie',exact:true}).click()
 }
+test('landschapsweergave houdt zoom en incidentmarkering vrij',async({page},testInfo)=>{
+  test.skip(testInfo.project.name!=='desktop','Landschapsmeting via afzonderlijk viewport.')
+  await page.setViewportSize({width:844,height:390})
+  const close=page.getByRole('button',{name:'Paneel sluiten',exact:true})
+  if(await close.isVisible())await close.click()
+  await page.getByRole('button',{name:'Inzoomen',exact:true}).click()
+  await page.getByRole('button',{name:'Uitzoomen',exact:true}).click()
+  const incident=page.getByRole('button',{name:'Incidentlocatie plaatsen',exact:true})
+  const controls=page.locator('.map-controls')
+  const [a,b]=await Promise.all([incident.boundingBox(),controls.boundingBox()])
+  expect(a).not.toBeNull()
+  expect(b).not.toBeNull()
+  if(!a||!b)throw Error('Kaartknoppen zijn niet beschikbaar.')
+  expect(b.y+b.height).toBeLessThan(a.y)
+  await incident.click()
+  await expect(page.getByText('Tik op de kaart om de incidentlocatie vast te zetten.')).toBeVisible()
+})
 test('ODU-asbestdaken tonen dakcategorie en adres bij een tik',async({page},testInfo)=>{
   let detailRequests=0
   await page.route('https://geo.odu.nl/arcgis/rest/services/Hosted/Asbest/FeatureServer/0/query?**',route=>{

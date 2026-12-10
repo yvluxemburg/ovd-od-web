@@ -1,0 +1,87 @@
+name: Prepare stable release candidate
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stabiele SemVer voor het te testen artifact
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency: ovd-stable-candidate
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    env:
+      OVD_ENVIRONMENT: production
+      OVD_VERSION: ${{ inputs.version }}
+      OVD_COMMIT: ${{ github.sha }}
+      OVD_BUILD_ID: ${{ github.run_id }}.${{ github.run_attempt }}
+      VITE_TRANSIT_URL: ${{ vars.VITE_TRANSIT_URL }}
+      OVD_TEST_PATH: /ovd-od-production/
+      OVD_TEST_BROWSER: chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level high
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - name: Build and verify the production site
+        run: |
+          pnpm build
+          test -s "docs/releases/$OVD_VERSION.md"
+          cp "docs/releases/$OVD_VERSION.md" dist/release-notes.md
+          node scripts/validate-release.mjs dist "$OVD_VERSION"
+          pnpm test:e2e
+      - name: Verify isolation and legacy data alongside the exact production artifact
+        run: |
+          OVD_ENVIRONMENT=development OVD_VERSION=3.0.0-dev.1 pnpm build --outDir "$RUNNER_TEMP/ovd-dev"
+          OVD_TEST_PATH=/ovd-od-web/ OVD_TEST_DIST="$RUNNER_TEMP/ovd-dev" OVD_TEST_OTHER_DIST=dist \
+            pnpm test:e2e --project=desktop tests/e2e/environments.spec.ts
+      - name: Archive the tested site
+        run: |
+          tar -czf ovd-site.tgz -C dist .
+          sha256sum ovd-site.tgz > ovd-site.sha256
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: ovd-site.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-production-site
+          path: |
+            ovd-site.tgz
+            ovd-site.sha256
+            dist/release-notes.md
+          if-no-files-found: error
+  retain:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OVD_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-production-site
+      - name: Retain the tested and attested artifact in the development repository
+        run: |
+          sha256sum --check ovd-site.sha256
+          gh release create "candidate-v$OVD_VERSION" ovd-site.tgz ovd-site.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Gecontroleerd artifact $OVD_VERSION" --notes-file dist/release-notes.md

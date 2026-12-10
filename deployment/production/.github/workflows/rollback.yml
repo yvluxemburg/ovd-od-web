@@ -1,0 +1,20 @@
+name: Rollback production release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Eerder succesvol gepubliceerde stabiele versie
+        required: true
+        type: string
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+jobs:
+  rollback:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/publish.yml
+    with:
+      version: ${{ inputs.version }}
+      mode: rollback
+      first_release: false
