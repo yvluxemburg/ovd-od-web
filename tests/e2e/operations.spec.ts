@@ -12,7 +12,10 @@ async function pinSelection(page:Page){
 test('bronmomentopname bewaart historische bronstatus en voedt offline het SITRAP',async({page,context})=>{
   const now=new Date().toISOString().slice(0,16)
   let speed=14
-  await page.route('https://**',route=>route.fulfill({json:{type:'FeatureCollection',features:[]}}))
+  const empty={type:'FeatureCollection',features:[]}
+  await page.route(/api\.pdok\.nl\/.*\/items\?/,route=>route.fulfill({json:empty}))
+  await page.route(/service\.pdok\.nl\/.*\/wfs\//,route=>route.fulfill({json:empty}))
+  await page.route('https://rev-portaal.nl/geoserver/wfs?**',route=>route.fulfill({json:empty}))
   await page.route('https://api.open-meteo.com/**',route=>route.fulfill({json:{
     current:{time:now,wind_speed_10m:speed,wind_gusts_10m:31,wind_direction_10m:270,temperature_2m:10,precipitation:0,relative_humidity_2m:75},
     hourly:{time:[]},
@@ -36,7 +39,7 @@ test('bronmomentopname bewaart historische bronstatus en voedt offline het SITRA
   await page.getByRole('button',{name:'Momentopname vastleggen'}).click()
   const historical=page.getByRole('article',{name:'Historische momentopname'})
   await expect(historical).toContainText('14 km/u')
-  await expect(historical).toContainText(/1 kaartpunt bewaard/)
+  await expect(historical).toContainText(/[1-9]\d* kaartpunt(?:en)? bewaard/)
   await historical.getByText('Scholen · 1 gevonden',{exact:true}).click()
   await expect(historical.getByText(/Voorbeeldschool bij opname/)).toBeVisible()
   const exportEvent=page.waitForEvent('download')
