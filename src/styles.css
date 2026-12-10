@@ -183,6 +183,9 @@ button.plain{border-color:transparent;background:transparent}.plain:hover{backgr
 .segmented button{flex:1;border:0}
 .incident-tabs{flex-wrap:wrap}
 .incident-tabs button{flex-basis:auto;padding-inline:5px;font-size:12px}
+.incident-fields{min-inline-size:0;margin:0;padding:0;border:0}
+.archive-controls summary{cursor:pointer;font-weight:650}
+.incident-row span{min-width:0;overflow-wrap:anywhere}
 .incident-row,.result-row,.source-row{display:flex;justify-content:flex-start;align-items:center;text-align:left;gap:9px;width:100%;min-height:44px}
 .result-row,.incident-row{padding:9px}
 .result-row small,.incident-row small{display:block;margin-top:3px;font-weight:500}

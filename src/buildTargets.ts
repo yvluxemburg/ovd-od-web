@@ -1,6 +1,6 @@
 export const storageSchema=1
 // Raise when a release writes data older readers cannot safely preserve.
-export const rollbackCompatibility=4
+export const rollbackCompatibility=5
 const stableVersion=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const developmentVersion=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-(dev|alpha|beta|rc)\.(0|[1-9]\d*)$/
 export const buildTargets={
@@ -17,7 +17,7 @@ export function resolveBuild(env:Record<string,string|undefined>){
   const environment=env.OVD_ENVIRONMENT??'development'
   if(environment!=='development'&&environment!=='test'&&environment!=='production')throw Error('Onbekende OvD-OD-omgeving.')
   const target=buildTargets[environment]
-  const version=env.OVD_VERSION??'3.0.0-dev.4'
+  const version=env.OVD_VERSION??'3.0.0-dev.5'
   const commit=env.OVD_COMMIT??'local'
   const buildId=env.OVD_BUILD_ID??'local'
   const builtAt=env.OVD_BUILT_AT??new Date().toISOString()

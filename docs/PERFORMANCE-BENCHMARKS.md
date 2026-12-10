@@ -12,3 +12,5 @@
 [Ruwe resultaten](baseline-images/metingen.json). Vite rapporteert voor de nieuwe DEV-build 1.019,25 kB JavaScript, 318,56 kB gzip. Dat is afgerond 0,6% groter dan de 2.0-build. Dit vergelijkt bundels. Trek pas conclusies over responstijd na herhaalde metingen onder dezelfde omstandigheden. Nog nodig zijn timings van primaire GIS-processen en een langdurige geheugen-/kaartlaagproef.
 
 De lokale vergelijking van DEV.3 en DEV.4 met dezelfde Vite-versie gaf ongeveer 323,3 en 325,7 kB gzip voor de initiële JavaScript-bestanden. De afzonderlijk geladen incidentwerkruimte groeide van 4,1 naar 6,1 kB gzip. Dit zijn bestandsgroottes onder dezelfde lokale buildinstellingen.
+
+DEV.5 kwam onder dezelfde instellingen uit op ongeveer 327,2 kB gzip voor de initiële JavaScript-bestanden en 6,1 kB gzip voor de afzonderlijk geladen werkruimte. De archiefzoekopdracht werkt op de lokale incidentenlijst.

@@ -9,7 +9,7 @@ import {recordSample,sampleFeatures,sampleKinds,sampleLimit,sampleNotice,sampleN
 import type {IncidentChange} from './incidentWork'
 
 type Props={incident:Incident;change:(update:IncidentChange)=>void;writable:boolean;
-  selected:Coordinate|null;showSample:(sample:IncidentSample)=>void}
+  selected:Coordinate|null;showSample?:(sample:IncidentSample)=>void}
 
 export function SamplePanel({incident,change,writable,selected,showSample}:Props){
   const [form,setForm]=useState<IncidentSample|'new'|null>(null)
@@ -32,7 +32,7 @@ export function SamplePanel({incident,change,writable,selected,showSample}:Props
       {([
         ['Omschrijving',sample.description],['Omstandigheden',sample.conditions],['Bevindingen',sample.observations],['Overdrachtsnotitie',sample.transfer],
       ] as const).map(([label,value])=>value&&<p key={label} className="preserve"><strong>{label}</strong><br/>{value}</p>)}
-      <ActionRow><button onClick={()=>showSample(sample)}>Op kaart</button>
+      <ActionRow>{showSample&&<button onClick={()=>showSample(sample)}>Op kaart</button>}
         <button disabled={!writable||!!form} onClick={()=>setForm(sample)}>Monster wijzigen</button></ActionRow>
     </details>)}
     {!!samples.length&&<><p className="help">De downloads bevatten de ingevoerde testgegevens en monsterlocaties.</p>

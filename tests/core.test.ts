@@ -6,6 +6,7 @@ import {createSnapshot,recordSnapshot,savedPointCount,snapshotAnalysisSummary,sn
 import {openActions,recordAction,sitrepText,type ActionInput} from '../src/features/incidents/incidentWork'
 import {recordSample,sampleFeatures,sampleRows,type SampleInput} from '../src/features/incidents/incidentSamples'
 import {handoverText} from '../src/features/incidents/incidentHandover'
+import {moveIncident,searchIncidents} from '../src/features/incidents/incidentArchive'
 import type {Incident} from '../src/storage'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {isStale} from '../src/services/sources'
@@ -26,6 +27,40 @@ describe('incidentwerkruimte',()=>{
   const sampleInput:SampleInput={number:' TEST-W1 ',kind:'Oppervlaktewater',position:[5.15,52.1],takenAt:sampleTime,
     description:'Synthetische oefening',conditions:'',observations:'Geen meting ingevoerd',transfer:'Oefenoverdracht'}
   const sampleEvent={id:'monster-a',logId:'log-monster',at:sampleTime,editing:false}
+  it('archiveert en hervat een volledig dossier zonder status, locatie of bestaande registraties te wijzigen',()=>{
+    const closed={...legacy,status:'Afgesloten',closed:sampleTime}
+    const withAction=recordAction(closed,input,event)
+    const withSample=recordSample(withAction,sampleInput,sampleEvent)
+    const snapshot=createSnapshot(withSample,{id:'beeld',at,label:'Vastgelegd beeld',config:defaults,weather:null,analysis:null})
+    const report={text:'Bewaar mijn concept',generatedAt:sampleTime,updatedAt:sampleTime}
+    const full={...recordSnapshot(withSample,snapshot,'log-beeld'),sitrep:report,handover:report}
+    const transition={id:'archiveer',at:'2026-03-01T10:05:00.000Z'}
+    const archived=moveIncident(full,true,transition)
+    expect(archived).toMatchObject({...full,archivedAt:transition.at,log:expect.arrayContaining(full.log)})
+    expect(archived.log.at(-1)).toMatchObject({category:'Dossierbeheer',text:'Incident gearchiveerd'})
+    expect(moveIncident(archived,true,transition)).toBe(archived)
+    const resumed=moveIncident(archived,false,{id:'hervat',at:'2026-03-01T10:06:00.000Z'})
+    expect(resumed.archivedAt).toBeUndefined()
+    expect(resumed.log.slice(0,-2)).toEqual(full.log)
+    expect(resumed).toMatchObject({...full,log:expect.arrayContaining(full.log)})
+    const base={config:defaults,incidents:[archived],complaints:[],mapIncident:{id:archived.id}}
+    const restored=parseBackup(makeBackup(base))
+    expect(restored.incidents).toEqual([archived])
+    expect(restored.mapIncident).toBeUndefined()
+    expect(()=>parseBackup(makeBackup({...base,incidents:[{...archived,archivedAt:'2026-02-31T10:00:00.000Z'}]}))).toThrow(/ongeldige testregistraties/)
+    expect(reportRows(defaults,archived,null,null)).toContainEqual(['Gearchiveerd op',transition.at])
+    expect(reportGeo(archived,null).features[0].properties).toMatchObject({archivedAt:transition.at})
+  })
+  it('zoekt lokaal over nummer, type, status, adres en omschrijving binnen de juiste lijst',()=>{
+    const older=moveIncident({...legacy,address:'Hôtel oefenlocatie',number:'TEST-OU'},true,{id:'oud',at:sampleTime})
+    const newer=moveIncident({...legacy,address:'Hôtel oefenlocatie',number:'TEST-NI'},true,{id:'nieuw',at:'2026-03-02T10:00:00.000Z'})
+    const all=[legacy,older,newer]
+    const name=()=> 'Bedrijfsbrand'
+    expect(searchIncidents(all,true,'HOTEL   bedrijfsbrand',name)).toEqual([newer,older])
+    expect(searchIncidents(all,true,'test-ni synthetische',name)).toEqual([newer])
+    expect(searchIncidents(all,false,'open test-1',name)).toEqual([legacy])
+    expect(searchIncidents(all,false,'test-ni',name)).toEqual([])
+  })
   it('houdt de monsterlocatie los van het incident en valideert nummers en verwijzingen ook bij herstel',()=>{
     const recorded=recordSample(legacy,sampleInput,sampleEvent)
     expect(recorded.location).toEqual(legacy.location)

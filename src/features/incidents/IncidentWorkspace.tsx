@@ -18,7 +18,7 @@ const tabs=['Acties','BOB','SITRAP','Momentopnamen','Monsters','Overdracht'] as 
 export default function IncidentWorkspace({incident,change,config,view,weather,snapshotWeather,analysis,writable,selected,showSample}:{
   incident:Incident;change:(update:IncidentChange)=>void;config:Config;view:()=>MapSnapshotView|undefined;
   weather:Weather|null;snapshotWeather:Weather|null;analysis:Analysis|null;writable:boolean;
-  selected:Coordinate|null;showSample:(sample:IncidentSample)=>void;
+  selected:Coordinate|null;showSample?:(sample:IncidentSample)=>void;
 }){
   const [tab,setTab]=useState<typeof tabs[number]>('Acties')
   return <div className="form-stack">
