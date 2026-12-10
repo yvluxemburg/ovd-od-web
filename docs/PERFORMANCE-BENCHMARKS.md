@@ -1,0 +1,12 @@
+# Performance en schermbeelden
+
+2.0 gemeten bij een koude Edge-browsercontext met uitgaande HTTPS-verzoeken geblokkeerd. Tijd loopt vanaf navigatie tot het eerste kaartcanvas aanwezig is. Heap is de gebruikte JavaScript-heap via CDP. De getoonde aanvragen omvatten alle browserverzoeken tot de steekproef. Het zijn enkele rookmetingen met gelijktijdige lokale activiteit, geen statistische benchmark of veldprestatie.
+
+| Scherm | Resolutie | Tijd ms | Verzoeken | Heap MB |
+| --- | --- | ---: | ---: | ---: |
+| [Telefoon portret](baseline-images/telefoon-portret.png) | 390 × 844 | 2805 | 17 | 5,97 |
+| [Telefoon landschap](baseline-images/telefoon-landschap.png) | 844 × 390 | 4468 | 17 | 5,25 |
+| [Tablet](baseline-images/tablet.png) | 768 × 1024 | 1607 | 9 | 5,19 |
+| [Desktop](baseline-images/desktop.png) | 1366 × 768 | 619 | 9 | 5,93 |
+
+[Ruwe resultaten](baseline-images/metingen.json). Vite rapporteert voor de nieuwe DEV-build 1.019,25 kB JavaScript, 318,56 kB gzip. Dat is afgerond 0,6% groter dan de 2.0-build. Dit vergelijkt bundels. Trek pas conclusies over responstijd na herhaalde metingen onder dezelfde omstandigheden. Nog nodig zijn timings van primaire GIS-processen en een langdurige geheugen-/kaartlaagproef.

@@ -4,7 +4,7 @@ De openbare standaardbuild is een demonstratie. Voer uitsluitend testgegevens in
 
 ## Gegevensstromen
 
-- Incidenten, klachten, checklists, logboeken en configuratie blijven in IndexedDB op de host en binnen het projectpad van deze browser. Exports worden lokaal opgebouwd.
+- Incidenten, klachten, checklists, logboeken en configuratie blijven in afzonderlijke IndexedDB-namespaces per omgeving. Exports en back-ups worden lokaal opgebouwd. Twee GitHub Pages-paden van hetzelfde account delen een browserorigin. Die scheiding is bedoeld om vergissingen te voorkomen en biedt geen vertrouwelijkheidsgrens. [Beveiligingsarchitectuur](docs/SECURITY.md)
 - PDOK Locatieserver ontvangt de openbare zoektekst ook tijdens het typen om adressuggesties te geven. Open-Meteo ontvangt afgeronde coördinaten na een weersopvraag of bij selectie van een milieuthema met een gekozen locatie. Kaartdiensten ontvangen tegelaanvragen of kaartuitsneden. De omgevingsanalyse ontvangt een zoekrechthoek. Er worden geen incidentnummers, omschrijvingen, logboekregels of contactgegevens meegestuurd.
 - Bij een externe navigatielink ontvangt de kaartprovider de gekozen coördinaten. Externe bronlinks vallen onder de voorwaarden van de bronhouder. De host, browser en netwerkdienst kunnen verzoekmetadata verwerken.
 

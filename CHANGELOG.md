@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.0-dev.1
+
+- Herkenbare DEV-build met afzonderlijke productie-PWA, caches en gegevensopslag. De DEV-build opent bestaande 2.0-gegevens.
+- Gecontroleerde lokale back-up en import voor instellingen en testregistraties.
+- Aparte GitHub Pages-bestemming met handmatige vrijgave van een gecontroleerd artifact en versiebeveiligde rollback.
+
 ## Asbestdaken in Utrecht
 
 - Zet de ODU-kaartlaag aan onder Kaartlagen. Tik op een gekleurde dakcontour voor de categorie en adresgegevens uit de bron.

@@ -1,5 +1,6 @@
 import {describe,expect,it} from 'vitest'
 import {defaults,updateCatalog,validateConfig,safeUrl} from '../src/config'
+import {combineBackup,makeBackup,parseBackup} from '../src/features/settings/backup'
 import {csv} from '../src/features/reports'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {isStale} from '../src/services/sources'
@@ -27,6 +28,16 @@ describe('coördinaten en indicatieve gebieden',()=>{
   })
 })
 describe('configuratie en uitwisseling',()=>{
+  it('valideert en combineert lokale back-ups zonder bestaande instellingen te overschrijven',()=>{
+    const base={config:defaults,incidents:[],complaints:[]}
+    const sample={id:'synthetisch',type:'Geur',address:'',at:'2026-01-01T12:00:00Z',observations:'Test',location:[5.2,52.1] as [number,number],checklist:[]}
+    const imported=parseBackup(makeBackup({...base,config:{...defaults,name:'Test'},complaints:[sample]}))
+    const merged=combineBackup(base,imported,false)
+    expect(merged.config.name).toBe('OvD-OD')
+    expect(merged.complaints).toEqual([sample])
+    expect(()=>combineBackup({...base,complaints:[{...sample,observations:'Bestaand'}]},imported,true)).toThrow(/hetzelfde ID/)
+    expect(()=>parseBackup(makeBackup({...base,complaints:[{...sample,location:[5.2,120]}]}))).toThrow(/ongeldige/)
+  })
   it('bouwt modelwind voor meerdere posities en tekent naar de stroomrichting',()=>{
     const data={current:{time:'2026-03-01T10:00',wind_speed_10m:30,wind_direction_10m:270},
       hourly:{time:['2026-03-01T11:00'],wind_speed_10m:[40],wind_direction_10m:[0]}}

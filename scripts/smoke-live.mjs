@@ -3,9 +3,15 @@ const browser=await chromium.launch({channel:process.env.OVD_TEST_BROWSER||undef
 try{
   const page=await browser.newPage({viewport:{width:1440,height:900}})
   page.on('pageerror',error=>console.error('Paginaprobleem:',error.message))
-  await page.goto('http://127.0.0.1:4173/ovd-od/')
+  await page.goto(process.env.OVD_SMOKE_URL??'http://127.0.0.1:4173/ovd-od/')
   await expect(page.getByText('Kaartbron beschikbaar',{exact:true})).toBeVisible({timeout:30000})
-  const files=await page.evaluate(async ()=>(await (await caches.open((await caches.keys()).find(key=>key.startsWith('ovd-od-')))).keys()).length)
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true)
+  const files=await page.evaluate(async ()=>{
+    const response=await fetch('./build-info.json')
+    const info=response.ok?await response.json():null
+    const key=info?.serviceWorker??(await caches.keys()).find(key=>key.startsWith('ovd-od-'))
+    return key?(await (await caches.open(key)).keys()).length:0
+  })
   console.log('BRT-kaarttegels geladen. Cachebestanden:',files)
   await page.screenshot({path:'test-results/kaart-desktop.png'})
   await page.getByLabel('Zoek adres, postcode of coördinaten').fill('Neude Utrecht')

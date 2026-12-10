@@ -1,0 +1,24 @@
+name: Deploy stable release to production
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Goedgekeurde stabiele versie uit de ontwikkelrepository
+        required: true
+        type: string
+      first_release:
+        description: Bevestig dat er nog geen productieversie bestaat
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/publish.yml
+    with:
+      version: ${{ inputs.version }}
+      mode: release
+      first_release: ${{ inputs.first_release }}

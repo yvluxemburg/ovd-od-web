@@ -1,0 +1,14 @@
+# Gap-analyse
+
+| Gebied | Status bij start | Incrementele vervolgstap |
+| --- | --- | --- |
+| Kaartengine, GPS, zoeken, kaartlaagbeheer en ODU | Bestaand en voldoende voor beschermde processen | Hergebruik. Uitbreiden met gestructureerde selectie, geometriebewerking en kaartvergelijking. |
+| Opslag, offline en publicatie | Bestaand maar onvoldoende voor twee omgevingen | Behoud legacy DEV-record. Isoleer PROD, namespace caches en test één artifactpromotie. |
+| Beheer en profielen | Gedeeltelijk | Bestaande configureerbare kaartlagen, checklists en branding behouden. Profielherstel integreren. |
+| Analyse en locatiecontext | Gedeeltelijk | Vaste incidentlocatie en losse selectie behouden. Andere expliciete analysegeometrieën toevoegen. |
+| Meteorologie | Gedeeltelijk en deels extern geblokkeerd | Modelwind behouden. Alleen geverifieerde station-, radar- en historiegegevens aansluiten. |
+| Water, externe veiligheid en mobiliteit | Gedeeltelijk en deels extern geblokkeerd | Beheer en bestaande feeds gescheiden houden. Hydrologische routes vereisen geschikte netwerkgegevens. |
+| Juridische kennisbank | Ontbrekend | Gebruik verifieerbare openbare bronnen met versie en verificatiedatum. |
+| Incidentmanagement en rapportage | Gedeeltelijk | Bouw BOB, acties, SITRAP, momentopnamen, monsterneming en overdracht in het bestaande dossier. |
+| Bronnenmonitoring | Gedeeltelijk | Hergebruik kaartstatus en begrensde fetch. Deel metingen per bron en bewaar het verschil tussen uitval en nul. |
+| Beveiligde operationele gegevens | Extern geblokkeerd | Openbare Pages blijft demo. Gevoelige dossiers vragen afzonderlijke organisatiegoedkeuring, isolatie en passend systeem. |

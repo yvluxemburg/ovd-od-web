@@ -1,5 +1,7 @@
 import type { Config, Coordinate } from './config'
 import type {P2000Attachment} from './services/p2000'
+import {namespaces} from './environment'
+import {storageSchema} from './buildTargets'
 export const logCategories=['Melding','Alarmering','Waarneming','Telefonisch contact','Overleg','Actie','Besluit','Opschaling','Overdracht','Aankomst','Vertrek','Afronding','Correctie']
 export type Entry={id:string; at:string; category:string; text:string; correctionOf?:string}
 export type Incident={id:string; number:string; date:string; start:string; type:string; location:Coordinate; address:string; description:string;
@@ -8,11 +10,10 @@ export type Incident={id:string; number:string; date:string; start:string; type:
 export type Complaint={id:string; type:string; location:Coordinate; address:string; at:string; observations:string; checklist:string[]}
 export type IncidentLocation={location:Coordinate;address:string}
 export type LocalData={config:Config; incidents:Incident[]; complaints:Complaint[]; mapIncident?:IncidentLocation|{id:string}}
-const dbName='ovd-od-demo-'+location.pathname.replace(/index\.html$/,'').replace(/\/$/,'')
 let database:Promise<IDBDatabase>|undefined
 function open(){
   database??=new Promise((resolve,reject)=>{
-    const req=indexedDB.open(dbName,1)
+    const req=indexedDB.open(namespaces.database,storageSchema)
     req.onupgradeneeded=()=>req.result.createObjectStore('state')
     req.onsuccess=()=>{req.result.onversionchange=()=>{req.result.close();database=undefined};resolve(req.result)}
     req.onerror=()=>{database=undefined;reject(req.error)}

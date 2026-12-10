@@ -1,0 +1,150 @@
+name: Verify and publish the approved Pages artifact
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      mode:
+        required: true
+        type: string
+      first_release:
+        required: true
+        type: boolean
+concurrency:
+  group: ovd-production-pages
+  cancel-in-progress: false
+env:
+  SOURCE_REPO: yvluxemburg/ovd-od-web
+  PRODUCTION_URL: https://yvluxemburg.github.io/ovd-od-production/
+  VERSION: ${{ inputs.version }}
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.review.outputs.sha256 }}
+      commit: ${{ steps.review.outputs.commit }}
+      worker: ${{ steps.review.outputs.worker }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Fetch and verify the attested artifact from the source repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+          FIRST: ${{ inputs.first_release }}
+        run: |
+          node --input-type=module -e 'import {versionParts} from "./scripts/validate-release.mjs";versionParts(process.env.VERSION);'
+          [ "$MODE" = release ] || [ "$MODE" = rollback ]
+          gh release download "candidate-v$VERSION" --repo "$SOURCE_REPO" --pattern 'ovd-site.*'
+          sha256sum --check ovd-site.sha256
+          gh attestation verify ovd-site.tgz --repo "$SOURCE_REPO" \
+            --signer-workflow "$SOURCE_REPO/.github/workflows/stable-candidate.yml" --source-ref refs/heads/main
+          mkdir site
+          python - <<'PY'
+          import tarfile
+          with tarfile.open('ovd-site.tgz') as archive:
+              archive.extractall(path='site', filter='data')
+          PY
+          status=$(curl --silent --show-error --max-time 15 --output current.json --write-out '%{http_code}' "${PRODUCTION_URL}build-info.json?check=$GITHUB_RUN_ID")
+          if [ "$status" = 404 ] && [ "$FIRST" = true ] && [ "$MODE" = release ]; then
+            current=-
+          elif [ "$status" = 200 ]; then
+            current=current.json
+          else
+            echo "De huidige productiestatus is niet bevestigd (HTTP $status)."; exit 1
+          fi
+          node scripts/validate-release.mjs site "$VERSION" "$current" "$MODE" "$FIRST"
+          if [ "$MODE" = rollback ]; then
+            mkdir previous
+            gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern ovd-site.sha256 --dir previous
+            cmp previous/ovd-site.sha256 ovd-site.sha256
+          fi
+      - name: Prepare review summary
+        id: review
+        run: |
+          {
+            echo "## Te beoordelen productieactie"
+            echo "- Huidig: $(jq -r '.version' current.json 2>/dev/null || echo geen)"
+            echo "- Versie: $VERSION"
+            echo "- Commit: $(jq -r '.commit' site/build-info.json)"
+            echo "- Opslagschema: $(jq -r '.storageSchema' site/build-info.json)"
+            echo "- Compatibiliteit: $(jq -r '.rollbackCompatibility' site/build-info.json)"
+            echo "- Serviceworker: $(jq -r '.serviceWorker' site/build-info.json)"
+            echo "- SHA-256: $(cut -d' ' -f1 ovd-site.sha256)"
+            echo "- Bouw, audit, unit- en browsertests zijn door de attestatie aan dit artifact gekoppeld."
+            echo "- Herstel gaat via de afzonderlijke Rollback production release-workflow."
+            cat site/release-notes.md
+          } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "sha256=$(cut -d' ' -f1 ovd-site.sha256)"
+            echo "commit=$(jq -r '.commit' site/build-info.json)"
+            echo "worker=$(jq -r '.serviceWorker' site/build-info.json)"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release-record
+          path: |
+            ovd-site.sha256
+            site/build-info.json
+            site/release-notes.md
+          if-no-files-found: error
+  publish:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - uses: actions/deploy-pages@v4
+        id: deploy
+      - name: Verify the served build, manifest and worker
+        env:
+          EXPECTED_COMMIT: ${{ needs.verify.outputs.commit }}
+          EXPECTED_WORKER: ${{ needs.verify.outputs.worker }}
+        run: |
+          for n in 1 2 3 4 5 6; do
+            if curl -fsS --max-time 10 "${PRODUCTION_URL}build-info.json?check=$GITHUB_RUN_ID.$n" -o deployed.json &&
+              jq -e --arg version "$VERSION" --arg commit "$EXPECTED_COMMIT" \
+                '.version == $version and .commit == $commit and .environment == "production"' deployed.json; then
+              curl -fsS --max-time 10 "${PRODUCTION_URL}manifest.webmanifest" | jq -e '.scope == "./" and .id == "./?pwa=production"'
+              curl -fsS --max-time 10 "${PRODUCTION_URL}sw.js?check=$GITHUB_RUN_ID.$n" | grep -F "$EXPECTED_WORKER"
+              curl -fsS --max-time 10 "$PRODUCTION_URL" | grep -F '/ovd-od-production/assets/'
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+  record:
+    needs: [verify,publish]
+    if: inputs.mode == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release-record
+      - name: Record the successfully published version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$VERSION" ovd-site.sha256 site/build-info.json \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --notes-file site/release-notes.md \
+            --title "OvD-OD $VERSION"

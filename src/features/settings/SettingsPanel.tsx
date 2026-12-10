@@ -4,7 +4,7 @@ import {ActionRow,Field,Notice} from '../../components/common'
 import {validateConfig,type Config} from '../../config'
 import type {MapApi} from '../map/MapPanel'
 import {asJson} from '../reports'
-export function SettingsPanel({config,save,map,erase,offlineReady}:{config:Config;save:(c:Config)=>void;map:MapApi|null;erase:()=>Promise<void>;offlineReady:boolean}){
+export function SettingsPanel({config,save,map,erase,offlineReady,writable}:{config:Config;save:(c:Config)=>void;map:MapApi|null;erase:()=>Promise<void>;offlineReady:boolean;writable:boolean}){
   const [draft,setDraft]=useState(config)
   const [distances,setDistances]=useState(config.distances.join(', '))
   const [notice,setNotice]=useState('')
@@ -17,7 +17,7 @@ export function SettingsPanel({config,save,map,erase,offlineReady}:{config:Confi
   }
   return <div className="form-stack">
     <Notice>Openbare demonstratie. Gebruik uitsluitend testgegevens. Instellingen, testregistraties en logboeken worden lokaal in deze browser opgeslagen.</Notice>
-    <form className="form-stack" onSubmit={e=>{e.preventDefault();try{commit({...draft,distances:distances.split(',').map(d=>Number(d.trim()))})}catch(e){setNotice(String((e as Error).message))}}}>
+    <form className="form-stack" onSubmit={e=>{e.preventDefault();if(!writable)return;try{commit({...draft,distances:distances.split(',').map(d=>Number(d.trim()))})}catch(e){setNotice(String((e as Error).message))}}}>
       <section className="card form-stack"><h3>Organisatie en weergave</h3>
         <Field label="Applicatienaam"><input required value={draft.name} maxLength={200} onChange={e=>update({name:e.target.value})}/></Field>
         <Field label="Organisatienaam"><input value={draft.organization} maxLength={200} onChange={e=>update({organization:e.target.value})}/></Field>
@@ -61,14 +61,14 @@ export function SettingsPanel({config,save,map,erase,offlineReady}:{config:Confi
         <Field label="Rapporttitel"><input value={draft.reportTitle} maxLength={200} required onChange={e=>update({reportTitle:e.target.value})}/></Field>
         <label className="check-line"><input type="checkbox" checked={draft.reportMap} onChange={e=>update({reportMap:e.target.checked})}/>Kaartuitsnede opnemen indien beschikbaar</label>
       </section>
-      <button className="primary">Instellingen opslaan</button>
+      <button className="primary" disabled={!writable}>Instellingen opslaan</button>
     </form>
     {notice&&<Notice>{notice}</Notice>}
     <section className="card form-stack"><h3>Configuratiebestand</h3>
       <p className="help">Import kan externe kaartdiensten activeren. Gebruik bestanden van een vertrouwde beheerder.</p>
       <ActionRow><button onClick={()=>asJson('ovd-od-configuratie.json',config)}><Download size={16}/> Exporteren</button>
-        <button onClick={()=>importRef.current?.click()}><Upload size={16}/> Importeren</button></ActionRow>
-      <input hidden ref={importRef} type="file" accept=".json,application/json" onChange={async e=>{
+        <button disabled={!writable} onClick={()=>importRef.current?.click()}><Upload size={16}/> Importeren</button></ActionRow>
+      <input hidden disabled={!writable} ref={importRef} type="file" aria-label="Configuratiebestand kiezen" accept=".json,application/json" onChange={async e=>{
         const file=e.target.files?.[0];e.target.value=''
         if(!file)return
         try{if(file.size>2_000_000)throw Error('Configuratie is groter dan 2 MB.');commit(JSON.parse(await file.text()))}
