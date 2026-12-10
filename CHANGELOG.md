@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.6
+
+- Start vanuit een bestaand of gearchiveerd incident een leeg dossier met het ingestelde incidenttype, kaartprofiel en een nieuwe checklist.
+- Kies een afzonderlijke conceptlocatie. Het formulier blijft beschikbaar als je het incidentpaneel sluit om de kaart te gebruiken.
+
 ## 3.0.0-dev.5
 
 - Doorzoekbare werkvoorraad en archief voor incidenten. Archiveer en hervat een dossier met de bestaande incidentstatus, locatie, dossiergegevens en tijdlijn.

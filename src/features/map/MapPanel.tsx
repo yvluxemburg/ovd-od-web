@@ -43,7 +43,7 @@ export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{pos
   showSample:(sample:IncidentSample)=>void;
   clear:()=>void; exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
-  incidentLocation?:Coordinate; onPlaceIncident?:(position:Coordinate)=>void;
+  incidentLocation?:Coordinate; incidentPreview:boolean; onPlaceIncident?:(position:Coordinate)=>void;
   samples?:IncidentSample[]; onSamplePopup:()=>void;
   areas:Area[]; searchRing:{center:Coordinate;radius:number;direction?:number;angle?:number}|null;
   analysisAt?:string; results:EnvironmentMarker[]; onEnvironmentPopup:()=>void; weather:{position:Coordinate;direction:number;speed:string}[];
@@ -66,11 +66,13 @@ const p2000Styles=Object.fromEntries(Object.entries(p2000Services).map(([id,item
   image:new RegularShape({points:3,radius:12,fill:new Fill({color:item.color}),stroke:new Stroke({color:'#fff',width:2})}),
 })])) as Record<P2000Service,Style>
 const selectedStyle=new Style({image:new Dot({radius:9,fill:new Fill({color:'#087f70'}),stroke:new Stroke({color:'#ffffff',width:3})})})
-const incidentStyle=new Style({
-  image:new RegularShape({points:4,radius:14,fill:new Fill({color:'#ae2241'}),stroke:new Stroke({color:'#fff',width:3})}),
-  text:new Text({text:'Incidentlocatie',offsetY:-24,font:'bold 13px system-ui',fill:new Fill({color:'#7a1430'}),stroke:new Stroke({color:'#fff',width:4})}),
+const incidentPinStyle=(label:string,color:string,textColor=color)=>new Style({
+  image:new RegularShape({points:4,radius:14,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:3})}),
+  text:new Text({text:label,offsetY:-24,font:'bold 13px system-ui',fill:new Fill({color:textColor}),stroke:new Stroke({color:'#fff',width:4})}),
   zIndex:10,
 })
+const incidentStyle=incidentPinStyle('Incidentlocatie','#ae2241','#7a1430')
+const incidentPreviewStyle=incidentPinStyle('Conceptlocatie','#7e5100')
 const gpsStyle=style('#1877d2','#1877d235')
 const sampleStyle=new Style({
   image:new RegularShape({points:6,radius:10,fill:new Fill({color:'#244d9b'}),stroke:new Stroke({color:'#fff',width:2})}),
@@ -460,7 +462,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     if(props.selected){const f=new Feature(new Point(fromLonLat(props.selected)));f.setStyle(selectedStyle);source.addFeature(f)}
     if(props.incidentLocation){
       const marker=new Feature(new Point(fromLonLat(props.incidentLocation)))
-      marker.setStyle(incidentStyle)
+      marker.setStyle(props.incidentPreview?incidentPreviewStyle:incidentStyle)
       source.addFeature(marker)
     }
     props.samples?.forEach(sample=>{
@@ -522,7 +524,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       ])
       source.addFeature(f)
     })
-  },[props.selected,props.incidentLocation,props.samples,props.areas,props.searchRing,props.results,props.weather,props.stationMarker,props.waterOverlay,environmentObject])
+  },[props.selected,props.incidentLocation,props.incidentPreview,props.samples,props.areas,props.searchRing,props.results,props.weather,props.stationMarker,props.waterOverlay,environmentObject])
   useEffect(()=>{
     if(mapRef.current)return updateTransitMarkers(mapRef.current,transitSource.current,props.vehicles)
   },[props.vehicles])

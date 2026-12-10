@@ -1,4 +1,4 @@
-import {Archive,ArrowLeft,ClipboardList,MapPin,Plus,Search} from 'lucide-react'
+import {Archive,ArrowLeft,ClipboardList,Copy,MapPin,Plus,Search} from 'lucide-react'
 import {lazy,Suspense,useState,type ReactNode} from 'react'
 import {ActionRow,Checklist,Empty,Field,Notice} from '../../components/common'
 import type {Config,Coordinate,Profile} from '../../config'
@@ -11,56 +11,66 @@ import type {IncidentChange} from './incidentWork'
 import type {MapSnapshotView} from './incidentSnapshots'
 import type {IncidentSample} from './incidentSamples'
 import {searchIncidents} from './incidentArchive'
+import {createIncidentRecord,type IncidentDraft} from './incidentDraft'
 const IncidentWorkspace=lazy(()=>import('./IncidentWorkspace'))
-const localTime=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60_000).toISOString()
 const fields=[
   ['escalation','Opschalingsniveau'],['organizations','Betrokken organisaties'],['description','Omschrijving'],
   ['actions','Uitgevoerde handelingen'],['observations','Waarnemingen'],['decisions','Besluiten'],['concerns','Aandachtspunten'],
 ] as const
 const states=['Open','In behandeling','Overgedragen','Afgesloten']
-export function IncidentPanel({config,incidents,active,location,address,onCreate,onFocus,onArchive,onProfile,onWeather,onReport,overview,change,weather,snapshotWeather,analysis,view,writable,selected,showSample}:{
-  config:Config;incidents:Incident[];active:Incident|null;location:Coordinate|null;address:string;onCreate:(i:Incident)=>void;
+export function IncidentPanel({config,incidents,active,draft,onStart,onDraftChange,onChooseLocation,onCancel,onCreate,onFocus,onArchive,onProfile,onWeather,onReport,overview,change,weather,snapshotWeather,analysis,view,writable,selected,showSample}:{
+  config:Config;incidents:Incident[];active:Incident|null;draft:IncidentDraft|null;onCreate:(i:Incident)=>void;
+  onStart:(template?:Pick<Incident,'type'>)=>void;onDraftChange:(patch:Partial<IncidentDraft>)=>void;onChooseLocation:()=>void;onCancel:()=>void;
   onFocus:(i:Incident|null)=>void;onProfile:(p:Profile)=>void;onWeather:()=>void;onReport:()=>void;overview:(openLog:()=>void)=>ReactNode;
   onArchive:(incident:Incident,archive:boolean)=>void;
   change:(id:string,update:IncidentChange)=>void;weather:Weather|null;snapshotWeather:Weather|null;analysis:Analysis|null;view:()=>MapSnapshotView|undefined;writable:boolean;
   selected:Coordinate|null;showSample:(sample:IncidentSample)=>void;
 }){
-  const [creating,setCreating]=useState(false)
-  const [type,setType]=useState(config.incidentTypes[0].id)
   const [subtab,setSubtab]=useState('Overzicht')
   const [archive,setArchive]=useState(false)
   const [query,setQuery]=useState('')
   const typeName=(id:string)=>config.incidentTypes.find(type=>type.id===id)?.name??id
-  function create(e:React.FormEvent<HTMLFormElement>){
-    e.preventDefault()
-    if(!writable||!location)return
-    const f=new FormData(e.currentTarget), id=crypto.randomUUID()
-    const date=String(f.get('date')),start=String(f.get('start'))
-    onCreate({id,number:'OVD-'+date.replaceAll('-','')+'-'+id.slice(0,8).toUpperCase(),date,start,type,
-      location,address:String(f.get('address')??''),description:String(f.get('description')??''),status:'Open',
-      escalation:'',organizations:'',actions:'',observations:'',decisions:'',concerns:'',closed:'',log:[],checklist:[]})
-    const profile=config.incidentTypes.find(t=>t.id===type)
-    if(profile)onProfile(profile)
-    setCreating(false);setSubtab('Overzicht')
+  if(draft){
+    const profile=config.incidentTypes.find(type=>type.id===draft.type)
+    return <form className="form-stack" onSubmit={event=>{
+      event.preventDefault()
+      if(!writable||!profile)return
+      const incident=createIncidentRecord(draft,config.incidentTypes,crypto.randomUUID())
+      if(!incident)return
+      onCreate(incident)
+      setSubtab('Overzicht')
+      setArchive(false)
+    }}>
+      <button type="button" className="plain back" onClick={onCancel}><ArrowLeft size={17}/> Concept annuleren</button>
+      {draft.template&&<h3>Nieuw incident vanuit sjabloon</h3>}
+      <Notice>Gebruik uitsluitend testgegevens. Zoek desgewenst eerst een adres of gebruik GPS en bevestig het punt via <strong>Kies locatie op de kaart</strong>.</Notice>
+      <div className="location-mini"><MapPin size={16}/> {draft.location?coordinateLabel(draft.location):'Kies een incidentlocatie'}</div>
+      <button type="button" onClick={onChooseLocation}><MapPin size={17}/>{draft.location?'Kies een andere kaartlocatie':'Kies locatie op de kaart'}</button>
+      <Field label="Incidenttype"><select required value={profile?.id??''} onChange={event=>{
+        const type=config.incidentTypes.find(type=>type.id===event.target.value)
+        if(!type)return
+        onDraftChange({type:type.id})
+        if(!draft.template)onProfile(type)
+      }}>
+        <option value="" disabled>Kies een incidenttype</option>
+        {config.incidentTypes.map(type=><option key={type.id} value={type.id}>{type.name}</option>)}
+      </select></Field>
+      {draft.template&&!profile&&<Notice>Het oorspronkelijke incidenttype is niet meer beschikbaar. Kies het type voor het nieuwe dossier.</Notice>}
+      {draft.template&&!!profile?.steps.length&&<details className="card">
+        <summary>Checklist voor het nieuwe incident</summary><ul>{profile.steps.map((item,index)=><li key={index}>{item}</li>)}</ul>
+      </details>}
+      <Field label="Adres"><input value={draft.address} maxLength={300} onChange={event=>onDraftChange({address:event.target.value})}/></Field>
+      <div className="two"><Field label="Datum"><input type="date" required value={draft.date} onChange={event=>onDraftChange({date:event.target.value})}/></Field>
+      <Field label="Aanvangstijd"><input type="time" required value={draft.start} onChange={event=>onDraftChange({start:event.target.value})}/></Field></div>
+      <Field label="Omschrijving"><textarea value={draft.description} rows={3} maxLength={4000} onChange={event=>onDraftChange({description:event.target.value})}/></Field>
+      <button className="primary" disabled={!writable||!draft.location||!profile}>Incident registreren</button>
+    </form>
   }
-  if(creating)return <form className="form-stack" onSubmit={create}>
-    <button type="button" className="plain back" onClick={()=>setCreating(false)}><ArrowLeft size={17}/> Incidenten</button>
-    <Notice>Gebruik uitsluitend testgegevens. Zet de locatie vast met de zwevende knop Incidentlocatie op de kaart. Voor een adres of GPS-positie kies je daarna Gebruik geselecteerde locatie.</Notice>
-    <div className="location-mini"><MapPin size={16}/> {location?coordinateLabel(location):'Selecteer een incidentlocatie'}</div>
-    <Field label="Incidenttype"><select value={type} onChange={e=>{setType(e.target.value);const p=config.incidentTypes.find(t=>t.id===e.target.value);if(p)onProfile(p)}}>
-      {config.incidentTypes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
-    </select></Field>
-    <Field label="Adres"><input key={address} name="address" defaultValue={address} maxLength={300}/></Field>
-    <div className="two"><Field label="Datum"><input type="date" name="date" required defaultValue={localTime().slice(0,10)}/></Field>
-    <Field label="Aanvangstijd"><input type="time" name="start" required defaultValue={localTime().slice(11,16)}/></Field></div>
-    <Field label="Omschrijving"><textarea name="description" rows={3} maxLength={4000}/></Field>
-    <button className="primary" disabled={!writable||!location}>Incident registreren</button>
-  </form>
   if(!active){
     const archivedCount=incidents.filter(incident=>incident.archivedAt).length
     const results=searchIncidents(incidents,archive,query,typeName)
     return <div className="form-stack">
-      {!archive&&<button className="primary outline-wide" disabled={!writable} onClick={()=>{setType(config.incidentTypes[0].id);setCreating(true)}}><Plus size={17}/> Nieuw incident</button>}
+      {!archive&&<button className="primary outline-wide" disabled={!writable} onClick={()=>onStart()}><Plus size={17}/> Nieuw incident</button>}
       <div className="segmented incident-tabs" aria-label="Incidentlijsten">
         <button aria-pressed={!archive} onClick={()=>setArchive(false)}>Werkvoorraad ({incidents.length-archivedCount})</button>
         <button aria-pressed={archive} onClick={()=>setArchive(true)}>Archief ({archivedCount})</button>
@@ -91,10 +101,13 @@ export function IncidentPanel({config,incidents,active,location,address,onCreate
     {active.archivedAt?<section className="card form-stack" aria-label="Gearchiveerd incident">
       <p className="help">Gearchiveerd op {dateTime(active.archivedAt)}. Zet het incident terug naar de werkvoorraad om het te bewerken.</p>
       <button className="primary" disabled={!writable} onClick={()=>{setArchive(false);setSubtab('Overzicht');onArchive(active,false)}}>Terug naar werkvoorraad</button>
-    </section>:<details key={active.id} className="card archive-controls"><summary>Dossierbeheer</summary>
-      <p className="help">Verplaats dit incident met alle dossiergegevens naar het archief.</p>
-      <button disabled={!writable} onClick={()=>{setQuery('');setArchive(true);onArchive(active,true)}}><Archive size={16}/> Incident archiveren</button>
-    </details>}
+    </section>:null}
+    <details key={active.id} className="card archive-controls"><summary>Dossierbeheer</summary>
+      <p className="help">Gebruik het incidenttype als basis voor een nieuw dossier met de bijbehorende checklist en kaartlagen.</p>
+      <ActionRow><button disabled={!writable} onClick={()=>onStart({type:active.type})}><Copy size={16}/> Gebruik als sjabloon</button>
+        {!active.archivedAt&&<button disabled={!writable} onClick={()=>{setQuery('');setArchive(true);onArchive(active,true)}}><Archive size={16}/> Incident archiveren</button>}
+      </ActionRow>
+    </details>
     <div className="segmented incident-tabs" aria-label="Incidentonderdelen">{['Overzicht','Gegevens','Logboek','Werkruimte'].map(s=><button key={s} onClick={()=>setSubtab(s)} aria-pressed={subtab===s}>{s}{s==='Logboek'?' ('+active.log.length+')':''}</button>)}</div>
     {subtab==='Overzicht'?overview(()=>setSubtab('Logboek')):subtab==='Logboek'?<Logbook key={active.id} incident={active} writable={canEdit}
       onAdd={entry=>change(active.id,current=>({...current,log:[...current.log,entry]}))}/>
