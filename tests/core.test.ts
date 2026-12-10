@@ -4,6 +4,8 @@ import {combineBackup,makeBackup,parseBackup} from '../src/features/settings/bac
 import {csv,reportGeo,reportRows} from '../src/features/reports'
 import {createSnapshot,recordSnapshot,savedPointCount,snapshotAnalysisSummary,snapshotGeo,validSnapshot} from '../src/features/incidents/incidentSnapshots'
 import {openActions,recordAction,sitrepText,type ActionInput} from '../src/features/incidents/incidentWork'
+import {recordSample,sampleFeatures,sampleRows,type SampleInput} from '../src/features/incidents/incidentSamples'
+import {handoverText} from '../src/features/incidents/incidentHandover'
 import type {Incident} from '../src/storage'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {isStale} from '../src/services/sources'
@@ -20,6 +22,54 @@ describe('incidentwerkruimte',()=>{
     decisions:'',concerns:'',closed:'',log:[],checklist:[]}
   const input:ActionInput={title:'  Bronhouder bellen  ',owner:'Waterbeheer',deadline:'2026-03-02',notes:'',priority:'Hoog',status:'Open'}
   const event={id:'actie-a',logId:'log-a',at,editing:false}
+  const sampleTime='2026-03-01T10:00:00.000Z'
+  const sampleInput:SampleInput={number:' TEST-W1 ',kind:'Oppervlaktewater',position:[5.15,52.1],takenAt:sampleTime,
+    description:'Synthetische oefening',conditions:'',observations:'Geen meting ingevoerd',transfer:'Oefenoverdracht'}
+  const sampleEvent={id:'monster-a',logId:'log-monster',at:sampleTime,editing:false}
+  it('houdt de monsterlocatie los van het incident en valideert nummers en verwijzingen ook bij herstel',()=>{
+    const recorded=recordSample(legacy,sampleInput,sampleEvent)
+    expect(recorded.location).toEqual(legacy.location)
+    expect(recorded.samples?.[0]).toMatchObject({number:'TEST-W1',position:[5.15,52.1]})
+    expect(recorded.log[0]).toMatchObject({sampleId:'monster-a',category:'Monsterneming'})
+    expect(recordSample(recorded,{...sampleInput,number:'test-w1'},{...sampleEvent,id:'monster-b'})).toBe(recorded)
+    expect(recordSample(recorded,sampleInput,{...sampleEvent,editing:true})).toBe(recorded)
+    expect(recordSample(legacy,{...sampleInput,position:[5.15,100]},sampleEvent)).toBe(legacy)
+    expect(recordSample(legacy,{...sampleInput,takenAt:'2026-02-31T10:00:00.000Z'},sampleEvent)).toBe(legacy)
+    const updated=recordSample(recorded,{...sampleInput,observations:'Aanvullende testwaarneming'},
+      {...sampleEvent,editing:true,logId:'wijziging',at:'2026-03-01T10:01:00.000Z'})
+    expect(updated.log[1]).toMatchObject({sampleId:'monster-a',text:expect.stringContaining('bijgewerkt')})
+    expect(updated.samples?.[0].createdAt).toBe(sampleTime)
+    expect(sampleRows(updated.samples!)[1]).toContain('Aanvullende testwaarneming')
+    expect(sampleFeatures(updated.samples!)[0]).toMatchObject({
+      geometry:{type:'Point',coordinates:[5.15,52.1]},properties:{recordType:'monsterneming',rd:[expect.any(Number),expect.any(Number)]},
+    })
+    expect(reportGeo(updated,null).features).toHaveLength(2)
+    const base={config:defaults,incidents:[updated],complaints:[]}
+    expect(parseBackup(makeBackup(base)).incidents[0]).toEqual(updated)
+    expect(()=>parseBackup(makeBackup({...base,incidents:[{...updated,samples:[]}]}))).toThrow(/ongeldige testregistraties/)
+    expect(()=>parseBackup(makeBackup({...base,incidents:[{...updated,samples:[...updated.samples!,
+      {...updated.samples![0],id:'dubbel',number:'test-w1'}]}]}))).toThrow(/ongeldige testregistraties/)
+  })
+  it('zet openstaande acties, vastgelegde monsters en bronactualiteit in de overdracht',()=>{
+    let incident=recordAction(legacy,input,event)
+    incident=recordAction(incident,{...input,title:'Afgehandelde oefenactie',status:'Afgerond'},
+      {...event,id:'actie-b',logId:'log-b'})
+    incident=recordSample(incident,sampleInput,sampleEvent)
+    const snapshot=createSnapshot(incident,{id:'moment-overdracht',at,label:'Vastgelegd eerste beeld',config:defaults,
+      weather:null,analysis:null})
+    incident=recordSnapshot(incident,snapshot,'log-overdracht')
+    const text=handoverText(incident,{seenAt:at,organization:'Oefendienst',type:'Testmelding',formatTime:time=>time})
+    expect(text).toContain('Bronhouder bellen')
+    expect(text).toContain('Deadline: 2026-03-02')
+    expect(text).not.toContain('Afgehandelde oefenactie')
+    expect(text).toContain('TEST-W1 · Oppervlaktewater')
+    expect(text).toContain('Oefenoverdracht')
+    expect(text).toContain('Vastgelegd eerste beeld')
+    expect(text).toContain('Geen modelweer in de opname.')
+    const full={...incident,handover:{text,generatedAt:at,updatedAt:at}}
+    expect(parseBackup(makeBackup({config:defaults,incidents:[full],complaints:[]})).incidents[0].handover).toEqual(full.handover)
+    expect(reportRows(defaults,full,null,null)).toContainEqual(['Overdrachtsconcept',at])
+  })
   it('werkt op een oud dossier en legt iedere echte actiewijziging eenmaal gekoppeld vast',()=>{
     const first=recordAction(legacy,input,event)
     expect(first.actionItems?.[0]).toMatchObject({title:'Bronhouder bellen',createdAt:at,status:'Open'})

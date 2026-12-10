@@ -9,3 +9,5 @@ De geautomatiseerde isolatieproef gebruikt synthetische gegevens volgens het 2.0
 DEV.2 voegt optionele velden toe aan een incident en een optionele actie-ID aan het logboek. Oude dossiers openen zonder omzetting in dezelfde database. Nieuwe back-ups valideren actievelden, verwijzingen en concepttekst. De rollback-compatibiliteitsindicator staat op 2, zodat oudere artifacts een dossier met de nieuwe werkruimte niet opnieuw beheren.
 
 DEV.3 voegt een optionele lijst met bronmomentopnamen en verwijzingen vanuit het logboek en SITRAP toe. Bestaande dossiers hebben die velden bij opening niet nodig. Back-ups valideren de opname en de verwijzingen. Het IndexedDB-schema blijft versie 1. De rollback-compatibiliteitsindicator is verhoogd naar 3.
+
+DEV.4 voegt optionele monsters, een koppeling tussen monster en logboek, en een overdrachtsconcept toe. De databaseversie blijft 1. De import controleert unieke monsternummers per incident, coördinaten, tijdstempels en verwijzingen. De rollback-compatibiliteitsindicator staat op 4 zodat een oudere build de nieuwe dossieronderdelen bij een productieterugrol niet onzichtbaar maakt.

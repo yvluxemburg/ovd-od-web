@@ -4,11 +4,14 @@ import {namespaces} from './environment'
 import {storageSchema} from './buildTargets'
 import type {ActionItem,Bob,Sitrep} from './features/incidents/incidentWork'
 import type {IncidentSnapshot} from './features/incidents/incidentSnapshots'
-export const logCategories=['Melding','Alarmering','Waarneming','Telefonisch contact','Overleg','Actie','Besluit','Opschaling','Overdracht','Aankomst','Vertrek','Afronding','Correctie']
-export type Entry={id:string; at:string; category:string; text:string; correctionOf?:string; actionItemId?:string;snapshotId?:string}
+import type {IncidentSample} from './features/incidents/incidentSamples'
+import type {Handover} from './features/incidents/incidentHandover'
+export const logCategories=['Melding','Alarmering','Waarneming','Telefonisch contact','Overleg','Actie','Besluit','Opschaling','Overdracht','Monsterneming','Aankomst','Vertrek','Afronding','Correctie']
+export type Entry={id:string; at:string; category:string; text:string; correctionOf?:string; actionItemId?:string;snapshotId?:string;sampleId?:string}
 export type Incident={id:string; number:string; date:string; start:string; type:string; location:Coordinate; address:string; description:string;
   status:string; escalation:string; organizations:string; actions:string; observations:string; decisions:string; concerns:string; p2000?:P2000Attachment[];
-  closed:string; log:Entry[]; checklist:string[]; actionItems?:ActionItem[]; bob?:Bob; sitrep?:Sitrep;snapshots?:IncidentSnapshot[]}
+  closed:string; log:Entry[]; checklist:string[]; actionItems?:ActionItem[]; bob?:Bob; sitrep?:Sitrep;snapshots?:IncidentSnapshot[];
+  samples?:IncidentSample[];handover?:Handover}
 export type Complaint={id:string; type:string; location:Coordinate; address:string; at:string; observations:string; checklist:string[]}
 export type IncidentLocation={location:Coordinate;address:string}
 export type LocalData={config:Config; incidents:Incident[]; complaints:Complaint[]; mapIncident?:IncidentLocation|{id:string}}

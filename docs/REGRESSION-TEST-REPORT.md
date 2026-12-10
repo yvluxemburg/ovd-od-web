@@ -17,3 +17,8 @@ De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie va
 - In de landschapstest op 844 × 390 bleven inzoomen, uitzoomen en incidentplaatsing bereikbaar.
 - De eerste PR-run bracht een dubbelzinnige selector voor het configuratiebestand aan het licht naast de nieuwe back-up. Beide bestanden worden voortaan via hun eigen toegankelijke naam geselecteerd. De bestaande afwijzingstest blijft van kracht.
 - GitHub bevestigde workflowmodus, HTTPS, eigenaarreview en branchregels van de nieuwe productiebestemming. Er was geen productie-deployment.
+
+## 3.0.0-dev.4
+
+- De lokale unit- en adaptertests controleerden monstervalidatie, RD, GeoJSON, logboekverwijzingen, back-up en overdracht met openstaande acties. De geconfigureerde productiebuild doorliep controle van het GitHub Pages-pad, het manifest en de service worker.
+- De nieuwe browserproef slaagde in desktop-, mobiele en tabletprofielen. De proef klikte een monsterpunt op de kaart aan, verifieerde dat de incidentlocatie intact bleef en controleerde de GeoJSON-download, het logboek, de PDF-afdrukweergave en offline hervatten en exporteren.

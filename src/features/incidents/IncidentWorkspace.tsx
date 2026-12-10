@@ -1,29 +1,36 @@
 import {useState} from 'react'
 import {ActionRow,Field,Notice} from '../../components/common'
 import type {Incident} from '../../storage'
-import type {Config} from '../../config'
+import type {Config,Coordinate} from '../../config'
 import type {Weather} from '../../services/sources'
 import type {Analysis} from '../environment'
 import {compass,coordinateLabel,downwind} from '../geometry'
-import {dateTime,download,printSitrep} from '../reports'
+import {dateTime,download,printTextReport} from '../reports'
 import {ActionPanel} from './ActionPanel'
 import {SnapshotPanel} from './SnapshotPanel'
+import {SamplePanel} from './SamplePanel'
+import {HandoverPanel} from './HandoverPanel'
+import type {IncidentSample} from './incidentSamples'
 import {snapshotAnalysisSummary,snapshotRange,snapshotWind,type MapSnapshotView} from './incidentSnapshots'
 import {bobFields,sitrepLimit,sitrepText,type IncidentChange} from './incidentWork'
 
-export default function IncidentWorkspace({incident,change,config,view,weather,snapshotWeather,analysis,writable}:{
+const tabs=['Acties','BOB','SITRAP','Momentopnamen','Monsters','Overdracht'] as const
+export default function IncidentWorkspace({incident,change,config,view,weather,snapshotWeather,analysis,writable,selected,showSample}:{
   incident:Incident;change:(update:IncidentChange)=>void;config:Config;view:()=>MapSnapshotView|undefined;
   weather:Weather|null;snapshotWeather:Weather|null;analysis:Analysis|null;writable:boolean;
+  selected:Coordinate|null;showSample:(sample:IncidentSample)=>void;
 }){
-  const [tab,setTab]=useState<'Acties'|'BOB'|'SITRAP'|'Momentopnamen'>('Acties')
+  const [tab,setTab]=useState<typeof tabs[number]>('Acties')
   return <div className="form-stack">
     <div className="segmented incident-tabs" aria-label="Werkruimteonderdelen">
-      {(['Acties','BOB','SITRAP','Momentopnamen'] as const).map(item=><button key={item} aria-pressed={tab===item} onClick={()=>setTab(item)}>{item}</button>)}
+      {tabs.map(item=><button key={item} aria-pressed={tab===item} onClick={()=>setTab(item)}>{item}</button>)}
     </div>
-    {tab==='Acties'?<ActionPanel incident={incident} change={change} writable={writable}/>
-      :tab==='BOB'?<BobPanel incident={incident} change={change} writable={writable}/>
-      :tab==='SITRAP'?<SitrepPanel incident={incident} change={change} weather={weather} analysis={analysis} writable={writable}/>
-      :<SnapshotPanel incident={incident} change={change} config={config} view={view} weather={snapshotWeather} analysis={analysis} writable={writable}/>}
+    {tab==='Acties'&&<ActionPanel incident={incident} change={change} writable={writable}/>}
+    {tab==='BOB'&&<BobPanel incident={incident} change={change} writable={writable}/>}
+    {tab==='SITRAP'&&<SitrepPanel incident={incident} change={change} weather={weather} analysis={analysis} writable={writable}/>}
+    {tab==='Momentopnamen'&&<SnapshotPanel incident={incident} change={change} config={config} view={view} weather={snapshotWeather} analysis={analysis} writable={writable}/>}
+    {tab==='Monsters'&&<SamplePanel incident={incident} change={change} selected={selected} showSample={showSample} writable={writable}/>}
+    {tab==='Overdracht'&&<HandoverPanel incident={incident} config={config} change={change} writable={writable}/>}
   </div>
 }
 
@@ -102,7 +109,7 @@ function SitrepPanel({incident,change,weather,analysis,writable}:{
       }}/></Field>
       <ActionRow>
         <button disabled={!draft.text.trim()} onClick={()=>download(incident.number+'-SITRAP.txt',draft.text,'text/plain;charset=utf-8')}>SITRAP TXT</button>
-        <button disabled={!draft.text.trim()} onClick={()=>{try{printSitrep(incident);setError('')}catch(error){setError(error instanceof Error?error.message:'Afdrukvenster onbereikbaar.')}}}>SITRAP afdrukken / PDF</button>
+        <button disabled={!draft.text.trim()} onClick={()=>{try{printTextReport('SITRAP · '+incident.number,draft.text);setError('')}catch(error){setError(error instanceof Error?error.message:'Afdrukvenster onbereikbaar.')}}}>SITRAP afdrukken / PDF</button>
       </ActionRow>
     </>}
     {error&&<Notice>{error}</Notice>}

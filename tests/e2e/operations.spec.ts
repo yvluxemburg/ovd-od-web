@@ -1,4 +1,4 @@
-import {expect,test,type Page} from '@playwright/test'
+import {expect,test,type Download,type Page} from '@playwright/test'
 test.beforeEach(async({page})=>{
   // Deterministic browser checks. The public services are verified separately.
   await page.context().route('https://**',route=>route.abort())
@@ -9,6 +9,106 @@ async function pinSelection(page:Page){
   await page.getByRole('button',{name:'Incidentlocatie plaatsen',exact:true}).click()
   await page.getByRole('button',{name:'Gebruik geselecteerde locatie',exact:true}).click()
 }
+async function downloadedText(download:Download){
+  const decoder=new TextDecoder()
+  let text=''
+  const stream:AsyncIterable<Uint8Array>=await download.createReadStream()
+  for await(const part of stream)text+=decoder.decode(part,{stream:true})
+  return text+decoder.decode()
+}
+test('monsters staan op de kaart en gaan mee in een bewerkbare offline overdracht',async({page,context})=>{
+  const search=page.getByLabel('Zoek adres, postcode of coördinaten')
+  await search.fill('52.09, 5.12')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
+  await page.getByRole('button',{name:'Incidenten',exact:true}).click()
+  await page.getByRole('button',{name:'Nieuw incident'}).click()
+  await page.getByLabel('Omschrijving',{exact:true}).fill('Synthetisch waterincident')
+  await page.getByRole('button',{name:'Incident registreren'}).click()
+  const workspace=page.getByRole('button',{name:'Werkruimte',exact:true})
+  const samples=page.getByRole('button',{name:'Monsters',exact:true})
+  const handover=page.getByRole('button',{name:'Overdracht',exact:true})
+  await workspace.click()
+  await page.getByRole('button',{name:'Nieuwe actie'}).click()
+  await page.getByLabel('Actieomschrijving').fill('Oefenactie waterbeheer')
+  await page.getByRole('button',{name:'Actie opslaan'}).click()
+  await samples.click()
+  await page.getByRole('button',{name:'Nieuw monster'}).click()
+  await page.getByLabel('Monsternummer',{exact:true}).fill('TEST-W1')
+  await page.getByRole('combobox',{name:'Monstertype',exact:true}).selectOption('Oppervlaktewater')
+  await page.getByLabel('Monster genomen op (lokale tijd)').fill('2026-03-01T10:00')
+  await page.getByLabel('Monsterlocatie (WGS84 of RD)').fill('52.10, 5.14')
+  await page.getByLabel('Bevindingen',{exact:true}).fill('Synthetische waarneming')
+  await page.getByLabel('Overdrachtsnotitie monster').fill('Alleen een oefening.')
+  await page.getByRole('button',{name:'Monster opslaan'}).click()
+  const sample=page.getByText('TEST-W1 · Oppervlaktewater',{exact:true})
+  await sample.click()
+  const geoEvent=page.waitForEvent('download')
+  await page.getByRole('button',{name:'Monsters GeoJSON'}).click()
+  const geo=await geoEvent
+  expect(geo.suggestedFilename()).toMatch(/-monsters\.geojson$/)
+  expect(JSON.parse(await downloadedText(geo)).features[0]).toMatchObject({
+    geometry:{type:'Point',coordinates:[5.14,52.10]},properties:{number:'TEST-W1',recordType:'monsterneming'},
+  })
+  await page.getByRole('button',{name:'Op kaart',exact:true}).click()
+  const popup=page.getByRole('region',{name:'Monsterinformatie op kaart'})
+  await expect(popup).toContainText('Synthetische waarneming')
+  await expect(popup).toContainText(/WGS84 52\.10000, 5\.14000 · RD/)
+  await page.getByRole('button',{name:'Monsterinformatie sluiten'}).click()
+  const close=page.getByRole('button',{name:'Paneel sluiten',exact:true})
+  if(await close.isVisible())await close.click()
+  const map=page.getByLabel('Interactieve kaart')
+  await expect(async()=>{
+    await map.click()
+    await expect(popup).toContainText('TEST-W1',{timeout:1200})
+  }).toPass({timeout:6000})
+  await page.getByRole('button',{name:'Monsterinformatie sluiten'}).click()
+  await expect(page.getByRole('button',{name:'Incidentlocatie verplaatsen'})).toHaveAttribute('title',/52\.09000, 5\.12000/)
+  await page.getByRole('button',{name:'Incidenten',exact:true}).click()
+  await page.getByRole('button',{name:'Logboek (2)',exact:true}).click()
+  await expect(page.getByText('Monster geregistreerd · TEST-W1 · Oppervlaktewater',{exact:true})).toBeVisible()
+  await workspace.click()
+  await handover.click()
+  await page.getByRole('button',{name:'Overdrachtsconcept opstellen'}).click()
+  const draft=page.getByRole('textbox',{name:'Overdrachtsconcept',exact:true})
+  await expect(draft).toHaveValue(/Openstaande acties\n– Oefenactie waterbeheer[\s\S]*TEST-W1 · Oppervlaktewater/)
+  await draft.fill((await draft.inputValue())+'\nAfspraken gecontroleerd voor de oefening.')
+  const printEvent=context.waitForEvent('page')
+  await page.getByRole('button',{name:'Overdracht afdrukken / PDF'}).click()
+  const printView=await printEvent
+  await expect(printView.locator('pre')).toContainText('Afspraken gecontroleerd voor de oefening.')
+  await printView.close()
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true)
+  await expect.poll(()=>page.evaluate(async()=>{
+    const name=(await indexedDB.databases()).find(db=>db.name?.startsWith('ovd-od-demo-')||db.name?.endsWith('-local'))?.name
+    if(!name)return false
+    return new Promise<boolean>((resolve,reject)=>{
+      const request=indexedDB.open(name)
+      request.onerror=()=>reject(request.error)
+      request.onsuccess=()=>{
+        const db=request.result
+        if(!db.objectStoreNames.contains('state')){db.close();resolve(false);return}
+        const get=db.transaction('state').objectStore('state').get('local')
+        get.onsuccess=()=>{
+          resolve(Boolean(get.result?.incidents?.[0]?.handover?.text?.includes('Afspraken gecontroleerd')))
+          db.close()
+        }
+        get.onerror=()=>{db.close();reject(get.error)}
+      }
+    })
+  })).toBe(true)
+  await context.setOffline(true)
+  await page.reload()
+  await page.getByRole('button',{name:'Incidenten',exact:true}).click()
+  await workspace.click()
+  await samples.click()
+  await expect(sample).toBeVisible()
+  await handover.click()
+  await expect(draft).toHaveValue(/Afspraken gecontroleerd voor de oefening/)
+  const textEvent=page.waitForEvent('download')
+  await page.getByRole('button',{name:'Overdracht TXT'}).click()
+  expect(await downloadedText(await textEvent)).toContain('Oefenactie waterbeheer')
+})
 test('bronmomentopname bewaart historische bronstatus en voedt offline het SITRAP',async({page,context})=>{
   const now=new Date().toISOString().slice(0,16)
   let speed=14

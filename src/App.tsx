@@ -8,6 +8,7 @@ import {SearchBox} from './features/map/SearchBox'
 import {LayerPanel} from './features/map/LayerPanel'
 import {IncidentPanel} from './features/incidents/IncidentPanel'
 import type {IncidentChange} from './features/incidents/incidentWork'
+import type {IncidentSample} from './features/incidents/incidentSamples'
 import {IncidentOverview} from './features/incidents/IncidentOverview'
 import {ComplaintPanel} from './features/complaints/ComplaintPanel'
 import {SettingsPanel} from './features/settings/SettingsPanel'
@@ -121,7 +122,8 @@ export default function App(){
   const active=data.incidents.find(i=>i.id===focused)??null
   const mapIncident=data.mapIncident
   const draft=mapIncident&&'location' in mapIncident?mapIncident:null
-  const pinned=mapIncident&&'id' in mapIncident?data.incidents.find(i=>i.id===mapIncident.id):draft
+  const pinnedIncident=mapIncident&&'id' in mapIncident?data.incidents.find(i=>i.id===mapIncident.id):undefined
+  const pinned=pinnedIncident??draft
   const incidentPosition=pinned?.location??null
   useEffect(()=>{
     let mounted=true
@@ -297,6 +299,10 @@ export default function App(){
     mapApi?.showEnvironmentArea()
     revealEnvironmentMap()
   }
+  const showSample=(sample:IncidentSample)=>{
+    mapApi?.showSample(sample)
+    revealEnvironmentMap()
+  }
   const p2000Alerts=useMemo(()=>{
     if(!p2000Enabled)return []
     const recent=p2000.alerts.filter(alert=>(!p2000Filter||alert.service===p2000Filter)&&clock-Date.parse(alert.at)<=p2000Window)
@@ -414,6 +420,7 @@ export default function App(){
       <main className="map-region" aria-label="Operationele kaart">
         {ready&&<MapPanel ref={setMapApi} config={cfg} selected={selected} onSelect={select} tool={tool}
           incidentLocation={pinned?.location} onPlaceIncident={placingIncident?placeIncident:undefined}
+          samples={pinnedIncident?.samples} onSamplePopup={revealEnvironmentMap}
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
           analysisAt={incidentAnalysis?.at} results={analysisOverlay.results} onEnvironmentPopup={revealEnvironmentMap}
           p2000Alerts={p2000Alerts} onP2000Popup={revealEnvironmentMap} attachP2000={alert=>void attachP2000(alert)}
@@ -481,6 +488,7 @@ export default function App(){
             active={active} attaching={p2000Attaching} attach={alert=>void attachP2000(alert)}/></>}
           {tab==='incidents'&&<IncidentPanel config={cfg} incidents={data.incidents} active={active} location={draft?.location??null} address={draft?.address??''} onSave={saveIncident}
             change={changeIncident} weather={reportWeather} snapshotWeather={snapshotWeather} analysis={reportAnalysis} view={()=>mapApi?.center()} writable={!storageReadFailed}
+            selected={selected} showSample={showSample}
             onFocus={incident=>{focusIncident(incident);const profile=cfg.incidentTypes.find(type=>type.id===incident?.type);if(profile)applyProfile(profile)}} onProfile={applyProfile}
             onWeather={()=>{if(active){go(active.location,active.address);showWeather(active.location)}}} onReport={()=>openTab('reports')}
             overview={openLog=>active&&<><IncidentOverview key={active.id+':'+active.location.join(',')} incident={active} config={cfg} clock={clock}
