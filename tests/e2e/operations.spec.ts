@@ -7,6 +7,42 @@ test.beforeEach(async({page})=>{
   await page.goto('./')
   await expect(page.getByLabel('Interactieve kaart')).toBeVisible()
 })
+test('bronnenoverzicht bewaart geslaagde opvragen en herkent bronuitval',async({page})=>{
+  let queries=0
+  let failing=false
+  await page.route('https://api.pdok.nl/bzk/locatieserver/search/v3_1/**',route=>{
+    queries++
+    return failing?route.fulfill({status:404,body:''}):route.fulfill({json:{response:{docs:[]}}})
+  })
+  const sources=page.getByRole('button',{name:'Informatiebronnen',exact:true})
+  const dashboard=page.getByRole('region',{name:'Bronstatus in deze sessie'})
+  const pdok=dashboard.getByRole('listitem').filter({hasText:'PDOK Locatieserver'})
+  await sources.click()
+  await expect(pdok).toContainText('Nog niet bevraagd')
+  expect(queries).toBe(0)
+  await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
+  const search=page.getByRole('combobox',{name:'Zoek adres, postcode of coördinaten'})
+  await search.fill('Voorbeeldstraat')
+  await search.press('Enter')
+  await expect(page.getByText('Geen locaties gevonden in de respons van PDOK.')).toBeVisible()
+  const before=queries
+  await sources.click()
+  await expect(pdok).toContainText('Antwoord ontvangen')
+  const received=await pdok.locator('time').getAttribute('datetime')
+  expect(received).toBeTruthy()
+  expect(queries).toBe(before)
+
+  failing=true
+  await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
+  await search.fill('Teststraat')
+  await search.press('Enter')
+  await expect(page.getByText('PDOK: Bron gaf HTTP 404.')).toBeVisible()
+  await sources.click()
+  await expect(pdok).toContainText('Opvraag mislukt')
+  await expect(pdok.getByText('Laatst gelukt')).toBeVisible()
+  await expect(pdok.locator('time').last()).toHaveAttribute('datetime',received!)
+  await expect(dashboard).not.toContainText(/Voorbeeldstraat|Teststraat/)
+})
 async function pinSelection(page:Page){
   await page.getByRole('button',{name:'Incidentlocatie plaatsen',exact:true}).click()
   await page.getByRole('button',{name:'Gebruik geselecteerde locatie',exact:true}).click()

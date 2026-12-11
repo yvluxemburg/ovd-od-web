@@ -3,6 +3,7 @@ import {Field,Notice} from '../components/common'
 import type {Coordinate} from '../config'
 import {airFreshness,airMeasurement,listStations,pollutants,stationDetails,type AirValue,type Pollutant,type Station,type StationDetails} from '../services/air'
 import {message} from '../services/network'
+import {recordSource} from '../services/sourceStatus'
 import {coordinateLabel} from './geometry'
 import {dateTime} from './reports'
 
@@ -24,12 +25,15 @@ export function AirPanel({offline,clock,locate}:{offline:boolean;clock:number;lo
   async function load<T>(get:(signal:AbortSignal)=>Promise<T>,save:(data:T)=>void){
     request.current?.abort()
     const control=new AbortController()
+    const startedAt=Date.now()
     request.current=control
     setBusy(true);setError('')
     try{
       const data=await get(control.signal)
-      if(!control.signal.aborted)save(data)
-    }catch(error){if(!control.signal.aborted)setError('Luchtmeetnet onbereikbaar. '+message(error))}
+      if(!control.signal.aborted){recordSource('air','success',{startedAt});save(data)}
+    }catch(error){
+      if(!control.signal.aborted){recordSource('air','failure',{startedAt});setError('Luchtmeetnet onbereikbaar. '+message(error))}
+    }
     finally{if(!control.signal.aborted)setBusy(false)}
   }
   const measurementStatus=reading?airFreshness(reading.end,clock):null

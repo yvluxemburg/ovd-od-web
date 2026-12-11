@@ -1,4 +1,6 @@
-import {describe,expect,it} from 'vitest'
+import {describe,expect,it,vi} from 'vitest'
+import VectorLayer from 'ol/layer/Vector'
+import {get as getProjection} from 'ol/proj'
 import {defaults,updateCatalog,validateConfig,safeUrl} from '../src/config'
 import {combineBackup,makeBackup,parseBackup} from '../src/features/settings/backup'
 import {csv,reportGeo,reportRows} from '../src/features/reports'
@@ -11,13 +13,66 @@ import {createIncidentRecord,newIncidentDraft} from '../src/features/incidents/i
 import type {Incident} from '../src/storage'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {analysisOutline,pointInResearchArea,polygonGeometry,readResearchArea} from '../src/features/researchArea'
-import {geojson} from '../src/features/map/layers'
+import {createLayer,geojson} from '../src/features/map/layers'
 import {isStale} from '../src/services/sources'
 import {airFreshness,latestAirMeasurement} from '../src/services/air'
 import {normalizeWaterReading,waterFreshness} from '../src/services/water'
 import {environmentMapCount,summarizeEnvironment} from '../src/features/summarizeEnvironment'
 import {normalizeWindGrid} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
+import {forgetChangedLayers,forgetSource,getSourceStatus,recordSource,subscribeSourceStatus} from '../src/services/sourceStatus'
+
+describe('bronstatus',()=>{
+  it('bewaart de eerdere ontvangsttijd bij falen en vergeet een gewijzigde bron',()=>{
+    const layer=defaults.layers[0]
+    const id='map:'+layer.id
+    const listener=vi.fn()
+    const stop=subscribeSourceStatus(listener)
+    try{
+      recordSource(id,'partial',{checkedAt:20,startedAt:10})
+      recordSource(id,'failure',{checkedAt:30})
+      recordSource(id,'success',{checkedAt:25})
+      expect(getSourceStatus()[id]).toEqual(expect.objectContaining({outcome:'failure',checkedAt:30,lastSuccessAt:20}))
+      expect(listener).toHaveBeenCalledTimes(2)
+      forgetChangedLayers([layer],[{...layer,opacity:.4}])
+      expect(getSourceStatus()[id]).toBeDefined()
+      forgetChangedLayers([layer],[{...layer,url:'https://example.test/other'}])
+      expect(getSourceStatus()[id]).toBeUndefined()
+    }finally{stop();forgetSource(id)}
+  })
+
+  it('bevraagt een mislukte vectorselectie bij een nieuw kaartbeeld, zonder verzoeklus',async()=>{
+    const layer={...defaults.layers.find(item=>item.protocol==='WFS')!,id:'source-test'}
+    const fetch=vi.fn().mockResolvedValueOnce(new Response('',{status:404}))
+      .mockResolvedValueOnce(new Response(JSON.stringify({type:'FeatureCollection',features:[]})))
+    vi.stubGlobal('fetch',fetch)
+    const control=new AbortController()
+    let mapLayer
+    try{
+      mapLayer=await createLayer(layer,control.signal,()=>{})
+      if(!(mapLayer instanceof VectorLayer))throw Error('Vectorlaag ontbreekt')
+      const source=mapLayer.getSource()!
+      const projection=getProjection('EPSG:3857')!
+      const extent=[570_000,6_810_000,571_000,6_811_000]
+      const failed=new Promise(resolve=>source.once('featuresloaderror',resolve))
+      source.loadFeatures(extent,10,projection)
+      await failed
+      expect(getSourceStatus()['map:'+layer.id]?.outcome).toBe('failure')
+      source.loadFeatures([...extent],10,projection)
+      expect(fetch).toHaveBeenCalledTimes(1)
+      const loaded=new Promise(resolve=>source.once('featuresloadend',resolve))
+      source.loadFeatures([571_000,6_810_000,572_000,6_811_000],10,projection)
+      await loaded
+      expect(fetch).toHaveBeenCalledTimes(2)
+      expect(getSourceStatus()['map:'+layer.id]?.outcome).toBe('success')
+    }finally{
+      control.abort()
+      mapLayer?.dispose()
+      forgetSource('map:'+layer.id)
+      vi.unstubAllGlobals()
+    }
+  })
+})
 
 describe('incidentwerkruimte',()=>{
   const at='2026-03-01T10:00:00Z'

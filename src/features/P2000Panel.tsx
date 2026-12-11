@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react'
 import {Notice} from '../components/common'
 import type {Coordinate} from '../config'
 import {message} from '../services/network'
+import {recordSource} from '../services/sourceStatus'
 import {fetchP2000,p2000ContextLabel,p2000Notice,p2000Refresh,p2000Services,p2000Source,p2000Title,
   type P2000Alert,type P2000Attachment,type P2000Service} from '../services/p2000'
 import type {Incident} from '../storage'
@@ -19,15 +20,16 @@ export function useP2000(enabled:boolean,offline:boolean){
     let request:AbortController|undefined
     const refresh=()=>{
       if(document.hidden||Date.now()-lastRefresh.current<p2000Refresh)return
-      lastRefresh.current=Date.now()
+      const startedAt=Date.now()
+      lastRefresh.current=startedAt
       request?.abort()
       const current=new AbortController()
       request=current
       setStatus('P2000-meldingen ophalen…')
       void fetchP2000(current.signal).then(result=>{
-        if(!current.signal.aborted){setAlerts(result);setUpdated(Date.now());setStatus('')}
+        if(!current.signal.aborted){recordSource('p2000','success',{startedAt});setAlerts(result);setUpdated(Date.now());setStatus('')}
       }).catch(error=>{
-        if(!current.signal.aborted)setStatus('Zwaailicht.nl tijdelijk onbeschikbaar. '+message(error))
+        if(!current.signal.aborted){recordSource('p2000','failure',{startedAt});setStatus('Zwaailicht.nl tijdelijk onbeschikbaar. '+message(error))}
       })
     }
     refresh()

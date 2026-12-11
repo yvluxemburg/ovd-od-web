@@ -190,6 +190,12 @@ button.plain{border-color:transparent;background:transparent}.plain:hover{backgr
 .result-row,.incident-row{padding:9px}
 .result-row small,.incident-row small{display:block;margin-top:3px;font-weight:500}
 .source-row{background:var(--surface);border:1px solid var(--border);padding:7px 10px;border-radius:7px;text-decoration:none}
+.source-status-list{list-style:none;padding:0;margin:0}
+.source-status-list li{display:grid;gap:3px;padding:8px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.source-status-list li:last-child{border-bottom:0}
+.source-status-list small{color:var(--sub)}
+.source-result{font-size:.875rem}
+.source-result[data-outcome="failure"],.source-result[data-outcome="partial"]{font-weight:700}
 .back{align-self:flex-start;padding-left:0}
 .log-row{border-left:3px solid var(--accent);padding:8px 11px;background:var(--surface);border-radius:5px;overflow-wrap:anywhere}
 .log-row small{display:block;margin:4px 0}.log-row p,.preserve{white-space:pre-wrap;overflow-wrap:anywhere}

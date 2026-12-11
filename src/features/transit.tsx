@@ -1,6 +1,7 @@
 import {useEffect,useMemo,useState} from 'react'
 import type {Coordinate} from '../config'
 import {fetchBounded} from '../services/network'
+import {forgetSource,recordSource} from '../services/sourceStatus'
 
 export type Mode='bus'|'train'
 export type Vehicle={id:string;position:Coordinate;label:string;at:number;mode:Mode;line?:string;route?:string;vehicleNumber?:string;origin?:string;destination?:string;positionSource?:'NDOV KV6'|'OVapi'}
@@ -29,7 +30,10 @@ export function useTransit(offline:boolean){
   useEffect(()=>poll(url,'bus',active.bus,offline,setBus),[url,active.bus,offline])
   useEffect(()=>poll(url,'train',active.train,offline,setTrain),[url,active.train,offline])
   const vehicles=useMemo(()=>offline?[]:[...(active.bus?bus.vehicles:[]),...(active.train?train.vehicles:[])],[active,bus,train,offline])
-  return {base,setBase,configured:!!url,active,bus,train,vehicles,
+  return {base,setBase:(next:string)=>{
+    if(endpoint(next)!==url)for(const mode of modes)forgetSource('transit:'+mode)
+    setBase(next)
+  },configured:!!url,active,bus,train,vehicles,
     toggle:(mode:Mode)=>setActive(previous=>({...previous,[mode]:!previous[mode]}))}
 }
 
@@ -40,6 +44,7 @@ function poll(url:string,mode:Mode,active:boolean,offline:boolean,update:(value:
   let timer:ReturnType<typeof setTimeout>
   let latest:Vehicle[]=[]
   async function load(){
+    const startedAt=Date.now()
     try{
       const payload=JSON.parse(await fetchBounded(url+'/'+mode,controller.signal,2_000_000,0))
       controller.signal.throwIfAborted()
@@ -56,9 +61,13 @@ function poll(url:string,mode:Mode,active:boolean,offline:boolean,update:(value:
         (v.positionSource===undefined||v.positionSource==='OVapi'||v.positionSource==='NDOV KV6')
       })
       latest=vehicles
+      recordSource('transit:'+mode,'success',{startedAt})
       update({vehicles,status:vehicles.length===1?'1 recente positie':vehicles.length?vehicles.length+' recente posities':'Geen recente posities ontvangen'})
     }catch{
-      if(!controller.signal.aborted)update({vehicles:latest.filter(v=>v.at>Date.now()-maxAge[mode]),status:'Bron tijdelijk onbereikbaar. De app probeert het opnieuw.'})
+      if(!controller.signal.aborted){
+        recordSource('transit:'+mode,'failure',{startedAt})
+        update({vehicles:latest.filter(v=>v.at>Date.now()-maxAge[mode]),status:'Bron tijdelijk onbereikbaar. De app probeert het opnieuw.'})
+      }
     }finally{
       if(!controller.signal.aborted)timer=setTimeout(load,5000)
     }

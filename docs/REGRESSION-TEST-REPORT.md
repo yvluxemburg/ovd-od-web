@@ -37,3 +37,8 @@ De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie va
 
 - De unitproeven controleren kruisende, ongesloten en te ver weg gelegen vlakken, een lijn die de grens kruist, hergebruik van een cirkel en behoud van het vlak in back-up en rapportage.
 - De browserproeven gebruiken synthetische bronreacties. Ze controleren treffers binnen de grens, uitsluiting van een treffer binnen het opvraagvenster maar buiten het vlak, zichtbare bronuitval en dezelfde GeoJSON-grens in een bewaarde momentopname.
+
+## 3.0.0-dev.8
+
+- De bronstatustests controleren het tijdstip van een beperkt antwoord, behoud daarvan bij een fout, het negeren van oudere meldingen en het vergeten van status na een bronwissel. Een mislukte WFS-selectie leidt pas tot een nieuwe opvraag wanneer het volgende kaartbeeld een nieuw venster nodig heeft.
+- De browsertest gebruikt een geldig leeg PDOK-antwoord gevolgd door HTTP 404. Hij controleert dat het bronnenoverzicht geen PDOK-opvraag maakt, het laatste geslaagde tijdstip toont en de zoektekst buiten het dashboard houdt.

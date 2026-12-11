@@ -22,6 +22,7 @@ import type {Config,Coordinate,Layer} from '../../config'
 import {createLayer,geojson} from './layers'
 import {displayDistance,ring} from '../geometry'
 import {fetchBounded} from '../../services/network'
+import {recordSource} from '../../services/sourceStatus'
 import {surfaceWaterSource,waterinfoSource,waterworksSource,type WaterOverlay} from '../../services/waterIncident'
 import type {WindVector} from '../weather/windField'
 import {createWindLayer} from '../weather/windLayer'
@@ -422,7 +423,11 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         }
         apply(layer,current,cfg.layers.indexOf(current))
         map.addLayer(layer)
-      }).catch(e=>health(String(e.message??e)))
+      }).catch(e=>{
+        if(control.signal.aborted)return
+        health(String(e.message??e))
+        recordSource('map:'+spec.id,'failure')
+      })
     })
   },[baseline,specs,offline,props.reload])
   useEffect(()=>{
