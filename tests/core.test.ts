@@ -18,6 +18,7 @@ import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../sr
 import {analysisOutline,pointInResearchArea,polygonGeometry,readResearchArea} from '../src/features/researchArea'
 import {createLayer,geojson} from '../src/features/map/layers'
 import {DrawingHistory,exportDrawing,validDrawing} from '../src/features/map/drawings'
+import {parseLocalMapFile} from '../src/features/map/localFiles'
 import {isStale} from '../src/services/sources'
 import {airFreshness,latestAirMeasurement} from '../src/services/air'
 import {normalizeWaterReading,waterFreshness} from '../src/services/water'
@@ -61,6 +62,33 @@ describe('kaarttekeningen',()=>{
     expect(after.geometry).not.toEqual(before.geometry)
     expect(after.properties).toEqual(before.properties)
     expect(feature.getGeometry()).toBe(circle)
+  })
+})
+
+describe('lokale kaartbestanden',()=>{
+  it('bouwt een deelbare collectie met alleen bruikbare geometrieën en eenvoudige kenmerken',()=>{
+    const file=parseLocalMapFile('Oefenroute.geojson',`{"type":"FeatureCollection","features":[
+      {"type":"Feature","id":"start","geometry":{"type":"Point","coordinates":[5.1,52.1,8]},
+       "properties":{"name":"Oefenpunt","extra":{"detail":true},"__proto__":"gereserveerd"}},
+      {"type":"Feature","geometry":null}
+    ]}`)
+    expect(file.skipped).toBe(1)
+    expect(file.extent).toEqual([5.1,52.1,5.1,52.1])
+    expect(file.data.features).toEqual([{type:'Feature',id:'start',
+      geometry:{type:'Point',coordinates:[5.1,52.1,8]},properties:{name:'Oefenpunt'}}])
+  })
+
+  it('weigert een eigen projectie, onvolledige lijnen en een open vlak',()=>{
+    expect(()=>parseLocalMapFile('kaart.json','{"type":"Point","coordinates":[155000,463000],"crs":{}}')).toThrow('coördinatenstelsel')
+    expect(()=>parseLocalMapFile('kaart.geojson','{"type":"LineString","coordinates":[[5,52]]}')).toThrow('ongeldige')
+    expect(()=>parseLocalMapFile('kaart.geojson','{"type":"Polygon","coordinates":[[[5,52],[6,52],[6,53],[5,53]]]}')).toThrow('niet gesloten')
+    expect(()=>parseLocalMapFile('kaart.geojson','{"type":"LineString","coordinates":[[5,52],[5.1,52,10]]}')).toThrow('coördinaatdimensie')
+  })
+
+  it('weigert excessieve objectaantallen voordat de kaartlaag wordt opgebouwd',()=>{
+    const point={type:'Feature',geometry:{type:'Point',coordinates:[5,52]}}
+    const collection={type:'FeatureCollection',features:Array.from({length:2001},()=>point)}
+    expect(()=>parseLocalMapFile('kaart.geojson',JSON.stringify(collection))).toThrow('meer dan 2.000 objecten')
   })
 })
 

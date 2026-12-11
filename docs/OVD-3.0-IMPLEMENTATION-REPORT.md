@@ -5,7 +5,7 @@
 | 0 · Inventarisatie | Geïmplementeerd, aanvullende acceptatie open | [Nulmeting](OVD-2.0-BASELINE.md), [gap-analyse](OVD-3.0-GAP-ANALYSIS.md), [functionaliteitenregister](FUNCTIONALITY-REGISTER.md). |
 | 1 · Omgevingen | Geïmplementeerd, echte productie-uitvoering open | DEV- en PROD-builds, geïsoleerde normale browseropslag, herkenbare PWA’s en aparte productierepository. Kandidaat, handmatige publicatie en rollback voorbereid. |
 | 2 · Fundament | Gedeeltelijk geïmplementeerd | Getypeerde buildconfiguratie en gecontroleerde lokale uitwisseling. OpenLayers, kaartcontext en bestaande domeinmodules hergebruikt. |
-| 3 · GIS | Gedeeltelijk geïmplementeerd | Meten, tekenen en import/export behouden. Tijdelijke tekeningen kunnen worden bewerkt en verwijderd met een herstelgeschiedenis. Hoogteprofiel en historische vergelijking staan open. |
+| 3 · GIS | Gedeeltelijk geïmplementeerd | Meten, tekenen en bestaande uitvoer behouden. Tekeningen kunnen worden bewerkt met herstelgeschiedenis. Lokale GeoJSON-, KML- en GPX-bestanden openen als afzonderlijke kaartlagen met GeoJSON-uitvoer. Hoogteprofiel en historische vergelijking staan open. |
 | 4 · Analyse | Gedeeltelijk geïmplementeerd | Wind, water, REV, OV en P2000 blijven bruikbaar. De omgevingsanalyse ondersteunt een zelfgetekend vlak en hergebruikte cirkel- of sectorgebieden, inclusief brondekking en historische export. Juridische kennisbank en bredere officiële bronnen staan open. |
 | 5 · Incidentmanagement | Gedeeltelijk geïmplementeerd | Acties, BOB, SITRAP, bronmomentopnamen, monsterneming, overdracht, een doorzoekbaar incidentarchief en hergebruik van het typeprofiel in een nieuw dossier. Bijlagen en verwijderen per dossier blijven open. |
 | 6–8 · Kwaliteit en release | Gedeeltelijk geïmplementeerd | Sessieoverzicht voor kaartlagen, analyses, objectopvragen en andere gevolgde bronnen. Fysieke apparaten, prestatievergelijking, herstelscenario’s, organisatieacceptatie en volledige release candidate blijven open. |
@@ -22,7 +22,7 @@ De kaartengine, bronintegraties en applicatiecodebase zijn hergebruikt. De analy
 
 ## Nog te doen voor stabiel 3.0
 
-1. **GIS en locatiecontext.** Extra geografische import, hoogteprofielen, historische kaartvergelijking en meer gestructureerd hergebruik van kaartobjecten in dossiers. Bewerken van onderzoeksgrenzen valt vooralsnog onder opnieuw tekenen.
+1. **GIS en locatiecontext.** Hoogteprofielen, historische kaartvergelijking en meer gestructureerd hergebruik van kaartobjecten in dossiers. Bewerken van onderzoeksgrenzen valt vooralsnog onder opnieuw tekenen.
 2. **Operationele profielen en analyses.** Profielherstel en volledige configureerbaarheid, bredere bron- en objectdekking en samengestelde of geïmporteerde zoekgebieden. Afzonderlijke toetsen voor grensgevallen van geometrieën en overlappende datasets.
 3. **Juridische kennisbank en bronuitbreiding.** Doorzoekbare, verifieerbare wet- en regelgeving, bronverificatie per onderwerp, officiële weerwaarschuwingen, radar en historische weergegevens waar de toegang geschikt is. Stroomafwaartse analyse vereist verifieerbare hydrologische netwerkdata.
 4. **Incidentmanagement en uitvoer.** Afzonderlijk verwijderen met bevestiging, voorwaarden voor bijlagen en foto's, verdere rapporttypen en formaten en overdrachtsacceptatie met gebruikers.

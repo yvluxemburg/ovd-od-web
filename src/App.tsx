@@ -5,6 +5,8 @@ import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type P
 import {Field,Empty,Notice,ActionRow} from './components/common'
 import {MapPanel,type Area,type MapApi,type Tool} from './features/map/MapPanel'
 import {initialDrawingControls} from './features/map/drawings'
+import {LocalMapFilesPanel} from './features/map/LocalMapFilesPanel'
+import type {LocalMapFile} from './features/map/localFiles'
 import {SearchBox} from './features/map/SearchBox'
 import {LayerPanel} from './features/map/LayerPanel'
 import {IncidentPanel} from './features/incidents/IncidentPanel'
@@ -77,6 +79,7 @@ export default function App(){
   const [status,setStatus]=useState('')
   const [tool,setTool]=useState<Tool>(null)
   const [drawingControls,setDrawingControls]=useState(initialDrawingControls)
+  const [localFiles,setLocalFiles]=useState<LocalMapFile[]>([])
   const [placingIncident,setPlacingIncident]=useState(false)
   const [measurement,setMeasurement]=useState('')
   const [areas,setAreas]=useState<Area[]>([])
@@ -458,6 +461,7 @@ export default function App(){
     try{await unregisterPush()}catch{forgetPushToken()}
     await persist.current
     await storeLocal(undefined)
+    setLocalFiles([])
     analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');resetWeatherRequest()
     forgetChangedLayers(cfg.layers,initial.config.layers)
     setData(initial);setFocused('');cancelIncidentDraft();setAreas([]);setAnalysis(null);setResearchArea(null);setTool(null);setMeasurement('');setSelected(null);setAddress('');setWeather(null);mapApi?.resetDrawings();mapApi?.go(defaults.center,defaults.zoom)
@@ -506,7 +510,7 @@ export default function App(){
         {ready&&<MapPanel ref={setMapApi} config={cfg} selected={displayedSelection} onSelect={select} tool={tool}
           incidentLocation={displayedLocation??undefined} incidentPreview={draftingIncident} onPlaceIncident={placingIncident?placeIncident:undefined}
           samples={draftingIncident?undefined:pinnedIncident?.samples} onSamplePopup={revealEnvironmentMap}
-          onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} onDrawingControls={setDrawingControls}
+          onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} onDrawingControls={setDrawingControls} localFiles={localFiles}
           areas={areas} researchOutline={analysisOverlay.outline} onResearchOutline={chooseResearchArea}
           analysisAt={draftingIncident?undefined:incidentAnalysis?.at} results={analysisOverlay.results} onEnvironmentPopup={revealEnvironmentMap}
           p2000Alerts={p2000Alerts} onP2000Popup={revealEnvironmentMap} attachP2000={alert=>void attachP2000(alert)}
@@ -555,7 +559,12 @@ export default function App(){
           {tab==='layers'&&<><TransitPanel transit={transit} offline={offline}/><LayerPanel config={cfg} update={update} health={health} offline={offline}/></>}
           {tab==='tools'&&<ToolsPanel location={selected} address={address} tool={tool} setTool={drawing} measurement={measurement}
             drawingControls={drawingControls} onDrawingChange={message=>{setMeasurement('');setStatus(message)}}
-            map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}/>}
+            map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}>
+            <LocalMapFilesPanel files={localFiles} add={file=>{
+              setLocalFiles(previous=>[...previous,file]);setTool(null);setPlacingIncident(false);mapApi?.fitLocalFile(file.extent)
+            }} toggle={id=>setLocalFiles(previous=>previous.map(file=>file.id===id?{...file,visible:!file.visible}:file))}
+              remove={id=>setLocalFiles(previous=>previous.filter(file=>file.id!==id))} zoom={file=>mapApi?.fitLocalFile(file.extent)}/>
+          </ToolsPanel>}
           {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={locationWeatherRequested&&weatherLoading} error={locationWeatherRequested?weatherError:''} units={cfg.units}
             wind={{enabled:windOn,available:cfg.weather&&!offline,active:windFrame,times:windGrid?.times??[],status:windStatus,
               toggle:()=>{setWindOn(v=>!v);setWindIndex(0);if(!windOn&&matchMedia('(max-width: 929px)').matches)setOpen(false)},

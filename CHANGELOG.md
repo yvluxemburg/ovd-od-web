@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.11
+
+- Open lokale GeoJSON-, KML- en GPX-bestanden via **Kaarttools**. Toon of verberg ze per bestand, zoom naar de inhoud, bekijk objectinformatie en exporteer de geometrie als GeoJSON.
+- Bestanden worden lokaal gelezen. KML krijgt de kaartstijl van de app.
+
 ## 3.0.0-dev.10
 
 - Bewerk en verwijder kaarttekeningen onder **Kaarttools**. De laatste dertig tekenhandelingen kunnen in dezelfde sessie ongedaan worden gemaakt en opnieuw uitgevoerd.

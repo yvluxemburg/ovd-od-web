@@ -52,3 +52,8 @@ De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie va
 
 - De unitproeven controleren herhalen en herstel van tekenhandelingen, een kruisende polygoon en een cirkel die na een straalwijziging als vlak exporteert.
 - De browsertest controleert het slepen van een markering, afzonderlijk verwijderen, alle tekeningen wissen, herstel van de geometrie in GeoJSON en behoud van de vaste incidentlocatie. De mobiele en tabletproeven sturen touchgebeurtenissen naar Chromium.
+
+## 3.0.0-dev.11
+
+- Unitproeven controleren formaatherkenning, begrenzing, eenvoudige attributen, vormvalidatie en afwijzing van afwijkende coördinatenstelsels.
+- De browsertest opent synthetische GeoJSON-, KML- en GPX-bestanden, controleert objectinformatie, zichtbaarheid, offline GPX-export en behoud van de incidentlocatie. Externe KML-verwijzingen en XML-documenttypen worden afzonderlijk gecontroleerd.
