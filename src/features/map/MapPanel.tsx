@@ -3,11 +3,13 @@ import {BusFront,LocateFixed,Minus,Plus,Navigation,PanelRightOpen,TrainFront,X} 
 import Map from 'ol/Map'
 import View from 'ol/View'
 import Feature from 'ol/Feature'
+import type Geometry from 'ol/geom/Geometry'
+import Collection from 'ol/Collection'
 import Point from 'ol/geom/Point'
 import Polygon from 'ol/geom/Polygon'
-import LineString from 'ol/geom/LineString'
 import Circle from 'ol/geom/Circle'
 import Draw from 'ol/interaction/Draw'
+import Modify from 'ol/interaction/Modify'
 import BaseLayer from 'ol/layer/Base'
 import TileLayer from 'ol/layer/Tile'
 import VectorLayer from 'ol/layer/Vector'
@@ -17,10 +19,9 @@ import {defaults as controls,ScaleLine} from 'ol/control'
 import {defaults as interactions} from 'ol/interaction'
 import {Fill,Stroke,Style,Circle as Dot,RegularShape,Text} from 'ol/style'
 import {fromLonLat,toLonLat} from 'ol/proj'
-import {getArea,getLength} from 'ol/sphere'
 import type {Config,Coordinate,Layer} from '../../config'
 import {createLayer,geojson} from './layers'
-import {displayDistance,ring} from '../geometry'
+import {ring} from '../geometry'
 import {fetchBounded} from '../../services/network'
 import {observeSource,recordSource} from '../../services/sourceStatus'
 import {surfaceWaterSource,waterinfoSource,waterworksSource,type WaterOverlay} from '../../services/waterIncident'
@@ -36,14 +37,17 @@ import {asbestosLayerId,asbestosService} from '../../services/asbestos'
 import {AsbestosRoofCard,type RoofSelection} from './AsbestosRoofCard'
 import type {IncidentSample} from '../incidents/incidentSamples'
 import {SampleMapCard} from './SampleMapCard'
-export type Tool='point'|'line'|'polygon'|'circle'|'distance'|'area'|'effect-polygon'|'research-polygon'|null
+import {drawingLabel,drawingPolygon,drawingVertices,DrawingHistory,exportDrawing,validDrawing,type DrawingControls,type DrawTool} from './drawings'
+export type Tool=DrawTool|'edit'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number;rotation:number}; gps:(onLocated?:()=>void)=>void;
   windPoints:()=>Coordinate[];
   showEnvironmentObject:(item:EnvironmentMarker)=>void; showEnvironmentArea:()=>void; showP2000:(alert:P2000Alert)=>void;
   showSample:(sample:IncidentSample)=>void;
-  clear:()=>void; exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
+  clear:()=>void; resetDrawings:()=>void; removeDrawing:()=>void; undoDrawing:()=>void; redoDrawing:()=>void;
+  exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
+  onDrawingControls:(value:DrawingControls)=>void;
   incidentLocation?:Coordinate; incidentPreview:boolean; onPlaceIncident?:(position:Coordinate)=>void;
   samples?:IncidentSample[]; onSamplePopup:()=>void;
   areas:Area[]; researchOutline:number[][]|null; onResearchOutline:(outline:Coordinate[])=>void;
@@ -58,6 +62,15 @@ type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>vo
   onView:(p:Coordinate)=>void}
 const style=(color:string,fill:string)=>new Style({stroke:new Stroke({color,width:2}),fill:new Fill({color:fill}),image:new Dot({radius:6,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:2})})})
 const userStyle=style('#087f70','#087f7038')
+const drawnAreaStyle=style('#ba3d57','#aa3d573e')
+const circleStyle=new Style({stroke:userStyle.getStroke()!,fill:userStyle.getFill()!,geometry:feature=>{
+  const geometry=feature.getGeometry()
+  return geometry instanceof Circle?drawingPolygon(geometry):undefined
+}})
+const drawingHandles=new Style({
+  image:new Dot({radius:5,fill:new Fill({color:'#fff'}),stroke:new Stroke({color:'#193143',width:2})}),
+  geometry:feature=>feature instanceof Feature?drawingVertices(feature.getGeometry()):undefined,
+})
 const resultStyle=style('#6d41b8','#6d41b830')
 const environmentMarkerStyles=new globalThis.Map(environmentGroups.map(group=>[group.id,[
   new Style({image:new Dot({radius:7,fill:new Fill({color:group.color}),stroke:new Stroke({color:'#fff',width:2})}),zIndex:4}),
@@ -119,6 +132,9 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const values=useRef(props)
   values.current=props
   const drawings=useRef(vector())
+  const drawingHistory=useRef(new DrawingHistory())
+  const drawingTypes=useRef(new WeakMap<Feature,DrawTool>())
+  const drawingSelection=useRef(new Collection<Feature>())
   const overlays=useRef(vector())
   const gpsSource=useRef(vector())
   const transitSource=useRef(new VectorSource<Feature<Point>>())
@@ -126,6 +142,23 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const layers=useRef(new globalThis.Map<string,{signature:string;control:AbortController;layer?:BaseLayer}>())
   const selectedRef=useRef<Coordinate|null>(null)
   const inspector=useRef<AbortController|null>(null)
+  const chooseDrawing=(feature?:Feature)=>{
+    const previous=drawingSelection.current.item(0)
+    if(previous===feature)return
+    drawingSelection.current.clear()
+    if(feature)drawingSelection.current.push(feature)
+    previous?.changed()
+    feature?.changed()
+  }
+  const reportDrawingControls=()=>{
+    const selected=drawingSelection.current.item(0)
+    const source=drawings.current
+    if(selected&&!source.hasFeature(selected))chooseDrawing()
+    values.current.onDrawingControls({
+      count:source.getFeatures().length,selected:drawingSelection.current.getLength()>0,
+      canUndo:drawingHistory.current.canUndo,canRedo:drawingHistory.current.canRedo,
+    })
+  }
   const [following,setFollowing]=useState(false)
   const [rotation,setRotation]=useState(0)
   const [accuracy,setAccuracy]=useState<number>()
@@ -194,7 +227,30 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       return {position:toLonLat(view?.getCenter()??fromLonLat(props.config.center)) as Coordinate,
         zoom:view?.getZoom()??props.config.zoom,rotation:(view?.getRotation()??0)%(2*Math.PI)}
     },
-    gps:onLocated=>locate(false,onLocated),clear:()=>drawings.current.clear(),
+    gps:onLocated=>locate(false,onLocated),
+    clear:()=>{
+      const source=drawings.current
+      const removed=source.getFeatures()
+      if(!removed.length)return
+      source.clear()
+      drawingHistory.current.record({undo:()=>source.addFeatures(removed),redo:()=>source.clear()})
+      reportDrawingControls()
+    },
+    resetDrawings:()=>{
+      drawings.current.clear()
+      drawingHistory.current.clear()
+      reportDrawingControls()
+    },
+    removeDrawing:()=>{
+      const feature=drawingSelection.current.item(0)
+      const source=drawings.current
+      if(!feature||!source.hasFeature(feature))return
+      source.removeFeature(feature)
+      drawingHistory.current.record({undo:()=>source.addFeature(feature),redo:()=>source.removeFeature(feature)})
+      reportDrawingControls()
+    },
+    undoDrawing:()=>{drawingHistory.current.undo();reportDrawingControls()},
+    redoDrawing:()=>{drawingHistory.current.redo();reportDrawingControls()},
     windPoints:()=>{
       const map=mapRef.current,size=map?.getSize()
       if(!map||!size?.[0]||!size[1])return []
@@ -249,7 +305,8 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     },
     exportFeatures:(areasOnly=false)=>{
       const combined=[...drawings.current.getFeatures(),...overlays.current.getFeatures().filter(f=>f.get('kind')==='aandachtsgebied')]
-      return geojson.writeFeaturesObject(areasOnly?combined.filter(f=>f.get('kind')==='aandachtsgebied'):combined,{featureProjection:'EPSG:3857'})
+      const selected=areasOnly?combined.filter(f=>f.get('kind')==='aandachtsgebied'):combined
+      return geojson.writeFeaturesObject(selected.map(exportDrawing),{featureProjection:'EPSG:3857'})
     },
     screenshot:()=>{
       if(!mapRef.current)return Promise.reject(Error('Kaart niet beschikbaar.'))
@@ -314,10 +371,14 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   }),[])
   useEffect(()=>{
     const cfg=values.current.config
+    const drawingLayer=new VectorLayer({source:drawings.current,zIndex:310,style:feature=>{
+      const base=feature.getGeometry() instanceof Circle?circleStyle:feature.get('kind')==='aandachtsgebied'?drawnAreaStyle:userStyle
+      return drawingSelection.current.item(0)===feature?[base,drawingHandles]:base
+    }})
     const map=new Map({target:node.current!,view:new View({center:fromLonLat(cfg.center),zoom:cfg.zoom,minZoom:2,maxZoom:21,constrainResolution:false}),
       controls:controls({zoom:false,rotate:false,attributionOptions:{collapsible:false}}).extend([new ScaleLine()]),
       interactions:interactions({altShiftDragRotate:true,pinchRotate:true}),
-      layers:[new VectorLayer({source:overlays.current,zIndex:300}),new VectorLayer({source:drawings.current,style:userStyle,zIndex:310}),new VectorLayer({source:gpsSource.current,style:gpsStyle,zIndex:320}),
+      layers:[new VectorLayer({source:overlays.current,zIndex:300}),drawingLayer,new VectorLayer({source:gpsSource.current,style:gpsStyle,zIndex:320}),
         new VectorLayer({source:p2000LayerSource.current,zIndex:302,className:'ol-layer p2000-layer'}),
         new VectorLayer({source:transitSource.current,style:feature=>transitStyles[(feature.get('vehicle') as Vehicle).mode],zIndex:301,minZoom:6})]})
     mapRef.current=map
@@ -334,6 +395,12 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     })
     map.on('dblclick',e=>{if(e.originalEvent===placementEvent)return false})
     map.on('singleclick',e=>{
+      if(values.current.tool==='edit'){
+        const feature=map.forEachFeatureAtPixel(e.pixel,hit=>hit instanceof Feature?hit:undefined,{layerFilter:layer=>layer===drawingLayer,hitTolerance:9})
+        chooseDrawing(feature)
+        reportDrawingControls()
+        return
+      }
       if(values.current.tool||values.current.onPlaceIncident||e.originalEvent===placementEvent)return
       const nearby:EnvironmentMarker[]=[]
       const paging:string[]=[]
@@ -439,33 +506,65 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     const map=mapRef.current
     if(!map||!props.tool)return
     const tool=props.tool
+    if(tool==='edit'){
+      const modify=new Modify({features:drawingSelection.current,pixelTolerance:12})
+      let before:{feature:Feature;geometry:Geometry;label:string}|undefined
+      modify.on('modifystart',event=>{
+        const feature=event.features.item(0)
+        const geometry=feature?.getGeometry()
+        if(geometry)before={feature,geometry:geometry.clone(),label:feature.get('label')}
+      })
+      modify.on('modifyend',()=>{
+        if(!before)return
+        const {feature,geometry:original,label:previousLabel}=before
+        before=undefined
+        const geometry=feature.getGeometry()
+        if(!geometry||!validDrawing(geometry)){
+          feature.setGeometry(original)
+          values.current.status('Ongeldige vorm. De vorige tekening is teruggezet.')
+          return
+        }
+        const updated=geometry.clone()
+        const label=drawingLabel(drawingTypes.current.get(feature)??'point',geometry,values.current.config.units)
+        const apply=(geometry:Geometry,label:string)=>{
+          feature.setGeometry(geometry.clone())
+          feature.set('label',label)
+        }
+        feature.set('label',label)
+        drawingHistory.current.record({undo:()=>apply(original,previousLabel),redo:()=>apply(updated,label)})
+        reportDrawingControls()
+        values.current.status(label==='Tekening opgeslagen'||label==='Vrij aandachtsgebied getekend'?'Tekening aangepast':label)
+      })
+      map.addInteraction(modify)
+      return ()=>{
+        map.removeInteraction(modify)
+        if(before)before.feature.setGeometry(before.geometry)
+        chooseDrawing()
+        reportDrawingControls()
+      }
+    }
     const type=({point:'Point',line:'LineString',polygon:'Polygon',circle:'Circle',distance:'LineString',area:'Polygon',
       'effect-polygon':'Polygon','research-polygon':'Polygon'} as const)[tool]
-    const draw=new Draw({source:tool==='research-polygon'?undefined:drawings.current,type})
+    const draw=new Draw({type,stopClick:true})
     draw.on('drawend',e=>{
       const g=e.feature.getGeometry()
       if(tool==='research-polygon'&&g instanceof Polygon){
         values.current.onResearchOutline(g.getCoordinates()[0].map(point=>toLonLat(point) as Coordinate))
         return
       }
-      let label='Tekening opgeslagen'
-      if(tool==='effect-polygon'){
-        e.feature.set('kind','aandachtsgebied')
-        e.feature.setStyle(style('#ba3d57','#aa3d573e'))
-        label='Vrij aandachtsgebied getekend'
+      if(!g||!validDrawing(g)){
+        values.current.status('Ongeldige vorm. Teken opnieuw.')
+        return
       }
-      if(g instanceof Circle){
-        const center=toLonLat(g.getCenter()) as Coordinate
-        const edge=toLonLat([g.getCenter()[0]+g.getRadius(),g.getCenter()[1]]) as Coordinate
-        const meters=getLength(new LineString([center,edge]),{projection:'EPSG:4326'})
-        e.feature.setGeometry(new Polygon([ring(center,meters).map(p=>fromLonLat(p))]))
-      }
-      if(tool==='distance'&&g instanceof LineString)label=displayDistance(getLength(g),values.current.config.units)
-      if(tool==='area'&&g instanceof Polygon){
-        const m2=getArea(g)
-        label=values.current.config.units==='imperial' ? Math.round(m2/0.092903)+' ft²' : m2>=1e6?(m2/1e6).toFixed(2)+' km²':Math.round(m2)+' m²'
-      }
-      e.feature.set('label',label)
+      const feature=e.feature
+      const source=drawings.current
+      if(tool==='effect-polygon')feature.set('kind','aandachtsgebied')
+      const label=drawingLabel(tool,g,values.current.config.units)
+      feature.set('label',label)
+      drawingTypes.current.set(feature,tool)
+      source.addFeature(feature)
+      drawingHistory.current.record({undo:()=>source.removeFeature(feature),redo:()=>source.addFeature(feature)})
+      reportDrawingControls()
       values.current.onDraw(label)
     })
     map.addInteraction(draw)

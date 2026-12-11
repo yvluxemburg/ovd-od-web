@@ -121,6 +121,9 @@ h3{font-size:14px}h4{font-size:11px}
 }
 .map-notice{left:16px;top:74px;right:70px;flex-wrap:wrap;width:max-content;max-width:calc(100% - 86px)}
 .map-notice button,.drawing-banner button{min-height:30px}
+.drawing-banner.drawing-edit{bottom:123px;max-width:min(440px,calc(100% - 28px));flex-wrap:wrap}
+.drawing-edit span{flex-basis:100%}
+.drawing-edit button{min-height:44px}
 .search-wrap{position:absolute;z-index:4;top:16px;left:15px;width:min(490px,calc(100% - 30px))}
 .searchbox{display:flex;align-items:center;gap:8px;min-height:46px;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:4px 5px 4px 11px;box-shadow:var(--shadow);color:var(--sub)}
 .searchbox input{border:0!important;padding:7px 4px!important;flex:1;background:transparent!important;font-size:13px}

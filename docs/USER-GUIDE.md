@@ -47,3 +47,9 @@ Open **Bronnen → Bronstatus in deze sessie**. Open **Kaartlagen** of **Omgevin
 Kijk in de analyse of module wat binnen het onderzochte gebied is teruggekomen en welke beperkingen gelden. Na herladen begint een nieuwe sessie.
 
 Open na een opvraag ook **Objectinformatie**, **Bestuurlijke locatieanalyse en watergezag** of **Waterincidentanalyse** onder **Bronnen**. Daar zie je per opvraag het verschil tussen een antwoord zonder treffer, een beperkt antwoord en uitval. Bij de kaart kan een informatieve tegel zichtbaar zijn terwijl de objectdetails van dezelfde laag tijdelijk wegvallen.
+
+### Kaarttekeningen aanpassen
+
+Kies **Kaarttools → Tekening bewerken** en tik op je tekening. Versleep een markering of een hoekpunt. Bij een cirkel versleep je het midden of de rand. Een punt toevoegen kan door aan een lijnstuk te slepen. Kies **Klaar** om te stoppen of **Verwijder tekening** om de selectie te wissen.
+
+Met **Ongedaan maken** en **Opnieuw uitvoeren** loop je door maximaal dertig tekenhandelingen binnen de geopende sessie. Ook **Wis tekeningen** is omkeerbaar. Gebruik **GeoJSON** om het resultaat te bewaren. Het vaste incidentpunt en de analysegrens worden via hun eigen bediening bepaald.

@@ -1,8 +1,9 @@
-import {Circle,Download,MapPin,MoveUpRight,PenLine,Ruler,ScanLine,SquareDashed,Trash2} from 'lucide-react'
+import {Circle,Download,MapPin,MoveUpRight,PenLine,Redo2,Ruler,ScanLine,SquareDashed,Trash2,Undo2} from 'lucide-react'
 import {useState} from 'react'
 import {ActionRow,Field,Notice} from '../components/common'
 import type {Config,Coordinate} from '../config'
 import type {Area,MapApi,Tool} from './map/MapPanel'
+import type {DrawingControls} from './map/drawings'
 import type {Analysis,WindSector} from './environment'
 import {describeAnalysisArea,type ResearchArea} from './researchArea'
 import {coordinateLabel,displayDistance,downwind,toRD} from './geometry'
@@ -11,8 +12,9 @@ import {isStale,type Weather} from '../services/sources'
 import {LocationContext} from './LocationContext'
 import {EnvironmentOverview} from './EnvironmentOverview'
 import type {EnvironmentGroupId,EnvironmentMarker} from './summarizeEnvironment'
-export function ToolsPanel({location,address,tool,setTool,measurement,map,status,areas,openAreas}:{location:Coordinate|null;address:string;tool:Tool;
-  setTool:(t:Tool)=>void;measurement:string;map:MapApi|null;status:(s:string)=>void;areas:Area[];openAreas:()=>void}){
+export function ToolsPanel({location,address,tool,setTool,measurement,drawingControls,onDrawingChange,map,status,areas,openAreas}:{location:Coordinate|null;address:string;tool:Tool;
+  setTool:(t:Tool)=>void;measurement:string;drawingControls:DrawingControls;onDrawingChange:(message:string)=>void;
+  map:MapApi|null;status:(s:string)=>void;areas:Area[];openAreas:()=>void}){
   const [info,setInfo]=useState<string[]>([])
   const [pending,setPending]=useState(false)
   const [infoAt,setInfoAt]=useState<Coordinate|null>(null)
@@ -33,9 +35,14 @@ export function ToolsPanel({location,address,tool,setTool,measurement,map,status
     {location&&<LocationContext key={location.join(',')} position={location}/>}
     <div className="section-line"><h3>Tekenen en meten</h3></div>
     <div className="tool-grid">{selections.map(([id,label,Icon])=><button key={id} aria-pressed={tool===id} onClick={()=>setTool(tool===id?null:id)}><Icon size={20}/>{label}</button>)}</div>
-    {tool&&<Notice>{['line','polygon','distance','area'].includes(tool)?'Tik op ieder punt en dubbeltik op het eindpunt.':'Tik op de kaart om te tekenen.'} <button onClick={()=>setTool(null)}>Stoppen</button></Notice>}
+    {tool&&tool!=='edit'&&<Notice>{['line','polygon','distance','area'].includes(tool)?'Tik op ieder punt en dubbeltik op het eindpunt.':'Tik op de kaart om te tekenen.'} <button onClick={()=>setTool(null)}>Stoppen</button></Notice>}
     {measurement&&<div className="measurement">{measurement}</div>}
-    <ActionRow><button onClick={()=>{map?.clear();status('Tekeningen van de kaart gewist')}}><Trash2 size={16}/> Wis tekeningen</button>
+    <ActionRow>
+      <button disabled={!drawingControls.count} aria-pressed={tool==='edit'} onClick={()=>setTool(tool==='edit'?null:'edit')}><PenLine size={16}/> Tekening bewerken</button>
+      <button disabled={!drawingControls.canUndo} onClick={()=>{map?.undoDrawing();onDrawingChange('Tekenwijziging ongedaan gemaakt')}}><Undo2 size={16}/> Ongedaan maken</button>
+      <button disabled={!drawingControls.canRedo} onClick={()=>{map?.redoDrawing();onDrawingChange('Tekenwijziging opnieuw uitgevoerd')}}><Redo2 size={16}/> Opnieuw uitvoeren</button>
+    </ActionRow>
+    <ActionRow><button disabled={!drawingControls.count} onClick={()=>{map?.clear();onDrawingChange('Tekeningen van de kaart gewist')}}><Trash2 size={16}/> Wis tekeningen</button>
       <button onClick={()=>asJson('ovd-od-kaart.geojson',map?.exportFeatures()??{type:'FeatureCollection',features:[]})}><Download size={16}/> GeoJSON</button></ActionRow>
     <button className="outline-wide" onClick={()=>void map?.screenshot().then(url=>clickDownload('ovd-od-kaart.png',url)).catch(e=>status(e.message))}>Kaartbeeld downloaden</button>
     <button className="outline-wide" onClick={openAreas}>Indicatieve aandachtsgebieden ({areas.length})</button>

@@ -104,6 +104,81 @@ async function localData(page:Page):Promise<LocalData|undefined>{
     })
   })
 }
+test('een kaarttekening is verplaatsbaar en herstelbaar met behoud van de incidentlocatie',async({page},testInfo)=>{
+  const search=page.getByRole('combobox',{name:'Zoek adres, postcode of coördinaten'})
+  await search.fill('52.092, 5.121')
+  await search.press('Enter')
+  await pinSelection(page)
+  const tools=page.getByRole('button',{name:'Kaarttools',exact:true})
+  const map=page.getByLabel('Interactieve kaart')
+  const touch=!!testInfo.project.use.hasTouch
+  const position=(box:{width:number;height:number},offset=0)=>({x:box.width*.38+offset,y:box.height*.42})
+  const tap=async(offset=0)=>{
+    const box=await map.boundingBox()
+    if(!box)throw Error('Kaartvlak ontbreekt.')
+    if(touch)await map.tap({position:position(box,offset)})
+    else await map.click({position:position(box,offset)})
+  }
+  const exportMap=async()=>{
+    const download=page.waitForEvent('download')
+    await page.getByRole('button',{name:'GeoJSON',exact:true}).click()
+    return JSON.parse(await downloadedText(await download)).features
+  }
+  await tools.click()
+  await page.getByRole('button',{name:'Markering',exact:true}).click()
+  await tap()
+  await tools.click()
+  const original=await exportMap()
+  expect(original).toHaveLength(1)
+  expect(original[0].geometry.type).toBe('Point')
+  const edit=page.getByRole('button',{name:'Tekening bewerken',exact:true})
+  const remove=page.getByRole('button',{name:'Verwijder tekening',exact:true})
+  await edit.click()
+  await tap()
+  await expect(remove).toBeVisible()
+  const box=await map.boundingBox()
+  if(!box)throw Error('Kaartvlak ontbreekt.')
+  const origin=position(box)
+  const move=48
+  const x=box.x+origin.x,y=box.y+origin.y
+  if(touch){
+    const cdp=await page.context().newCDPSession(page)
+    try{
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
+      for(const delta of [12,24,36,move])await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+delta,y}]})
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+    }finally{await cdp.detach()}
+  }else{
+    await page.mouse.move(x,y)
+    await page.mouse.down()
+    await page.mouse.move(x+move,y,{steps:4})
+    await page.mouse.up()
+  }
+  await page.getByRole('button',{name:'Klaar',exact:true}).click()
+  await tools.click()
+  const shifted=await exportMap()
+  expect(shifted).toHaveLength(1)
+  expect(shifted[0].geometry.coordinates[0]).toBeGreaterThan(original[0].geometry.coordinates[0])
+  const undo=page.getByRole('button',{name:'Ongedaan maken',exact:true})
+  const redo=page.getByRole('button',{name:'Opnieuw uitvoeren',exact:true})
+  await undo.click()
+  expect(await exportMap()).toEqual(original)
+  await redo.click()
+  expect(await exportMap()).toEqual(shifted)
+  await edit.click()
+  await tap(move)
+  await remove.click()
+  await page.getByRole('button',{name:'Klaar',exact:true}).click()
+  await tools.click()
+  expect(await exportMap()).toEqual([])
+  await undo.click()
+  expect(await exportMap()).toEqual(shifted)
+  await page.getByRole('button',{name:'Wis tekeningen',exact:true}).click()
+  expect(await exportMap()).toEqual([])
+  await undo.click()
+  expect(await exportMap()).toEqual(shifted)
+  await expect.poll(async()=> (await localData(page))?.mapIncident).toMatchObject({location:[5.121,52.092]})
+})
 test('getekend zoekgebied selecteert binnen de grens en bewaart de grens in een bronmomentopname',async({page},testInfo)=>{
   test.setTimeout(65_000)
   const config={...defaults,
