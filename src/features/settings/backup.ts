@@ -8,7 +8,11 @@ import {handoverLimit} from '../incidents/incidentHandover'
 import {archiveTimestamp} from '../incidents/incidentArchive'
 
 export const maximumBackupBytes=12_000_000
-export const makeBackup=(data:LocalData)=>({format:'ovd-od-local-backup',version:1,savedAt:new Date().toISOString(),data})
+export function makeBackup(data:LocalData){
+  const portable={...data}
+  delete portable.mapProfileRestore
+  return {format:'ovd-od-local-backup',version:1,savedAt:new Date().toISOString(),data:portable}
+}
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value)
 const text=(value:unknown):value is string=>typeof value==='string'&&value.length<=40_000
 const id=(value:unknown):value is string=>typeof value==='string'&&/^[\w-]{1,120}$/.test(value)
@@ -103,5 +107,6 @@ export function combineBackup(existing:LocalData,imported:LocalData,replaceConfi
     incidents:appendNew(existing.incidents,imported.incidents),
     complaints:appendNew(existing.complaints,imported.complaints),
     mapIncident:existing.mapIncident??imported.mapIncident,
+    ...(!replaceConfig&&existing.mapProfileRestore?{mapProfileRestore:existing.mapProfileRestore}:{}),
   }
 }

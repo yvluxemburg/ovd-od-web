@@ -6,6 +6,7 @@ import type {ActionItem,Bob,Sitrep} from './features/incidents/incidentWork'
 import type {IncidentSnapshot} from './features/incidents/incidentSnapshots'
 import type {IncidentSample} from './features/incidents/incidentSamples'
 import type {Handover} from './features/incidents/incidentHandover'
+import type {MapProfileRestore} from './features/map/mapProfiles'
 export const logCategories=['Melding','Alarmering','Waarneming','Telefonisch contact','Overleg','Actie','Besluit','Opschaling','Overdracht','Monsterneming','Aankomst','Vertrek','Afronding','Correctie']
 export type Entry={id:string; at:string; category:string; text:string; correctionOf?:string; actionItemId?:string;snapshotId?:string;sampleId?:string}
 export type Incident={id:string; number:string; date:string; start:string; type:string; location:Coordinate; address:string; description:string;
@@ -14,7 +15,7 @@ export type Incident={id:string; number:string; date:string; start:string; type:
   samples?:IncidentSample[];handover?:Handover}
 export type Complaint={id:string; type:string; location:Coordinate; address:string; at:string; observations:string; checklist:string[]}
 export type IncidentLocation={location:Coordinate;address:string}
-export type LocalData={config:Config; incidents:Incident[]; complaints:Complaint[]; mapIncident?:IncidentLocation|{id:string}}
+export type LocalData={config:Config; incidents:Incident[]; complaints:Complaint[]; mapIncident?:IncidentLocation|{id:string};mapProfileRestore?:MapProfileRestore}
 let database:Promise<IDBDatabase>|undefined
 function open(){
   database??=new Promise((resolve,reject)=>{

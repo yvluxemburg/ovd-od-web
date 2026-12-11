@@ -1,11 +1,13 @@
-import {ArrowDown,ArrowUp,Layers3,Search,Star,Trash2} from 'lucide-react'
+import {ArrowDown,ArrowUp,Layers3,Search,Star,Trash2,Undo2} from 'lucide-react'
 import {useState} from 'react'
-import {operationalProfiles,protocols,safeUrl,type Config,type Layer} from '../../config'
+import {operationalProfiles,protocols,safeUrl,type Config,type Layer,type Profile} from '../../config'
 import {query} from '../../services/network'
 import {asbestosLayerId,asbestosService,roofCategories} from '../../services/asbestos'
 import {ActionRow,Empty,Field,Notice} from '../../components/common'
-type Props={config:Config;update:(config:Config)=>void;health:Record<string,string>;offline:boolean}
-export function LayerPanel({config,update,health,offline}:Props){
+import {informationLayerLimit,type MapProfileRestore} from './mapProfiles'
+type Props={config:Config;update:(config:Config)=>void;health:Record<string,string>;offline:boolean;
+  profileRestore?:MapProfileRestore;activate:(profile:Profile)=>void;finish:(restore:boolean)=>void}
+export function LayerPanel({config,update,health,offline,profileRestore,activate,finish}:Props){
   const [filter,setFilter]=useState('')
   const [favorites,setFavorites]=useState(false)
   const [selected,setSelected]=useState('')
@@ -40,17 +42,21 @@ export function LayerPanel({config,update,health,offline}:Props){
         {[...operationalProfiles,...saved].map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
       </select></Field>
       {profile&&<p className="help">{profile.layers.map(id=>layers.find(layer=>layer.id===id)?.name).filter(Boolean).join(' · ')||'Geen beschikbare lagen in dit profiel.'}</p>}
-      <ActionRow><button disabled={!profile} onClick={()=>{
-        const ids=profile?.layers.filter(id=>layers.some(l=>l.id===id&&!l.base)).slice(0,8)??[]
-        update({...config,layers:layers.map(l=>l.base?l:{...l,active:ids.includes(l.id)})})
-      }}>Activeer profiel</button>
+      <ActionRow><button disabled={!profile} onClick={()=>{if(profile)activate(profile)}}>Activeer profiel</button>
       {saved.some(p=>p.id===profileId)&&<button onClick={()=>{update({...config,mapProfiles:saved.filter(p=>p.id!==profileId)});setProfileId('')}}>Eigen profiel verwijderen</button>}</ActionRow>
+      {profileRestore&&<div className="form-stack">
+        <p className="help">Laatst toegepast profiel · {profileRestore.name}. Herstel de achtergrondkaart, laagvolgorde, zichtbaarheid en dekking van vóór het eerste profiel.</p>
+        <ActionRow>
+          <button onClick={()=>finish(true)}><Undo2 size={16}/> Vorige kaartinstellingen herstellen</button>
+          <button onClick={()=>finish(false)}>Huidige kaartinstellingen behouden</button>
+        </ActionRow>
+      </div>}
       <form className="form-stack" onSubmit={e=>{
         e.preventDefault()
         const name=profileName.trim()
         if(!name||!active||saved.length>=50)return
         const id=crypto.randomUUID()
-        update({...config,mapProfiles:[...saved,{id,name,steps:[],layers:layers.filter(l=>!l.base&&l.active).slice(0,8).map(l=>l.id)}]})
+        update({...config,mapProfiles:[...saved,{id,name,steps:[],layers:layers.filter(l=>!l.base&&l.active).slice(0,informationLayerLimit).map(l=>l.id)}]})
         setProfileName('');setProfileId(id)
       }}>
         <Field label="Naam eigen kaartprofiel"><input maxLength={100} value={profileName} onChange={e=>setProfileName(e.target.value)}/></Field>
@@ -73,7 +79,7 @@ export function LayerPanel({config,update,health,offline}:Props){
       <h4>{category||'Algemeen'}</h4>
       {visible.filter(l=>l.category===category).map(l=><div key={l.id} className={'layer-row'+(l.active?' enabled':'')}>
         <div className="layer-line">
-          <button role="switch" aria-checked={l.active} aria-label={l.name} className="switch" disabled={!l.active&&active>=8} onClick={()=>alter(l.id,{active:!l.active})}><i/></button>
+          <button role="switch" aria-checked={l.active} aria-label={l.name} className="switch" disabled={!l.active&&active>=informationLayerLimit} onClick={()=>alter(l.id,{active:!l.active})}><i/></button>
           <button className="plain grow" aria-expanded={selected===l.id} onClick={()=>setSelected(selected===l.id?'':l.id)}>{l.name}{l.active&&<small>{offline?'Offline':health[l.id]??'Laden…'}</small>}</button>
           <button className="plain icon-btn" aria-label={l.favorite?'Favoriet verwijderen':'Favoriet maken'} aria-pressed={l.favorite} onClick={()=>alter(l.id,{favorite:!l.favorite})}><Star size={16} fill={l.favorite?'currentColor':'none'}/></button>
         </div>
@@ -95,7 +101,7 @@ export function LayerPanel({config,update,health,offline}:Props){
         </div>}
       </div>)}
     </section>)}
-    {active>=8&&<Notice>Maximaal acht informatielagen tegelijk.</Notice>}
+    {active>=informationLayerLimit&&<Notice>Maximaal acht informatielagen tegelijk.</Notice>}
     <button className="outline-wide" onClick={()=>setAdd(!add)}>{add?'Formulier sluiten':'Eigen kaartlaag toevoegen'}</button>
     {add&&<form className="card form-stack" onSubmit={e=>{
       e.preventDefault()

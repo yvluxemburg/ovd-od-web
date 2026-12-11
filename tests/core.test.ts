@@ -13,12 +13,13 @@ import {recordSample,sampleFeatures,sampleRows,type SampleInput} from '../src/fe
 import {handoverText} from '../src/features/incidents/incidentHandover'
 import {moveIncident,searchIncidents} from '../src/features/incidents/incidentArchive'
 import {createIncidentRecord,newIncidentDraft} from '../src/features/incidents/incidentDraft'
-import type {Incident} from '../src/storage'
+import type {Incident,LocalData} from '../src/storage'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {analysisOutline,pointInResearchArea,polygonGeometry,readResearchArea} from '../src/features/researchArea'
 import {createLayer,geojson} from '../src/features/map/layers'
 import {DrawingHistory,exportDrawing,validDrawing} from '../src/features/map/drawings'
 import {parseLocalMapFile} from '../src/features/map/localFiles'
+import {activateMapProfile,finishMapProfile,informationLayerLimit,readMapProfileRestore} from '../src/features/map/mapProfiles'
 import {isStale} from '../src/services/sources'
 import {airFreshness,latestAirMeasurement} from '../src/services/air'
 import {normalizeWaterReading,waterFreshness} from '../src/services/water'
@@ -89,6 +90,57 @@ describe('lokale kaartbestanden',()=>{
     const point={type:'Feature',geometry:{type:'Point',coordinates:[5,52]}}
     const collection={type:'FeatureCollection',features:Array.from({length:2001},()=>point)}
     expect(()=>parseLocalMapFile('kaart.geojson',JSON.stringify(collection))).toThrow('meer dan 2.000 objecten')
+  })
+})
+
+describe('herstel van kaartprofielen',()=>{
+  const withLayer=(...ids:string[]):LocalData=>({incidents:[],complaints:[],config:{...defaults,baseline:'osm',
+    layers:defaults.layers.map(layer=>({...layer,active:ids.includes(layer.id),opacity:layer.id==='bag'?.45:layer.opacity}))}})
+  const profile=(name:string,...layers:string[])=>({id:'oefenprofiel',name,steps:[],layers})
+  const activeIds=(data:LocalData)=>data.config.layers.filter(layer=>!layer.base&&layer.active).map(layer=>layer.id)
+
+  it('herstelt de weergave van vóór het eerste profiel en behoudt gewijzigde broninformatie',()=>{
+    const before=withLayer('bag','quiet')
+    const selected=activateMapProfile(before,profile('Water','waterboards'),'replace')
+    expect(activeIds(selected)).toEqual(['waterboards'])
+    const added=activateMapProfile(selected,profile('Een aanvullend thema','bag'),'add')
+    expect(activeIds(added)).toEqual(expect.arrayContaining(['waterboards','bag']))
+    expect(added.mapProfileRestore?.name).toBe('Een aanvullend thema')
+    const custom={...defaults.layers.find(layer=>layer.id==='bag')!,id:'nieuw',active:true,name:'Eigen bron'}
+    const changed={...added,config:{...added.config,baseline:'brt',organization:'Andere naam',layers:[
+      ...added.config.layers.filter(layer=>layer.id!=='quiet').reverse().map(layer=>layer.id==='bag'?{...layer,opacity:.2,favorite:true}:layer),
+      custom,
+    ]}}
+    const restored=finishMapProfile(changed,true)
+    expect(restored.mapProfileRestore).toBeUndefined()
+    expect(restored.config.baseline).toBe('osm')
+    expect(restored.config.organization).toBe('Andere naam')
+    expect(restored.config.layers.map(layer=>layer.id)).toEqual([...before.config.layers.filter(layer=>layer.id!=='quiet').map(layer=>layer.id),'nieuw'])
+    expect(restored.config.layers.find(layer=>layer.id==='bag')).toMatchObject({opacity:.45,favorite:true})
+    expect(activeIds(restored)).toEqual(['bag','nieuw'])
+  })
+
+  it('neemt bij een ongewijzigde kaart geen herstelpunt en respecteert de activeringslimiet',()=>{
+    const ids=defaults.layers.filter(layer=>!layer.base).map(layer=>layer.id)
+    const limited=withLayer(...ids.slice(0,informationLayerLimit))
+    expect(activateMapProfile(limited,profile('Volle kaart',ids[informationLayerLimit]),'add')).toBe(limited)
+    const many=activateMapProfile(withLayer(),profile('Volle kaart',...ids.slice(0,informationLayerLimit+1)),'replace')
+    expect(activeIds(many)).toHaveLength(informationLayerLimit)
+    const kept=finishMapProfile(many,false)
+    expect(kept.config).toBe(many.config)
+    expect(kept.mapProfileRestore).toBeUndefined()
+  })
+
+  it('valideert oude en beschadigde opslag en draagt het herstelpunt niet over via een back-up',()=>{
+    const selected=activateMapProfile(withLayer('bag'),profile('Oefenprofiel','quiet'),'replace')
+    const checkpoint=selected.mapProfileRestore!
+    expect(readMapProfileRestore(undefined)).toBeUndefined()
+    expect(readMapProfileRestore({...checkpoint,layers:[{...checkpoint.layers[0],opacity:Infinity}]})).toBeUndefined()
+    expect(readMapProfileRestore(JSON.parse(JSON.stringify(checkpoint)))).toEqual(checkpoint)
+    expect(makeBackup(selected).data).not.toHaveProperty('mapProfileRestore')
+    const backup=parseBackup(makeBackup(withLayer()))
+    expect(combineBackup(selected,backup,false).mapProfileRestore).toBe(checkpoint)
+    expect(combineBackup(selected,backup,true).mapProfileRestore).toBeUndefined()
   })
 })
 

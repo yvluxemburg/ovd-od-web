@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Kaartengine, GPS, zoeken, kaartlaagbeheer en ODU | Bestaand en voldoende voor beschermde processen | Hergebruik. Uitbreiden met gestructureerde selectie, geometriebewerking en kaartvergelijking. |
 | Opslag, offline en publicatie | Bestaand maar onvoldoende voor twee omgevingen | Behoud legacy DEV-record. Isoleer PROD, namespace caches en test één artifactpromotie. |
-| Beheer en profielen | Gedeeltelijk | Bestaande configureerbare kaartlagen, checklists en branding behouden. Profielherstel integreren. |
+| Beheer en profielen | Gedeeltelijk | Configureerbare kaartlagen, checklists en branding behouden. Herstel van de kaartweergave na profielactivering is beschikbaar. Verdere profielconfigureerbaarheid staat open. |
 | Analyse en locatiecontext | Gedeeltelijk | De vaste incidentlocatie en losse selectie zijn behouden. De analyse gebruikt nu ook een getekend vlak of een hergebruikt cirkel- of sectorgebied. Geïmporteerde en samengestelde zoekvlakken staan open. |
 | Meteorologie | Gedeeltelijk en deels extern geblokkeerd | Modelwind behouden. Alleen geverifieerde station-, radar- en historiegegevens aansluiten. |
 | Water, externe veiligheid en mobiliteit | Gedeeltelijk en deels extern geblokkeerd | Beheer en bestaande feeds gescheiden houden. Hydrologische routes vereisen geschikte netwerkgegevens. |
