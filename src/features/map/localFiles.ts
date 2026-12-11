@@ -33,7 +33,8 @@ function readGeoJson(text:string):unknown[]{
 }
 
 function readXml(text:string,extension:'gpx'|'kml'):unknown[]{
-  if(/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(text))throw Error('Dit XML-bestand verwijst naar een documenttypedefinitie. Verwijder deze en probeer opnieuw.')
+  const markup=text.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g,'')
+  if(/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(markup))throw Error('Dit XML-bestand verwijst naar een documenttypedefinitie. Verwijder deze en probeer opnieuw.')
   const document=new DOMParser().parseFromString(text,'application/xml')
   if(document.documentElement.localName!==extension||document.getElementsByTagNameNS('*','parsererror').length)throw Error('Dit is geen geldig '+extension.toUpperCase()+'-bestand.')
   const pending:[Element,number][]=[[document.documentElement,0]]
