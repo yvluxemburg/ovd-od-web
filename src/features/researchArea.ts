@@ -14,6 +14,11 @@ const same=(a:Coordinate,b:Coordinate)=>a[0]===b[0]&&a[1]===b[1]
 const validPoint=(value:unknown):value is Coordinate=>Array.isArray(value)&&value.length===2&&
   value.every(v=>Number.isFinite(v))&&Math.abs(value[0])<=180&&Math.abs(value[1])<=85
 
+export function hasCrossingOutline(outline:number[][]){
+  const edges=outline.slice(0,-1).map((point,index)=>({type:'LineString' as const,coordinates:[point,outline[index+1]]}))
+  return edges.some((edge,i)=>edges.slice(i+2,i===0?-1:undefined).some(other=>booleanIntersects(edge,other)))
+}
+
 export function readResearchArea(input:unknown,center:Coordinate):ResearchArea{
   if(!Array.isArray(input)||input.length<4||input.length>81||!input.every(validPoint)||!same(input[0],input[input.length-1])){
     throw Error('Teken een gesloten zoekgebied met 3 tot 80 hoekpunten.')
@@ -26,8 +31,7 @@ export function readResearchArea(input:unknown,center:Coordinate):ResearchArea{
     throw Error('Het zoekgebied moet binnen 20 km van de incidentlocatie liggen.')
   }
   if(new Set(vertices.map(point=>point.join(','))).size!==vertices.length)throw Error('Teken ieder hoekpunt één keer.')
-  const edges=vertices.map((point,index)=>({type:'LineString' as const,coordinates:[point,outline[index+1]]}))
-  if(edges.some((edge,i)=>edges.slice(i+2,i===0?-1:undefined).some(other=>booleanIntersects(edge,other)))){
+  if(hasCrossingOutline(outline)){
     throw Error('De lijnen van het zoekgebied kruisen elkaar. Teken een nieuw zoekgebied.')
   }
   if(polygonSize(outline)<1)throw Error('Het zoekgebied heeft geen bruikbare oppervlakte.')

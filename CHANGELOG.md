@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.10
+
+- Bewerk en verwijder kaarttekeningen onder **Kaarttools**. De laatste dertig tekenhandelingen kunnen in dezelfde sessie ongedaan worden gemaakt en opnieuw uitgevoerd.
+- Afstands- en oppervlaktemetingen worden na een bewerking opnieuw berekend. Cirkels blijven als polygonen beschikbaar in GeoJSON.
+
 ## 3.0.0-dev.9
 
 - Toon bronstatus voor WMS-objectinformatie, ODU-dakdetails, bestuurlijke grenzen, watergezag en de waterincidentanalyse. Een geldige lege selectie wordt apart weergegeven.

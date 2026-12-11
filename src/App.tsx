@@ -4,6 +4,7 @@ import {buildInfo} from './environment'
 import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type Profile} from './config'
 import {Field,Empty,Notice,ActionRow} from './components/common'
 import {MapPanel,type Area,type MapApi,type Tool} from './features/map/MapPanel'
+import {initialDrawingControls} from './features/map/drawings'
 import {SearchBox} from './features/map/SearchBox'
 import {LayerPanel} from './features/map/LayerPanel'
 import {IncidentPanel} from './features/incidents/IncidentPanel'
@@ -75,6 +76,7 @@ export default function App(){
   const [incidentDraft,setIncidentDraft]=useState<(IncidentDraft&{initialSelection:Coordinate|null})|null>(null)
   const [status,setStatus]=useState('')
   const [tool,setTool]=useState<Tool>(null)
+  const [drawingControls,setDrawingControls]=useState(initialDrawingControls)
   const [placingIncident,setPlacingIncident]=useState(false)
   const [measurement,setMeasurement]=useState('')
   const [areas,setAreas]=useState<Area[]>([])
@@ -458,7 +460,7 @@ export default function App(){
     await storeLocal(undefined)
     analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');resetWeatherRequest()
     forgetChangedLayers(cfg.layers,initial.config.layers)
-    setData(initial);setFocused('');cancelIncidentDraft();setAreas([]);setAnalysis(null);setResearchArea(null);setTool(null);setSelected(null);setAddress('');setWeather(null);mapApi?.clear();mapApi?.go(defaults.center,defaults.zoom)
+    setData(initial);setFocused('');cancelIncidentDraft();setAreas([]);setAnalysis(null);setResearchArea(null);setTool(null);setMeasurement('');setSelected(null);setAddress('');setWeather(null);mapApi?.resetDrawings();mapApi?.go(defaults.center,defaults.zoom)
   }
   const snapshotWeather=editableIncident&&weather&&equal(weather.position,editableIncident.location)?weather:null
   const reportWeather=snapshotWeather&&!isStale(snapshotWeather.current,clock)?snapshotWeather:null
@@ -504,7 +506,8 @@ export default function App(){
         {ready&&<MapPanel ref={setMapApi} config={cfg} selected={displayedSelection} onSelect={select} tool={tool}
           incidentLocation={displayedLocation??undefined} incidentPreview={draftingIncident} onPlaceIncident={placingIncident?placeIncident:undefined}
           samples={draftingIncident?undefined:pinnedIncident?.samples} onSamplePopup={revealEnvironmentMap}
-          onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} researchOutline={analysisOverlay.outline} onResearchOutline={chooseResearchArea}
+          onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} onDrawingControls={setDrawingControls}
+          areas={areas} researchOutline={analysisOverlay.outline} onResearchOutline={chooseResearchArea}
           analysisAt={draftingIncident?undefined:incidentAnalysis?.at} results={analysisOverlay.results} onEnvironmentPopup={revealEnvironmentMap}
           p2000Alerts={p2000Alerts} onP2000Popup={revealEnvironmentMap} attachP2000={alert=>void attachP2000(alert)}
           canAttachP2000={!!editableIncident&&!draftingIncident&&!storageReadFailed} p2000Attaching={p2000Attaching} p2000Stale={clock-p2000.updated>2*p2000Refresh}
@@ -536,7 +539,11 @@ export default function App(){
           <strong>Tik op de kaart om de incidentlocatie vast te zetten.</strong>
           {displayedSelection&&<button onClick={()=>placeIncident(displayedSelection,address)}>Gebruik geselecteerde locatie</button>}
         </div>}
-        {tool&&<div className="drawing-banner"><span>{['line','polygon','distance','area','effect-polygon','research-polygon'].includes(tool)?'Tik op ieder punt en dubbeltik om af te ronden.':'Tik op de kaart om te tekenen.'}</span><button onClick={()=>setTool(null)}>Stoppen</button></div>}
+        {tool==='edit'?<div className="drawing-banner drawing-edit">
+          <span>{drawingControls.selected?'Versleep een punt. Bij een cirkel versleep je het midden of de rand.':'Tik op een tekening om die te bewerken.'}</span>
+          {drawingControls.selected&&<button onClick={()=>{mapApi?.removeDrawing();setStatus('Tekening verwijderd')}}>Verwijder tekening</button>}
+          <button onClick={()=>setTool(null)}>Klaar</button>
+        </div>:tool&&<div className="drawing-banner"><span>{['line','polygon','distance','area','effect-polygon','research-polygon'].includes(tool)?'Tik op ieder punt en dubbeltik om af te ronden.':'Tik op de kaart om te tekenen.'}</span><button onClick={()=>setTool(null)}>Stoppen</button></div>}
         {displayedSelection&&!open&&!tool&&!placingIncident&&<button className="selection-quick" onClick={()=>openTab('tools')}><MapPin size={16}/> Locatiegegevens</button>}
       </main>
       {open&&<aside className="panel" aria-label={nav.find(([id])=>id===tab)?.[1]}>
@@ -546,7 +553,9 @@ export default function App(){
         </div>
         <div className="panel-body" key={tab}>
           {tab==='layers'&&<><TransitPanel transit={transit} offline={offline}/><LayerPanel config={cfg} update={update} health={health} offline={offline}/></>}
-          {tab==='tools'&&<ToolsPanel location={selected} address={address} tool={tool} setTool={drawing} measurement={measurement} map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}/>}
+          {tab==='tools'&&<ToolsPanel location={selected} address={address} tool={tool} setTool={drawing} measurement={measurement}
+            drawingControls={drawingControls} onDrawingChange={message=>{setMeasurement('');setStatus(message)}}
+            map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}/>}
           {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={locationWeatherRequested&&weatherLoading} error={locationWeatherRequested?weatherError:''} units={cfg.units}
             wind={{enabled:windOn,available:cfg.weather&&!offline,active:windFrame,times:windGrid?.times??[],status:windStatus,
               toggle:()=>{setWindOn(v=>!v);setWindIndex(0);if(!windOn&&matchMedia('(max-width: 929px)').matches)setOpen(false)},

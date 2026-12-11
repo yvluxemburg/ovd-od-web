@@ -47,3 +47,8 @@ De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie va
 
 - Een unitproef controleert dat een lege selectie telt als geslaagde opvraag en dat annuleren de eerder vastgelegde status intact laat.
 - De browsertests controleren afzonderlijk de opvraag van WMS-details bij mislukte kaarttegels, ODU-dakdetails, landelijke en regionale waterbeheerbronnen en de deelantwoorden van de waterincidentanalyse. Synthetische antwoorden maken lege selecties, uitval en gegevensbegrenzing reproduceerbaar.
+
+## 3.0.0-dev.10
+
+- De unitproeven controleren herhalen en herstel van tekenhandelingen, een kruisende polygoon en een cirkel die na een straalwijziging als vlak exporteert.
+- De browsertest controleert het slepen van een markering, afzonderlijk verwijderen, alle tekeningen wissen, herstel van de geometrie in GeoJSON en behoud van de vaste incidentlocatie. De mobiele en tabletproeven sturen touchgebeurtenissen naar Chromium.

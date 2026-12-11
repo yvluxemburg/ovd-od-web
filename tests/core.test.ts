@@ -1,5 +1,8 @@
 import {describe,expect,it,vi} from 'vitest'
 import VectorLayer from 'ol/layer/Vector'
+import Feature from 'ol/Feature'
+import Circle from 'ol/geom/Circle'
+import Polygon from 'ol/geom/Polygon'
 import {get as getProjection} from 'ol/proj'
 import {defaults,updateCatalog,validateConfig,safeUrl} from '../src/config'
 import {combineBackup,makeBackup,parseBackup} from '../src/features/settings/backup'
@@ -14,6 +17,7 @@ import type {Incident} from '../src/storage'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {analysisOutline,pointInResearchArea,polygonGeometry,readResearchArea} from '../src/features/researchArea'
 import {createLayer,geojson} from '../src/features/map/layers'
+import {DrawingHistory,exportDrawing,validDrawing} from '../src/features/map/drawings'
 import {isStale} from '../src/services/sources'
 import {airFreshness,latestAirMeasurement} from '../src/services/air'
 import {normalizeWaterReading,waterFreshness} from '../src/services/water'
@@ -21,6 +25,44 @@ import {environmentMapCount,summarizeEnvironment} from '../src/features/summariz
 import {normalizeWindGrid} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
 import {forgetChangedLayers,forgetSource,getSourceStatus,observeSource,recordSource,subscribeSourceStatus} from '../src/services/sourceStatus'
+
+describe('kaarttekeningen',()=>{
+  it('bewaart de laatst uitgevoerde handeling en wist de volgende stappen na een nieuwe wijziging',()=>{
+    const history=new DrawingHistory()
+    let value=0
+    const change=(next:number)=>{
+      const previous=value
+      value=next
+      history.record({undo:()=>{value=previous},redo:()=>{value=next}})
+    }
+    change(1)
+    change(2)
+    history.undo()
+    expect(value).toBe(1)
+    history.redo()
+    expect(value).toBe(2)
+    history.undo()
+    change(3)
+    expect(history.canRedo).toBe(false)
+    history.clear()
+    expect(history.canUndo).toBe(false)
+  })
+
+  it('weigert een kruisende polygoon en houdt een aangepaste cirkel exporteerbaar als vlak',()=>{
+    const invalid=new Polygon([[[0,0],[4,4],[0,4],[5,0],[0,0]]])
+    expect(validDrawing(invalid)).toBe(false)
+    const circle=new Circle([580_000,6_810_000],400)
+    const feature=new Feature(circle)
+    feature.set('label','Tekening opgeslagen')
+    const before=geojson.writeFeatureObject(exportDrawing(feature),{featureProjection:'EPSG:3857'})
+    circle.setRadius(700)
+    const after=geojson.writeFeatureObject(exportDrawing(feature),{featureProjection:'EPSG:3857'})
+    expect(after.geometry.type).toBe('Polygon')
+    expect(after.geometry).not.toEqual(before.geometry)
+    expect(after.properties).toEqual(before.properties)
+    expect(feature.getGeometry()).toBe(circle)
+  })
+})
 
 describe('bronstatus',()=>{
   it('bewaart de eerdere ontvangsttijd bij falen en vergeet een gewijzigde bron',()=>{
