@@ -33,9 +33,11 @@ function readGeoJson(text:string):unknown[]{
 }
 
 function readXml(text:string,extension:'gpx'|'kml'):unknown[]{
-  const markup=text.replace(/<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>/g,'')
-  if(/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(markup))throw Error('Dit XML-bestand verwijst naar een documenttypedefinitie. Verwijder deze en probeer opnieuw.')
+  const invalidDefinition='Dit XML-bestand verwijst naar een documenttypedefinitie. Verwijder deze en probeer opnieuw.'
+  const afterProlog=text.trimStart().replace(/^(?:(?:<\?[\s\S]*?\?>|<!--[\s\S]*?-->)\s*)+/,'')
+  if(/^<!\s*(?:DOCTYPE|ENTITY)\b/i.test(afterProlog))throw Error(invalidDefinition)
   const document=new DOMParser().parseFromString(text,'application/xml')
+  if(document.doctype)throw Error(invalidDefinition)
   if(document.documentElement.localName!==extension||document.getElementsByTagNameNS('*','parsererror').length)throw Error('Dit is geen geldig '+extension.toUpperCase()+'-bestand.')
   const pending:[Element,number][]=[[document.documentElement,0]]
   let elements=0
