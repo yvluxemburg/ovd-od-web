@@ -33,3 +33,9 @@ Kies **Terug naar werkvoorraad** om het incident weer te bewerken en de incident
 Open een incident uit de werkvoorraad of het archief en kies **Dossierbeheer → Gebruik als sjabloon**. Het huidige profiel van dat incidenttype bepaalt de kaartlagen en checklist. Alle stappen uit het huidige profiel beginnen open. Als het type uit de instellingen is verwijderd, kies je een ander type in het formulier.
 
 Kies **Kies locatie op de kaart**. Tik een kaartpunt aan, of bevestig een opnieuw geselecteerd adres, coördinaat of GPS-punt. De app toont dit als conceptlocatie. Vul de nieuwe dossiergegevens in en kies **Incident registreren**. Met **Concept annuleren** keer je terug naar het bronincident. Het concept blijft binnen de appsessie beschikbaar als je het paneel sluit of tussen functies wisselt.
+
+### Omgevingsanalyse binnen een getekend zoekgebied
+
+Zet eerst de incidentlocatie vast. Open **Omgevingsanalyse** en kies bij **Analysevorm** voor **Zelfgetekend zoekgebied**. Kies **Teken zoekgebied op kaart**, tik de hoekpunten aan en rond af met een dubbeltik. Kies daarna **Omgeving analyseren**. Voor een bestaande cirkel of sector kun je onder **Gebieden** ook **Gebruik als zoekgebied** kiezen.
+
+De resultaten bevatten objecten binnen of met een overlap met het vlak. Bij wegen en vlakken loopt de afstand van de incidentlocatie tot het getoonde kaartpunt. Bekijk **Brondekking en beperkingen** voor deelresultaten en onbereikbare bronnen. Via GeoJSON of een bronmomentopname bewaar je ook de grens van het zoekgebied.

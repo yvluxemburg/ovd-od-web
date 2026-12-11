@@ -10,6 +10,8 @@ import {moveIncident,searchIncidents} from '../src/features/incidents/incidentAr
 import {createIncidentRecord,newIncidentDraft} from '../src/features/incidents/incidentDraft'
 import type {Incident} from '../src/storage'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
+import {analysisOutline,pointInResearchArea,polygonGeometry,readResearchArea} from '../src/features/researchArea'
+import {geojson} from '../src/features/map/layers'
 import {isStale} from '../src/services/sources'
 import {airFreshness,latestAirMeasurement} from '../src/services/air'
 import {normalizeWaterReading,waterFreshness} from '../src/services/water'
@@ -28,6 +30,23 @@ describe('incidentwerkruimte',()=>{
   const sampleInput:SampleInput={number:' TEST-W1 ',kind:'Oppervlaktewater',position:[5.15,52.1],takenAt:sampleTime,
     description:'Synthetische oefening',conditions:'',observations:'Geen meting ingevoerd',transfer:'Oefenoverdracht'}
   const sampleEvent={id:'monster-a',logId:'log-monster',at:sampleTime,editing:false}
+  it('bewaart de werkelijke grens van een getekende selectie in rapportage en back-up',()=>{
+    const area=readResearchArea([[5.119,52.088],[5.119,52.092],[5.124,52.088],[5.119,52.088]],legacy.location)
+    const analysis:Analysis={center:legacy.location,radius:area.radius,polygon:area.outline,at,results:[],coverage:[]}
+    const snapshot=createSnapshot(legacy,{id:'polygoon',at,label:'Testvlak',config:defaults,weather:null,analysis})
+    analysis.polygon![1]=[5.2,52.1]
+    const saved=recordSnapshot(legacy,snapshot,'log-polygoon')
+    expect(validSnapshot(snapshot)).toBe(true)
+    expect(snapshotGeo(snapshot).features[1].geometry).toEqual({type:'Polygon',coordinates:[[
+      [5.119,52.088],[5.119,52.092],[5.124,52.088],[5.119,52.088],
+    ]]})
+    const restored=parseBackup(makeBackup({config:defaults,incidents:[saved],complaints:[]}))
+    expect(restored.incidents[0].snapshots).toEqual([snapshot])
+    expect(validSnapshot({...snapshot,analysis:{...snapshot.analysis,polygon:[[5,52],[6,52],[5,52]]}})).toBe(false)
+    const accurate={...analysis,polygon:snapshot.analysis!.polygon}
+    expect(reportRows(defaults,saved,null,accurate)).toContainEqual(['Onderzoeksgebied','Getekend zoekgebied'])
+    expect(reportGeo(saved,accurate).features[1]).toMatchObject({properties:{kind:'Onderzoeksgebied',distanceFrom:legacy.location}})
+  })
   it('gebruikt bij een sjabloon uitsluitend het beschikbare type en maakt een leeg nieuw dossier',()=>{
     const source:Incident={...legacy,type:'incident-3',status:'Afgesloten',closed:sampleTime,archivedAt:sampleTime,
       address:'Oude oefenlocatie',checklist:['Afgevinkt in het oude dossier'],log:[{id:'oud',at,category:'Actie',text:'Oude notitie'}],
@@ -195,6 +214,27 @@ describe('incidentwerkruimte',()=>{
   })
 })
 describe('coördinaten en indicatieve gebieden',()=>{
+  it('verwerpt een kruisend, open of te ver weg gelegen zoekgebied',()=>{
+    const anchor:[number,number]=[5.12,52.09]
+    expect(()=>readResearchArea([[5.12,52.09],[5.13,52.10],[5.12,52.10],[5.13,52.09],[5.12,52.09]],anchor)).toThrow(/kruisen/)
+    expect(()=>readResearchArea([[5.12,52.09],[5.13,52.10],[5.12,52.10],[5.13,52.09]],anchor)).toThrow(/gesloten/)
+    expect(()=>readResearchArea([[6.1,52],[6.12,52],[6.1,52.01],[6.1,52]],anchor)).toThrow(/20 km/)
+    expect(analysisOutline(anchor,500)).toEqual(ring(anchor,500))
+    expect(readResearchArea(analysisOutline(anchor,500),anchor).outline).toHaveLength(73)
+  })
+  it('plaatst een doorsneden weg op de grens van het vlak wanneer de dichtstbijzijnde plek erbuiten ligt',()=>{
+    const center:[number,number]=[5.117,52.09]
+    const area=readResearchArea([[5.12,52.088],[5.12,52.094],[5.128,52.094],[5.128,52.088],[5.12,52.088]],center)
+    const shape={type:'LineString' as const,coordinates:[[5.117,52.09],[5.13,52.09]]}
+    const road=geojson.readGeometry(shape)
+    if(!road)throw Error('De synthetische weg ontbreekt.')
+    const crossing=pointInResearchArea(area.outline,center,road,shape,center)
+    expect(crossing?.[0]).toBeCloseTo(5.12,8)
+    expect(crossing?.[1]).toBeCloseTo(52.09,8)
+    const coordinates:[number,number]=[5.124,52.09]
+    expect(pointInResearchArea(area.outline,center,road,shape,coordinates)).toEqual(coordinates)
+    expect(polygonGeometry(area.outline).coordinates[0]).toEqual(area.outline)
+  })
   it('leest WGS84 met punten of decimale komma’s en ondersteunt RD',()=>{
     expect(parseCoordinate('52.09, 5.12')).toEqual([5.12,52.09])
     expect(parseCoordinate('WGS84 52,09; 5,12')).toEqual([5.12,52.09])

@@ -35,7 +35,7 @@ import {asbestosLayerId,asbestosService} from '../../services/asbestos'
 import {AsbestosRoofCard,type RoofSelection} from './AsbestosRoofCard'
 import type {IncidentSample} from '../incidents/incidentSamples'
 import {SampleMapCard} from './SampleMapCard'
-export type Tool='point'|'line'|'polygon'|'circle'|'distance'|'area'|'effect-polygon'|null
+export type Tool='point'|'line'|'polygon'|'circle'|'distance'|'area'|'effect-polygon'|'research-polygon'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number;rotation:number}; gps:(onLocated?:()=>void)=>void;
   windPoints:()=>Coordinate[];
@@ -45,7 +45,7 @@ export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{pos
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
   incidentLocation?:Coordinate; incidentPreview:boolean; onPlaceIncident?:(position:Coordinate)=>void;
   samples?:IncidentSample[]; onSamplePopup:()=>void;
-  areas:Area[]; searchRing:{center:Coordinate;radius:number;direction?:number;angle?:number}|null;
+  areas:Area[]; researchOutline:number[][]|null; onResearchOutline:(outline:Coordinate[])=>void;
   analysisAt?:string; results:EnvironmentMarker[]; onEnvironmentPopup:()=>void; weather:{position:Coordinate;direction:number;speed:string}[];
   stationMarker?:{position:Coordinate;label:string}|null;
   waterOverlay?:WaterOverlay|null;
@@ -217,8 +217,8 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       go(item.position,17)
     },
     showEnvironmentArea:()=>{
-      const area=values.current.searchRing
-      if(!area)return
+      const outline=values.current.researchOutline
+      if(!outline)return
       setPickedEnvironment(undefined)
       setPickedVehicle(undefined)
       setPickedP2000(undefined)
@@ -226,7 +226,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       setPickedSample(undefined)
       const view=mapRef.current?.getView()
       view?.cancelAnimations()
-      view?.fit(new Polygon([ring(area.center,area.radius,area.direction,area.angle).map(point=>fromLonLat(point))]),
+      view?.fit(new Polygon([outline.map(point=>fromLonLat(point))]),
         {padding:[65,54,94,34],maxZoom:17})
     },
     showP2000:(alert)=>{
@@ -429,9 +429,15 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     const map=mapRef.current
     if(!map||!props.tool)return
     const tool=props.tool
-    const draw=new Draw({source:drawings.current,type:({point:'Point',line:'LineString',polygon:'Polygon',circle:'Circle',distance:'LineString',area:'Polygon','effect-polygon':'Polygon'} as const)[tool]})
+    const type=({point:'Point',line:'LineString',polygon:'Polygon',circle:'Circle',distance:'LineString',area:'Polygon',
+      'effect-polygon':'Polygon','research-polygon':'Polygon'} as const)[tool]
+    const draw=new Draw({source:tool==='research-polygon'?undefined:drawings.current,type})
     draw.on('drawend',e=>{
       const g=e.feature.getGeometry()
+      if(tool==='research-polygon'&&g instanceof Polygon){
+        values.current.onResearchOutline(g.getCoordinates()[0].map(point=>toLonLat(point) as Coordinate))
+        return
+      }
       let label='Tekening opgeslagen'
       if(tool==='effect-polygon'){
         e.feature.set('kind','aandachtsgebied')
@@ -478,7 +484,10 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       feature.setStyle(style(...areaColors[i%areaColors.length] as [string,string]))
       source.addFeature(feature)
     })
-    if(props.searchRing){const {center,radius,direction=0,angle=360}=props.searchRing;const f=shape(center,radius,direction,angle);f.setStyle(resultStyle);source.addFeature(f)}
+    if(props.researchOutline){
+      const feature=new Feature(new Polygon([props.researchOutline.map(point=>fromLonLat(point))]))
+      feature.setStyle(resultStyle);source.addFeature(feature)
+    }
     const activeMarker=environmentObject?.item
     const markers=activeMarker&&!props.results.some(item=>item.markerId===activeMarker.markerId)?[...props.results,activeMarker]:props.results
     markers.forEach(item=>{
@@ -524,7 +533,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       ])
       source.addFeature(f)
     })
-  },[props.selected,props.incidentLocation,props.incidentPreview,props.samples,props.areas,props.searchRing,props.results,props.weather,props.stationMarker,props.waterOverlay,environmentObject])
+  },[props.selected,props.incidentLocation,props.incidentPreview,props.samples,props.areas,props.researchOutline,props.results,props.weather,props.stationMarker,props.waterOverlay,environmentObject])
   useEffect(()=>{
     if(mapRef.current)return updateTransitMarkers(mapRef.current,transitSource.current,props.vehicles)
   },[props.vehicles])

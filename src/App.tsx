@@ -29,6 +29,7 @@ import type {WaterOverlay} from './services/waterIncident'
 import {TransitPanel,useTransit} from './features/transit'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
 import {analyze,type Analysis,type WindSector} from './features/environment'
+import {analysisOutline,readResearchArea,type ResearchArea} from './features/researchArea'
 import {environmentMapCount,summarizeEnvironment,type EnvironmentGroupId,type EnvironmentMarker} from './features/summarizeEnvironment'
 import {coordinateLabel,downwind} from './features/geometry'
 import {asCsv,asJson,printReport,reportGeo,reportRows,reserveReport} from './features/reports'
@@ -92,6 +93,7 @@ export default function App(){
   const windLastRequest=useRef(0)
   const [clock,setClock]=useState(Date.now())
   const [analysis,setAnalysis]=useState<Analysis|null>(null)
+  const [researchArea,setResearchArea]=useState<ResearchArea|null>(null)
   const [expandedMapGroups,setExpandedMapGroups]=useState<EnvironmentGroupId[]>([])
   const [analysisError,setAnalysisError]=useState('')
   const [analysisBusy,setAnalysisBusy]=useState(false)
@@ -282,7 +284,8 @@ export default function App(){
   }
   function changeAnalysisOrigin(next:Coordinate|null){
     if(equal(incidentPosition,next))return
-    analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');setAnalysis(null)
+    analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');setAnalysis(null);setResearchArea(null)
+    if(tool==='research-polygon')setTool(null)
     if(equal(weatherTarget,incidentPosition))resetWeatherRequest()
   }
   async function fetchWeather(position:Coordinate){
@@ -301,17 +304,26 @@ export default function App(){
   function showWeather(position:Coordinate){
     openTab('weather');void fetchWeather(position)
   }
-  async function runAnalysis(position:Coordinate|null,radius:number,sector?:WindSector){
+  async function runAnalysis(position:Coordinate|null,radius:number,sector?:WindSector,polygon?:Coordinate[]){
     if(!position||!Number.isFinite(radius)||radius<10||radius>20000)return
     analysisJob.current?.abort();setAnalysisError('')
-    if(offline){setAnalysisError('Externe analysebronnen vereisen verbinding.');return}
+    if(offline){setAnalysisBusy(false);setAnalysisError('Externe analysebronnen vereisen verbinding.');return}
     const request=new AbortController();analysisJob.current=request;setAnalysisBusy(true)
     try{
-      const results=await analyze(position,radius,cfg.layers,request.signal,sector)
+      const results=await analyze(position,radius,cfg.layers,request.signal,sector,polygon)
       if(!request.signal.aborted){setExpandedMapGroups([]);setAnalysis(results)}
     }
     catch(e){if(!request.signal.aborted)setAnalysisError(message(e))}
     finally{if(!request.signal.aborted)setAnalysisBusy(false)}
+  }
+  const chooseResearchArea=(outline:number[][])=>{
+    if(!incidentPosition)return
+    try{
+      const area=readResearchArea(outline,incidentPosition)
+      analysisJob.current?.abort()
+      setAnalysisBusy(false);setAnalysisError('');setAnalysis(null);setResearchArea(area)
+    }catch(error){setAnalysisError(message(error))}
+    openTab('environment')
   }
   async function refreshIncident(incident:Incident,radius:number){
     if(!equal(selected,incident.location))go(incident.location,incident.address)
@@ -337,13 +349,14 @@ export default function App(){
   const incidentAnalysis=analysis&&equal(analysis.center,incidentPosition)?analysis:null
   const selectedWater=waterOverlay&&equal(waterOverlay.result.center,selected)?waterOverlay:null
   const analysisOverlay=useMemo(()=>{
-    if(!incidentAnalysis||draftingIncident)return {ring:null,results:[]}
+    if(draftingIncident)return {outline:null,results:[]}
+    if(!incidentAnalysis)return {outline:researchArea?.outline??null,results:[]}
     const {attention,context}=summarizeEnvironment(incidentAnalysis)
     return {
-      ring:{center:incidentAnalysis.center,radius:incidentAnalysis.radius,direction:incidentAnalysis.sector?.direction,angle:incidentAnalysis.sector?.angle},
+      outline:analysisOutline(incidentAnalysis.center,incidentAnalysis.radius,incidentAnalysis.sector,incidentAnalysis.polygon),
       results:[...attention,...context].flatMap(group=>group.objects.slice(0,environmentMapCount(group,expandedMapGroups.includes(group.id)))),
     }
-  },[incidentAnalysis,expandedMapGroups,draftingIncident])
+  },[incidentAnalysis,expandedMapGroups,draftingIncident,researchArea])
   const revealEnvironmentMap=()=>{
     if(matchMedia('(max-width: 929px)').matches)setOpen(false)
   }
@@ -430,7 +443,7 @@ export default function App(){
     await persist.current
     await storeLocal(undefined)
     analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');resetWeatherRequest()
-    setData(initial);setFocused('');cancelIncidentDraft();setAreas([]);setAnalysis(null);setSelected(null);setAddress('');setWeather(null);mapApi?.clear();mapApi?.go(defaults.center,defaults.zoom)
+    setData(initial);setFocused('');cancelIncidentDraft();setAreas([]);setAnalysis(null);setResearchArea(null);setTool(null);setSelected(null);setAddress('');setWeather(null);mapApi?.clear();mapApi?.go(defaults.center,defaults.zoom)
   }
   const snapshotWeather=editableIncident&&weather&&equal(weather.position,editableIncident.location)?weather:null
   const reportWeather=snapshotWeather&&!isStale(snapshotWeather.current,clock)?snapshotWeather:null
@@ -476,7 +489,7 @@ export default function App(){
         {ready&&<MapPanel ref={setMapApi} config={cfg} selected={displayedSelection} onSelect={select} tool={tool}
           incidentLocation={displayedLocation??undefined} incidentPreview={draftingIncident} onPlaceIncident={placingIncident?placeIncident:undefined}
           samples={draftingIncident?undefined:pinnedIncident?.samples} onSamplePopup={revealEnvironmentMap}
-          onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} searchRing={analysisOverlay.ring}
+          onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} areas={areas} researchOutline={analysisOverlay.outline} onResearchOutline={chooseResearchArea}
           analysisAt={draftingIncident?undefined:incidentAnalysis?.at} results={analysisOverlay.results} onEnvironmentPopup={revealEnvironmentMap}
           p2000Alerts={p2000Alerts} onP2000Popup={revealEnvironmentMap} attachP2000={alert=>void attachP2000(alert)}
           canAttachP2000={!!editableIncident&&!draftingIncident&&!storageReadFailed} p2000Attaching={p2000Attaching} p2000Stale={clock-p2000.updated>2*p2000Refresh}
@@ -508,7 +521,7 @@ export default function App(){
           <strong>Tik op de kaart om de incidentlocatie vast te zetten.</strong>
           {displayedSelection&&<button onClick={()=>placeIncident(displayedSelection,address)}>Gebruik geselecteerde locatie</button>}
         </div>}
-        {tool&&<div className="drawing-banner"><span>{['line','polygon','distance','area','effect-polygon'].includes(tool)?'Tik op ieder punt en dubbeltik om af te ronden.':'Tik op de kaart om te tekenen.'}</span><button onClick={()=>setTool(null)}>Stoppen</button></div>}
+        {tool&&<div className="drawing-banner"><span>{['line','polygon','distance','area','effect-polygon','research-polygon'].includes(tool)?'Tik op ieder punt en dubbeltik om af te ronden.':'Tik op de kaart om te tekenen.'}</span><button onClick={()=>setTool(null)}>Stoppen</button></div>}
         {displayedSelection&&!open&&!tool&&!placingIncident&&<button className="selection-quick" onClick={()=>openTab('tools')}><MapPin size={16}/> Locatiegegevens</button>}
       </main>
       {open&&<aside className="panel" aria-label={nav.find(([id])=>id===tab)?.[1]}>
@@ -569,13 +582,15 @@ export default function App(){
             weather={()=>showWeather(selected??center)} environment={()=>openTab('environment')} weatherData={selected?currentWeather:null}
             weatherStatus={locationWeatherRequested?(weatherLoading?'Weerbron wordt opgehaald…':weatherError):''} analysisCount={incidentAnalysis&&equal(incidentPosition,selected)?incidentAnalysis.results.length:undefined}/>}
           {tab==='environment'&&<AnalysisPanel location={incidentPosition} address={pinned?.address??''} config={cfg} analysis={incidentAnalysis} busy={analysisBusy} error={analysisError}
-            run={(radius,sector)=>void runAnalysis(incidentPosition,radius,sector)}
+            run={(radius,sector,polygon)=>void runAnalysis(incidentPosition,radius,sector,polygon)}
+            researchArea={researchArea} drawResearchArea={()=>drawing('research-polygon')}
             weather={incidentWeather} refreshWeather={()=>{if(incidentPosition)void fetchWeather(incidentPosition)}}
             weatherLoading={incidentWeatherRequested&&weatherLoading} weatherError={incidentWeatherRequested?weatherError:''}
             cancel={()=>{analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('Analyse geannuleerd.')}} focus={showEnvironmentObject}
             showArea={showEnvironmentArea} expandedMapGroups={expandedMapGroups} toggleMapGroup={id=>setExpandedMapGroups(groups=>
               groups.includes(id)?groups.filter(group=>group!==id):[...groups,id])}/>}
-          {tab==='areas'&&<AreaPanel location={selected} weather={currentWeather} areas={areas} save={setAreas} map={mapApi} draw={()=>drawing('effect-polygon')}/>}
+          {tab==='areas'&&<AreaPanel location={selected} weather={currentWeather} areas={areas} save={setAreas} map={mapApi} draw={()=>drawing('effect-polygon')}
+            useForAnalysis={incidentPosition?area=>chooseResearchArea(analysisOutline(area.center,area.radius,area)):undefined}/>}
           {tab==='reports'&&<>
             <Field label="Incident"><select value={focused} onChange={e=>focusIncident(data.incidents.find(i=>i.id===e.target.value)??null)}><option value="">Selecteer een incident</option>{data.incidents.map(i=><option key={i.id} value={i.id}>{i.number} · {cfg.incidentTypes.find(t=>t.id===i.type)?.name??i.type}{i.archivedAt?' · Archief':''}</option>)}</select></Field>
             {!active?<Empty>Registreer of selecteer een testincident om te exporteren.</Empty>:<section className="card form-stack"><h3>{cfg.reportTitle}</h3>

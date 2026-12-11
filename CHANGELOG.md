@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.7
+
+- Teken een zoekgebied voor de omgevingsanalyse of gebruik een bestaand cirkel- of sectorgebied. Afstanden blijven gekoppeld aan de vastgezette incidentlocatie.
+- Bewaar de grens van het onderzochte vlak in de rapportage, GeoJSON en bronmomentopname. Bronuitval en onvolledige resultaten blijven afzonderlijk herkenbaar.
+
 ## 3.0.0-dev.6
 
 - Start vanuit een bestaand of gearchiveerd incident een leeg dossier met het ingestelde incidenttype, kaartprofiel en een nieuwe checklist.

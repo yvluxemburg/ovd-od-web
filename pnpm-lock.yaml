@@ -14,6 +14,9 @@ importers:
       '@turf/boolean-intersects':
         specifier: ^7.5.1
         version: 7.5.1
+      '@turf/line-intersect':
+        specifier: 7.5.1
+        version: 7.5.1
       lucide-react:
         specifier: ^0.562.0
         version: 0.562.0(react@19.3.1)

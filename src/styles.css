@@ -203,7 +203,7 @@ button.plain{border-color:transparent;background:transparent}.plain:hover{backgr
 .weather-grid div{background:var(--muted);border-radius:6px;padding:8px}.weather-grid dd{font-weight:700;margin-top:5px}
 .info-response{overflow-wrap:anywhere}
 .measurement{font-weight:750;color:var(--link);background:var(--active);padding:9px;border-radius:6px}
-.area-row{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.area-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px}
 .danger-text{color:#ad352b}.dark .danger-text{color:#ffaaa2}
 .logo-preview{max-height:36px;max-width:120px}
 details summary{cursor:pointer;padding:5px 0;font-weight:650}details .field{margin:6px 0}

@@ -1,5 +1,6 @@
 import type {Coordinate, Layer} from '../config'
-import {distance,ring} from './geometry'
+import {distance} from './geometry'
+import {analysisOutline,pointInResearchArea,polygonGeometry,readResearchArea} from './researchArea'
 import {geojson,vectorRequest} from './map/layers'
 import {fetchBounded,message,ResponseTooLarge} from '../services/network'
 import {booleanIntersects} from '@turf/boolean-intersects'
@@ -8,7 +9,7 @@ export type WindSector={mode:'upwind'|'downwind'; direction:number; angle:number
 export type Result={layerId:string;type:string;name:string;position:Coordinate;meters:number;source:string;updated:string;geometry:unknown;
   reference?:string;details?:{label:string;value:string}[]}
 export type Coverage={layerId:string;source:string;status:string;coverage:'returned'|'partial'|'unavailable';updated?:string}
-export type Analysis={center:Coordinate;radius:number;at:string;results:Result[];coverage:Coverage[];sector?:WindSector}
+export type Analysis={center:Coordinate;radius:number;at:string;results:Result[];coverage:Coverage[];sector?:WindSector;polygon?:Coordinate[]}
 const buildingUse=new Map(Object.entries({
   woonfunctie:'Wonen',bijeenkomstfunctie:'Bijeenkomsten',gezondheidszorgfunctie:'Gezondheidszorg',kantoorfunctie:'Kantoor',
   logiesfunctie:'Overnachten',onderwijsfunctie:'Onderwijs',sportfunctie:'Sport',winkelfunctie:'Winkel',industriefunctie:'Industrie',
@@ -35,11 +36,14 @@ function objectDetails(layerId:string,properties:Record<string,unknown>){
     ].filter(field=>field.value)
   }
 }
-export async function analyze(center:Coordinate,radius:number,layers:Layer[],signal:AbortSignal,sector?:WindSector):Promise<Analysis>{
-  const polygon=ring(center,radius,sector?.direction,sector?.angle)
-  const researchArea={type:'Polygon' as const,coordinates:[polygon]}
-  const xs=polygon.map(p=>p[0]),ys=polygon.map(p=>p[1])
+export async function analyze(center:Coordinate,radius:number,layers:Layer[],signal:AbortSignal,sector?:WindSector,polygon?:Coordinate[]):Promise<Analysis>{
+  const custom=polygon?readResearchArea(polygon,center):undefined
+  const outline=analysisOutline(center,custom?.radius??radius,sector,custom?.outline)
+  const researchArea=polygonGeometry(outline)
+  const xs=outline.map(p=>p[0]),ys=outline.map(p=>p[1])
   const bounds=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]
+  const range=custom?.radius??radius
+  if(custom)sector=undefined
   const sources=layers.filter(l=>l.analysisType&&['OGC API Features','WFS','GeoJSON'].includes(l.protocol)
     &&(sector?.mode!=='upwind'||l.id==='rev'))
   const first=['vulnerable','rev','nature-vector','water','buildings']
@@ -47,16 +51,17 @@ export async function analyze(center:Coordinate,radius:number,layers:Layer[],sig
   sources.sort((a,b)=>rank(a.id)-rank(b.id))
   const results:Result[]=[],coverage:Coverage[]=[]
   const [base,facilities]=await Promise.all([
-    queryConfiguredLayers(center,radius,signal,sector,researchArea,bounds,sources),
-    sector?.mode==='upwind'?undefined:queryPublicFacilities(center,radius,polygon,signal),
+    queryConfiguredLayers(center,range,signal,sector,researchArea,bounds,sources,custom?.outline),
+    sector?.mode==='upwind'?undefined:queryPublicFacilities(center,range,outline,signal,!!custom),
   ])
   results.push(...base.results,...(facilities?.results??[]))
   coverage.push(...base.coverage,...(facilities?.coverage??[]))
-  return {center,radius,at:new Date().toISOString(),results:results.sort((a,b)=>a.meters-b.meters),coverage,sector}
+  return {center,radius:range,at:new Date().toISOString(),results:results.sort((a,b)=>a.meters-b.meters),coverage,sector,
+    ...(custom?{polygon:custom.outline}:{})}
 }
 
 async function queryConfiguredLayers(center:Coordinate,radius:number,signal:AbortSignal,sector:WindSector|undefined,
-  researchArea:{type:'Polygon';coordinates:number[][][]},bounds:number[],sources:Layer[]){
+  researchArea:{type:'Polygon';coordinates:number[][][]},bounds:number[],sources:Layer[],custom?:Coordinate[]){
   const results:Result[]=[],coverage:Coverage[]=[]
   for(const layer of sources.slice(0,8)){
     signal.throwIfAborted()
@@ -77,10 +82,13 @@ async function queryConfiguredLayers(center:Coordinate,radius:number,signal:Abor
       for(const f of features.slice(0,250)){
         const geometry=f.getGeometry()
         if(!geometry){ungeocoded++;continue}
-        const p=geometry.intersectsCoordinate(center)?center:geometry.getClosestPoint(center) as Coordinate
-        const meters=distance(center,p)
+        const nearest=geometry.intersectsCoordinate(center)?center:geometry.getClosestPoint(center) as Coordinate
         const shape=geojson.writeGeometryObject(geometry)
-        if(!Number.isFinite(meters)||(sector?!booleanIntersects(researchArea,shape):meters>radius))continue
+        if((sector||custom)&&!booleanIntersects(researchArea,shape))continue
+        const position=custom?pointInResearchArea(custom,center,geometry,shape,nearest):nearest
+        if(!position){ungeocoded++;continue}
+        const meters=distance(center,position)
+        if(!Number.isFinite(meters)||!sector&&!custom&&meters>radius)continue
         const name=[f.get('naam'),f.get('name'),f.get('sitenameGeographicalnameSpellingSpellingofnameText'),
           ...(layer.id==='rev'?[f.get('bedrijfsnaam'),f.get('locatieomschrijving')]:[])].map(label).find(Boolean)??''
         const reference=String(f.get('identificatie')??f.getId()??'').slice(0,180)
@@ -89,11 +97,11 @@ async function queryConfiguredLayers(center:Coordinate,radius:number,signal:Abor
         const usage=f.get('gebruiksdoelen')
         const type=layer.id==='buildings'&&Array.isArray(usage)&&usage.includes('woonfunctie')?'BAG-pand met woonfunctie':layer.analysisType!
         const details=objectDetails(layer.id,f.getProperties())
-        results.push({layerId:layer.id,type,name,position:p,meters,source,updated,geometry:shape,
+        results.push({layerId:layer.id,type,name,position,meters,source,updated,geometry:shape,
           ...(reference&&reference!==name?{reference}:{}),...(details?.length?{details}:{})})
       }
       const truncated=limit<250 || data.features.length>=limit || Number(data.numberMatched??data.totalFeatures)>features.length || (Array.isArray(data.links) && data.links.some((v:{rel?:string})=>v?.rel==='next'))
-      coverage.push({layerId:layer.id,source,coverage:truncated||ungeocoded?'partial':'returned',status:(truncated?'Deelresultaat (bron- of opvraaglimiet).':'Bevraagde selectie ontvangen.')+(ungeocoded?' Zonder geometrie: '+ungeocoded+'.':'')})
+      coverage.push({layerId:layer.id,source,coverage:truncated||ungeocoded?'partial':'returned',status:(truncated?'Deelresultaat (bron- of opvraaglimiet).':'Bevraagde selectie ontvangen.')+(ungeocoded?' Zonder bruikbaar kaartpunt: '+ungeocoded+'.':'')})
     }catch(error){signal.throwIfAborted();coverage.push({layerId:layer.id,source,coverage:'unavailable',status:'Onbeschikbaar · '+message(error)})}
   }
   for(const layer of sources.slice(8))coverage.push({layerId:layer.id,source:layer.name,coverage:'unavailable',status:'Niet bevraagd vanwege de limiet van acht bronnen.'})

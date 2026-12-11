@@ -15,3 +15,5 @@ DEV.4 voegt optionele monsters, een koppeling tussen monster en logboek, en een 
 DEV.5 gebruikt een optionele ISO-tijdstempel om een dossier in het archief te plaatsen. Bestaande dossiers komen zonder omzetting in de werkvoorraad. Een back-up controleert de archiefdatum en houdt een gearchiveerd dossier uit de actieve kaartcontext. De databaseversie blijft 1 en de rollbackindicator gaat naar 5.
 
 DEV.6 gebruikt het bestaande incidentformaat en typeprofielregister. Het registratieconcept blijft lokaal in de appsessie. Het nieuwe dossier krijgt eigen identificatie, locatie, status en lege registraties. De databaseversie blijft 1 en de rollbackindicator blijft 5.
+
+DEV.7 voegt een optionele getekende grens toe aan een bewaarde omgevingsanalyse. De import valideert de grens, incidentlocatie en bijbehorende opvraagafstand. Bestaande cirkels en sectoren blijven leesbaar. De databaseversie blijft 1. De rollbackindicator gaat naar 6, zodat een oudere build de getekende grens bij export niet als cirkel weergeeft.

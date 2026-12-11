@@ -35,6 +35,92 @@ async function localData(page:Page):Promise<LocalData|undefined>{
     })
   })
 }
+test('getekend zoekgebied selecteert binnen de grens en bewaart de grens in een bronmomentopname',async({page},testInfo)=>{
+  test.setTimeout(65_000)
+  const config={...defaults,
+    layers:defaults.layers.map(layer=>({...layer,active:false,
+      analysisType:['vulnerable','rev'].includes(layer.id)?layer.analysisType:undefined,
+    })),
+    incidentTypes:defaults.incidentTypes.map(profile=>({...profile,layers:[]})),
+  }
+  await restoreLocalData(page,{config,incidents:[],complaints:[]},true)
+  await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
+  const empty={type:'FeatureCollection',features:[]}
+  await page.route('https://ovp.dresel.systems/**',route=>route.fulfill({status:404,body:''}))
+  let queriedBounds:number[]=[]
+  await page.route('https://rev-portaal.nl/geoserver/wfs?**',route=>{
+    const params=new URL(route.request().url()).searchParams
+    if(params.get('typeNames')!=='rev_public:kgl_public'||params.get('count')!=='250')return route.fulfill({json:empty})
+    queriedBounds=(params.get('bbox')??'').split(',').slice(0,4).map(Number)
+    const [west,south,east,north]=queriedBounds
+    const object=(name:string,fraction:number)=>({type:'Feature',properties:{naam:name},geometry:{type:'Point',
+      coordinates:[west+fraction*(east-west),south+fraction*(north-south)]}})
+    return route.fulfill({json:{type:'FeatureCollection',features:[object('Voorbeeld binnen het vlak',.25),object('Voorbeeld buiten het vlak',.8)]}})
+  })
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.09, 5.12')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
+  const incidents=page.getByRole('button',{name:'Incidenten',exact:true})
+  const environment=page.getByRole('button',{name:'Omgevingsanalyse',exact:true})
+  await incidents.click()
+  await page.getByRole('button',{name:'Nieuw incident'}).click()
+  await page.getByRole('button',{name:'Incident registreren'}).click()
+  await environment.click()
+  await page.getByRole('combobox',{name:'Analysevorm',exact:true}).selectOption('polygon')
+  await page.getByRole('button',{name:'Teken zoekgebied op kaart'}).click()
+  const close=page.getByRole('button',{name:'Paneel sluiten',exact:true})
+  if(await close.isVisible())await close.click()
+  const map=page.getByLabel('Interactieve kaart')
+  const box=await map.boundingBox()
+  if(!box)throw Error('Kaartvlak ontbreekt.')
+  const add=async(x:number,y:number)=>{
+    const position={x:box.width*x,y:box.height*y}
+    if(testInfo.project.use.hasTouch)await map.tap({position})
+    else await map.click({position})
+  }
+  await add(.31,.38)
+  await add(.31,.63)
+  await add(.67,.63)
+  await add(.31,.38)
+  await expect(page.getByRole('combobox',{name:'Analysevorm',exact:true})).toHaveValue('polygon')
+  await expect(page.getByText(/^Zoekgebied op de kaart ·/)).toBeVisible()
+  await page.getByRole('button',{name:'Omgeving analyseren',exact:true}).click()
+  await expect(page.getByText('Voorbeeld binnen het vlak',{exact:true})).toBeVisible({timeout:20000})
+  await expect(page.getByText('Voorbeeld buiten het vlak',{exact:true})).toHaveCount(0)
+  await expect(page.getByText('Voor sommige categorieën ontbreken gegevens of zijn er maar gedeeltelijke resultaten.')).toBeVisible()
+  await page.getByText('Brondekking en beperkingen',{exact:true}).click()
+  await expect(page.getByText(/OpenStreetMap kon niet worden bevraagd/).first()).toBeVisible()
+  const exportEvent=page.waitForEvent('download')
+  await page.getByRole('button',{name:'GeoJSON',exact:true}).click()
+  const exported=JSON.parse(await downloadedText(await exportEvent))
+  const area=exported.features[0]
+  expect(area).toMatchObject({geometry:{type:'Polygon'},properties:{kind:'Onderzoeksgebied',distanceFrom:[5.12,52.09]}})
+  expect(area.geometry.coordinates[0]).toHaveLength(4)
+  const outline=area.geometry.coordinates[0] as number[][]
+  expect(queriedBounds).toEqual([Math.min(...outline.map(p=>p[0])),Math.min(...outline.map(p=>p[1])),
+    Math.max(...outline.map(p=>p[0])),Math.max(...outline.map(p=>p[1]))])
+  expect(exported.features.map((feature:{properties:{name?:string}})=>feature.properties.name)).not.toContain('Voorbeeld buiten het vlak')
+  await incidents.click()
+  await page.getByRole('button',{name:'Werkruimte',exact:true}).click()
+  await page.getByRole('button',{name:'Momentopnamen',exact:true}).click()
+  await page.getByRole('button',{name:'Momentopname vastleggen'}).click()
+  const snapshotEvent=page.waitForEvent('download')
+  await page.getByRole('button',{name:'Momentopname GeoJSON'}).click()
+  const snapshot=JSON.parse(await downloadedText(await snapshotEvent))
+  expect(snapshot.features.find((feature:{properties:{kind:string}})=>feature.properties.kind==='Onderzoeksgebied').geometry).toEqual(area.geometry)
+  await expect(page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})).toHaveAttribute('title',/52\.09000, 5\.12000/)
+})
+test('een bestaand cirkelgebied is vanuit Gebieden als zoekgebied beschikbaar',async({page})=>{
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.09, 5.12')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
+  await page.getByRole('button',{name:'Aandachtsgebieden',exact:true}).click()
+  await page.getByRole('button',{name:'Aandachtsgebied toevoegen',exact:true}).click()
+  await page.getByRole('button',{name:'Gebied 1 als zoekgebied gebruiken',exact:true}).click()
+  await expect(page.getByRole('combobox',{name:'Analysevorm',exact:true})).toHaveValue('polygon')
+  await expect(page.getByText(/^Zoekgebied op de kaart ·/)).toBeVisible()
+  await expect(page.getByRole('button',{name:'Omgeving analyseren',exact:true})).toBeEnabled()
+})
 async function restoreLocalData(page:Page,data:LocalData,replaceConfig=false){
   await page.getByRole('button',{name:'Beheer',exact:true}).click()
   await page.getByLabel('Back-upbestand kiezen').evaluate((element,content)=>{
