@@ -37,12 +37,16 @@ async function localData(page:Page):Promise<LocalData|undefined>{
 }
 test('getekend zoekgebied selecteert binnen de grens en bewaart de grens in een bronmomentopname',async({page},testInfo)=>{
   test.setTimeout(65_000)
-  const config={...defaults,layers:defaults.layers.map(layer=>({
-    ...layer,analysisType:['vulnerable','rev'].includes(layer.id)?layer.analysisType:undefined,
-  }))}
+  const config={...defaults,
+    layers:defaults.layers.map(layer=>({...layer,active:false,
+      analysisType:['vulnerable','rev'].includes(layer.id)?layer.analysisType:undefined,
+    })),
+    incidentTypes:defaults.incidentTypes.map(profile=>({...profile,layers:[]})),
+  }
   await restoreLocalData(page,{config,incidents:[],complaints:[]},true)
+  await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
   const empty={type:'FeatureCollection',features:[]}
-  await page.route('https://ovp.dresel.systems/**',route=>route.abort())
+  await page.route('https://ovp.dresel.systems/**',route=>route.fulfill({status:404,body:''}))
   let queriedBounds:number[]=[]
   await page.route('https://rev-portaal.nl/geoserver/wfs?**',route=>{
     const params=new URL(route.request().url()).searchParams
