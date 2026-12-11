@@ -47,7 +47,8 @@ export async function getWeather(position:Coordinate,signal:AbortSignal):Promise
   return {position,received:new Date().toISOString(),current:parse(current.time,fields.map(f=>current[f])),
     hours:hourly.time.filter(t=>t+'Z'>current.time+'Z').slice(0,24).map(t=>parse(t,fields.map(f=>hourly[f][hourly.time.indexOf(t)])))}
 }
-export const isStale=(p:WeatherPoint,now=Date.now())=>Math.abs(now-Date.parse(p.at))>90*60*1000
+export const isWeatherTimeStale=(at:string,now=Date.now())=>Math.abs(now-Date.parse(at))>90*60*1000
+export const isStale=(p:WeatherPoint,now=Date.now())=>isWeatherTimeStale(p.at,now)
 export const resources=[
   ['ODU · bodemlocaties en dossiers','https://www.bodeminformatieutrecht.nl/'],
   ['ODU · geluidskaart','https://geo.odu.nl/portal/apps/experiencebuilder/experience/?id=036b2a03ebb24b898dd01c016ac612ec'],

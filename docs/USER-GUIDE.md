@@ -39,3 +39,9 @@ Kies **Kies locatie op de kaart**. Tik een kaartpunt aan, of bevestig een opnieu
 Zet eerst de incidentlocatie vast. Open **Omgevingsanalyse** en kies bij **Analysevorm** voor **Zelfgetekend zoekgebied**. Kies **Teken zoekgebied op kaart**, tik de hoekpunten aan en rond af met een dubbeltik. Kies daarna **Omgeving analyseren**. Voor een bestaande cirkel of sector kun je onder **Gebieden** ook **Gebruik als zoekgebied** kiezen.
 
 De resultaten bevatten objecten binnen of met een overlap met het vlak. Bij wegen en vlakken loopt de afstand van de incidentlocatie tot het getoonde kaartpunt. Bekijk **Brondekking en beperkingen** voor deelresultaten en onbereikbare bronnen. Via GeoJSON of een bronmomentopname bewaar je ook de grens van het zoekgebied.
+
+### Bronstatus raadplegen
+
+Open **Bronnen → Bronstatus in deze sessie**. Open **Kaartlagen** of **Omgevingsanalyse** om de gevolgde opvragen per bron te bekijken. Bij een mislukte opvraag staat, indien bekend, wanneer de bron eerder een bruikbaar antwoord gaf. Bij weer en wind staat ook het modeltijdstip. Tijdens uitval van je internetverbinding blijft het overzicht vanuit dezelfde sessie leesbaar.
+
+Een leeg maar geldig antwoord krijgt de status **Antwoord ontvangen**. Kijk in de analyse of module wat binnen het onderzochte gebied is teruggekomen en welke beperkingen gelden. Na herladen begint een nieuwe sessie.

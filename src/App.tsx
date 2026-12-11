@@ -17,6 +17,7 @@ import {SettingsPanel} from './features/settings/SettingsPanel'
 import {BackupPanel} from './features/settings/BackupPanel'
 import {combineBackup} from './features/settings/backup'
 import {WeatherPanel,WindScale,windSpeed} from './features/weather/WeatherPanel'
+import {SourceStatusPanel} from './features/SourceStatusPanel'
 import {fetchWindGrid,type WindGrid} from './features/weather/windField'
 import {AirPanel} from './features/AirPanel'
 import {WaterPanel} from './features/WaterPanel'
@@ -33,8 +34,9 @@ import {analysisOutline,readResearchArea,type ResearchArea} from './features/res
 import {environmentMapCount,summarizeEnvironment,type EnvironmentGroupId,type EnvironmentMarker} from './features/summarizeEnvironment'
 import {coordinateLabel,downwind} from './features/geometry'
 import {asCsv,asJson,printReport,reportGeo,reportRows,reserveReport} from './features/reports'
-import {getWeather,isStale,resources,type Weather} from './services/sources'
+import {getWeather,isStale,isWeatherTimeStale,resources,type Weather} from './services/sources'
 import {message} from './services/network'
+import {forgetChangedLayers,recordSource} from './services/sourceStatus'
 import {readLocal,storeLocal,type Complaint,type Incident,type LocalData} from './storage'
 const nav=[
   ['layers','Kaartlagen',Layers3],['tools','Kaarttools',Compass],['weather','Meteorologie',CloudSun],
@@ -111,11 +113,15 @@ export default function App(){
     const id=setTimeout(()=>{
       const points=mapApi.windPoints()
       if(!points.length){setWindStatus('De kaartweergave is nog niet beschikbaar.');return}
-      windLastRequest.current=Date.now()
+      const startedAt=Date.now()
+      windLastRequest.current=startedAt
       void fetchWindGrid(points,request.signal).then(result=>{
         if(request.signal.aborted)return
+        recordSource('wind','success',{startedAt,dataAt:result.times[0]})
         setWindGrid(result);setWindStatus('')
-      }).catch(e=>{if(!request.signal.aborted)setWindStatus('Windkaart onbeschikbaar. '+message(e))})
+      }).catch(e=>{
+        if(!request.signal.aborted){recordSource('wind','failure',{startedAt});setWindStatus('Windkaart onbeschikbaar. '+message(e))}
+      })
     },Math.max(800,5000-(Date.now()-windLastRequest.current)))
     return ()=>{clearTimeout(id);request.abort()}
   },[windOn,mapApi,cfg.weather,offline,center,windRevision,windInterval])
@@ -174,13 +180,17 @@ export default function App(){
     if(!equal(weatherTarget,incidentPosition))resetWeatherRequest()
   }
   const go=(position:Coordinate,label='',zoom=15)=>{select(position,label);mapApi?.go(position,zoom)}
-  const update=(config:Config)=>setData(prev=>({...prev,config}))
+  const update=(config:Config)=>{
+    forgetChangedLayers(cfg.layers,config.layers)
+    setData(prev=>({...prev,config}))
+  }
   const restoreBackup=async(backup:LocalData,replaceConfig:boolean)=>{
     if(!ready||storageReadFailed)throw Error('Bestaande opslag kon niet worden gecontroleerd. De import is gestopt.')
     await persist.current
     const restored=combineBackup((await readLocal())??data,backup,replaceConfig)
     await storeLocal(restored)
     skipSave.current=restored
+    forgetChangedLayers(cfg.layers,restored.config.layers)
     setData(restored)
     if(replaceConfig)setSettingsRevision(revision=>revision+1)
   }
@@ -293,12 +303,16 @@ export default function App(){
     setWeatherTarget(position)
     if(!cfg.weather||offline){setWeatherError(offline?'Open-Meteo is offline.':'Open-Meteo is uitgeschakeld in Beheer.');return null}
     const request=new AbortController();weatherJob.current=request;setWeatherLoading(true);setWeatherIndex(0)
+    const startedAt=Date.now()
     try{
       const data=await getWeather(position,request.signal)
       if(request.signal.aborted)return
+      recordSource('weather','success',{startedAt,dataAt:data.current.at})
       setWeather(data)
       return data
-    }catch(error){if(!request.signal.aborted){setWeatherError('Weerbron niet beschikbaar. '+message(error));return null}}
+    }catch(error){
+      if(!request.signal.aborted){recordSource('weather','failure',{startedAt});setWeatherError('Weerbron niet beschikbaar. '+message(error));return null}
+    }
     finally{if(!request.signal.aborted)setWeatherLoading(false)}
   }
   function showWeather(position:Coordinate){
@@ -343,7 +357,7 @@ export default function App(){
   const sample=currentWeather?[currentWeather.current,...currentWeather.hours][weatherIndex]:null
   const windFrame=windGrid?Math.min(windIndex,windGrid.frames.length-1):0
   const windTime=windGrid?.times[windFrame]
-  const gridFresh=!!windGrid&&Math.abs(clock-Date.parse(windGrid.times[0]))<=90*60_000
+  const gridFresh=!!windGrid&&Number.isFinite(Date.parse(windGrid.times[0]))&&!isWeatherTimeStale(windGrid.times[0],clock)
   const windValues=windOn&&cfg.weather&&!offline&&gridFresh?windGrid.frames[windFrame]:undefined
   const vectors=useMemo(()=>currentWeather&&sample&&!isStale(currentWeather.current,clock)?[{position:currentWeather.position,direction:downwind(sample.direction),speed:windSpeed(sample.speed,cfg.units)}]:[],[currentWeather,sample,clock,cfg.units])
   const incidentAnalysis=analysis&&equal(analysis.center,incidentPosition)?analysis:null
@@ -443,6 +457,7 @@ export default function App(){
     await persist.current
     await storeLocal(undefined)
     analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');resetWeatherRequest()
+    forgetChangedLayers(cfg.layers,initial.config.layers)
     setData(initial);setFocused('');cancelIncidentDraft();setAreas([]);setAnalysis(null);setResearchArea(null);setTool(null);setSelected(null);setAddress('');setWeather(null);mapApi?.clear();mapApi?.go(defaults.center,defaults.zoom)
   }
   const snapshotWeather=editableIncident&&weather&&equal(weather.position,editableIncident.location)?weather:null
@@ -605,7 +620,8 @@ export default function App(){
             </section>}
             {(editableIncident||active?.p2000?.length)?p2000Links:null}
           </>}
-          {tab==='sources'&&<><Notice>Externe informatievoorzieningen openen in een nieuw tabblad. Bronhouders bepalen dekking en actualiteit.</Notice>
+          {tab==='sources'&&<><SourceStatusPanel offline={offline} layers={cfg.layers} clock={clock}/>
+            <Notice>Externe informatievoorzieningen openen in een nieuw tabblad. Bronhouders bepalen dekking en actualiteit.</Notice>
             {resources.map(([label,url])=><a className="source-row" key={url} href={url} target="_blank" rel="noreferrer"><BookOpen size={16}/>{label}</a>)}
             <button onClick={openP2000}>Open openbare P2000-meldingen</button>
             <p className="help">AIS en ADS-B zijn beschikbaar als externe informatievoorziening voor zover gekoppeld.</p></>}

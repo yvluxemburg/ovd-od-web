@@ -3,6 +3,7 @@ import {ActionRow,Field,Notice} from '../components/common'
 import type {Coordinate} from '../config'
 import {fetchWater,waterFreshness,waterKinds,type WaterKind,type WaterResult} from '../services/water'
 import {message} from '../services/network'
+import {recordSource} from '../services/sourceStatus'
 import {coordinateLabel,displayDistance} from './geometry'
 import {asCsv,dateTime} from './reports'
 
@@ -20,12 +21,15 @@ export function WaterPanel({center,offline,clock,showOnMap}:{center:Coordinate|n
     if(!center||offline)return
     job.current?.abort()
     const control=new AbortController()
+    const startedAt=Date.now()
     job.current=control
     setBusy(true);setError('');setResult(null)
     try{
       const data=await fetchWater(center,radius,kind,control.signal)
-      if(!control.signal.aborted)setResult(data)
-    }catch(error){if(!control.signal.aborted)setError('Rijkswaterstaat kon niet worden bevraagd. '+message(error))}
+      if(!control.signal.aborted){recordSource('water',data.limited?'partial':'success',{startedAt});setResult(data)}
+    }catch(error){
+      if(!control.signal.aborted){recordSource('water','failure',{startedAt});setError('Rijkswaterstaat kon niet worden bevraagd. '+message(error))}
+    }
     finally{if(!control.signal.aborted)setBusy(false)}
   }
   return <>

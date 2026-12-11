@@ -16,3 +16,5 @@ De lokale vergelijking van DEV.3 en DEV.4 met dezelfde Vite-versie gaf ongeveer 
 DEV.5 kwam onder dezelfde instellingen uit op ongeveer 327,2 kB gzip voor de initiële JavaScript-bestanden en 6,1 kB gzip voor de afzonderlijk geladen werkruimte. De archiefzoekopdracht werkt op de lokale incidentenlijst.
 
 DEV.6 komt onder dezelfde lokale buildinstellingen uit op ongeveer 327,9 kB gzip voor de initiële JavaScript-bestanden. Het sjabloon hergebruikt de lokale profielconfiguratie en vraagt geen extra databron op.
+
+De lokale DEV.7- en DEV.8-builds bevatten respectievelijk 329.183 en 330.945 bytes gzip aan initiële JavaScript-bestanden, gemeten met dezelfde gzip-instellingen. Het bronnenoverzicht voegt geen afzonderlijke bronopvragen toe. Laadtijd en geheugengebruik van DEV.8 zijn niet opnieuw gemeten.

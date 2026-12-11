@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.8
+
+- Onder **Bronnen** staan de opvraagstatus, het tijdstip en waar gemeten de duur per gevolgde bron. Bij uitval blijft het vorige geslaagde tijdstip zichtbaar.
+- De kaart bevraagt een mislukte vectorselectie opnieuw wanneer een ander kaartbeeld nieuwe gegevens nodig heeft of de laag opnieuw wordt ingeschakeld. Een redraw alleen veroorzaakt geen nieuwe poging.
+
 ## 3.0.0-dev.7
 
 - Teken een zoekgebied voor de omgevingsanalyse of gebruik een bestaand cirkel- of sectorgebied. Afstanden blijven gekoppeld aan de vastgezette incidentlocatie.

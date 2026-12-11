@@ -3,6 +3,7 @@ import {distance} from './geometry'
 import {analysisOutline,pointInResearchArea,polygonGeometry,readResearchArea} from './researchArea'
 import {geojson,vectorRequest} from './map/layers'
 import {fetchBounded,message,ResponseTooLarge} from '../services/network'
+import {recordSource} from '../services/sourceStatus'
 import {booleanIntersects} from '@turf/boolean-intersects'
 import {queryPublicFacilities} from './publicFacilities'
 export type WindSector={mode:'upwind'|'downwind'; direction:number; angle:number; weatherAt:string}
@@ -66,6 +67,7 @@ async function queryConfiguredLayers(center:Coordinate,radius:number,signal:Abor
   for(const layer of sources.slice(0,8)){
     signal.throwIfAborted()
     const source=layer.name+' · '+layer.credit
+    const startedAt=Date.now()
     try{
       let limit=250
       let raw:string
@@ -102,7 +104,13 @@ async function queryConfiguredLayers(center:Coordinate,radius:number,signal:Abor
       }
       const truncated=limit<250 || data.features.length>=limit || Number(data.numberMatched??data.totalFeatures)>features.length || (Array.isArray(data.links) && data.links.some((v:{rel?:string})=>v?.rel==='next'))
       coverage.push({layerId:layer.id,source,coverage:truncated||ungeocoded?'partial':'returned',status:(truncated?'Deelresultaat (bron- of opvraaglimiet).':'Bevraagde selectie ontvangen.')+(ungeocoded?' Zonder bruikbaar kaartpunt: '+ungeocoded+'.':'')})
-    }catch(error){signal.throwIfAborted();coverage.push({layerId:layer.id,source,coverage:'unavailable',status:'Onbeschikbaar · '+message(error)})}
+      signal.throwIfAborted()
+      recordSource('analysis:'+layer.id,truncated||ungeocoded?'partial':'success',{startedAt})
+    }catch(error){
+      signal.throwIfAborted()
+      recordSource('analysis:'+layer.id,'failure',{startedAt})
+      coverage.push({layerId:layer.id,source,coverage:'unavailable',status:'Onbeschikbaar · '+message(error)})
+    }
   }
   for(const layer of sources.slice(8))coverage.push({layerId:layer.id,source:layer.name,coverage:'unavailable',status:'Niet bevraagd vanwege de limiet van acht bronnen.'})
   return {results,coverage}

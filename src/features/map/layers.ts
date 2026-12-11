@@ -7,6 +7,7 @@ import TileWMS from 'ol/source/TileWMS'
 import WMTS,{optionsFromCapabilities} from 'ol/source/WMTS'
 import VectorSource from 'ol/source/Vector'
 import VectorTileSource from 'ol/source/VectorTile'
+import TileState from 'ol/TileState'
 import WMTSCapabilities from 'ol/format/WMTSCapabilities'
 import GeoJSON from 'ol/format/GeoJSON'
 import KML from 'ol/format/KML'
@@ -17,6 +18,7 @@ import {transformExtent} from 'ol/proj'
 import {bbox as bboxStrategy} from 'ol/loadingstrategy'
 import type {Layer} from '../../config'
 import {fetchBounded,query} from '../../services/network'
+import {recordSource,type SourceOutcome} from '../../services/sourceStatus'
 import {asbestosLayerId,asbestosService,roofCategories,roofCategory} from '../../services/asbestos'
 export const geojson=new GeoJSON()
 const roofStyles=new Map(roofCategories.map(category=>[category,new Style({
@@ -42,6 +44,11 @@ export function htmlFreeAttribution(spec:Layer){
   return [spec.credit,spec.license].filter(Boolean).join(' · ').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char] ?? char))
 }
 export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:string)=>void):Promise<BaseLayer>{
+  const report=(text:string,outcome:SourceOutcome,startedAt?:number)=>{
+    if(signal.aborted)return
+    health(text)
+    recordSource('map:'+spec.id,outcome,{startedAt})
+  }
   const osm=spec.url==='https://tile.openstreetmap.org/{z}/{x}/{y}.png'
   const attributions=osm?'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap-bijdragers</a>':htmlFreeAttribution(spec)
   const options={crossOrigin:'anonymous',attributions}
@@ -56,14 +63,20 @@ export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:str
       if(!wmts?.urls?.length || wmts.urls.some(url=>!url.startsWith('https://'))) throw Error('WMTS-laag of Web Mercator-tegelmatrix ontbreekt.')
       source=new WMTS({...wmts,...options})
     }
-    source.on('tileloaderror',()=>health('Kaarttegels onbereikbaar.'))
-    source.on('tileloadend',()=>health('Beschikbaar'))
+    source.on('tileloaderror',()=>report('Kaarttegels onbereikbaar.','failure'))
+    source.on('tileloadend',event=>{
+      if(event.tile.getState()===TileState.LOADED)report('Beschikbaar','success')
+      else if(!signal.aborted)health('Beschikbaar')
+    })
     return new TileLayer({source,cacheSize:128,preload:0})
   }
   if(spec.protocol==='Vector tiles'){
     const source=new VectorTileSource({...options,format:new MVT(),url:spec.url,maxZoom:spec.maxZoom})
-    source.on('tileloaderror',()=>health('Vectortegels onbereikbaar.'))
-    source.on('tileloadend',()=>health('Beschikbaar'))
+    source.on('tileloaderror',()=>report('Vectortegels onbereikbaar.','failure'))
+    source.on('tileloadend',event=>{
+      if(event.tile.getState()===TileState.LOADED)report('Beschikbaar','success')
+      else if(!signal.aborted)health('Beschikbaar')
+    })
     return new VectorTileLayer({source,cacheSize:128})
   }
   const isAsbestos=spec.id===asbestosLayerId&&spec.url===asbestosService&&spec.protocol==='ArcGIS FeatureServer'
@@ -73,22 +86,27 @@ export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:str
   const source=new VectorSource({format,attributions:options.attributions,strategy:bounded?bboxStrategy:undefined})
   let request:AbortController|undefined
   let last:Extent|undefined
+  let failed:Extent|undefined
   source.setLoader((extent,resolution,projection,success,failure)=>{
     if(signal.aborted) {failure?.();return}
     if(bounded&&resolution>maxResolution){
       request?.abort()
       if(last){source.clear(true);source.removeLoadedExtent(last);last=undefined}
+      if(failed){source.removeLoadedExtent(failed);failed=undefined}
       source.removeLoadedExtent(extent);health(isAsbestos?'Zoom in voor dakcontouren.':'Zoom in voor objecten.');failure?.();return
     }
     request?.abort()
+    if(failed){source.removeLoadedExtent(failed);failed=undefined}
     const own=new AbortController()
     request=own
     const combined=AbortSignal.any([signal,own.signal])
     health('Laden…')
+    const startedAt=Date.now()
     void fetchBounded(vectorRequest(spec,transformExtent(extent,projection,'EPSG:4326')),combined)
       .then(data=>{
-        const content=spec.protocol==='ArcGIS FeatureServer'?JSON.parse(data):data
-        if(spec.protocol==='ArcGIS FeatureServer'&&content?.type!=='FeatureCollection')throw Error('Kaartgegevens niet beschikbaar bij de bron.')
+        combined.throwIfAborted()
+        const content=bounded?JSON.parse(data):data
+        if(bounded&&(content?.type!=='FeatureCollection'||!Array.isArray(content.features)))throw Error('Kaartgegevens niet beschikbaar bij de bron.')
         const features=format.readFeatures(content,{featureProjection:projection})
         if(features.length>2000) throw Error('Te veel objecten.')
         if(last&&last!==extent) source.removeLoadedExtent(last)
@@ -96,8 +114,17 @@ export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:str
         source.addFeatures(features)
         last=extent
         success?.(features)
-        health(features.length>=400&&bounded?'Resultaten begrensd. Zoom verder in.':isAsbestos&&!features.length?'Geen dakcontouren in dit kaartbeeld.':'Beschikbaar')
-      }).catch(e=>{source.removeLoadedExtent(extent);failure?.();if(!combined.aborted) health(String(e.message??e))})
+        const partial=bounded&&(features.length>=400||Number(content.numberMatched??content.totalFeatures)>features.length)
+        report(partial?'Resultaten begrensd. Zoom verder in.':isAsbestos&&!features.length?'Geen dakcontouren in dit kaartbeeld.':'Beschikbaar',partial?'partial':'success',startedAt)
+      }).catch(e=>{
+        if(combined.aborted)source.removeLoadedExtent(extent)
+        else{
+          // Keep the failed extent until the view changes. A redraw alone should not retry it.
+          failed=extent
+          report(String(e.message??e),'failure',startedAt)
+        }
+        failure?.()
+      })
   })
   if(isAsbestos)return new VectorLayer({source,className:'ol-layer asbestos-roofs-layer',style:feature=>roofStyles.get(roofCategory(feature.get('cat_dak')))})
   return new VectorLayer({source})

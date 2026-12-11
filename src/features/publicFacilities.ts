@@ -1,6 +1,7 @@
 import {booleanIntersects} from '@turf/boolean-intersects'
 import type {Coordinate} from '../config'
 import {json,query} from '../services/network'
+import {recordSource} from '../services/sourceStatus'
 import type {Coverage,Result} from './environment'
 import {distance} from './geometry'
 
@@ -28,6 +29,7 @@ export async function queryPublicFacilities(center:Coordinate,radius:number,poly
   const bbox=[Math.floor(Math.min(...ys)*100)/100,Math.floor(Math.min(...xs)*100)/100,
     Math.ceil(Math.max(...ys)*100)/100,Math.ceil(Math.max(...xs)*100)/100].join(',')
   const data='[out:json][timeout:6];nwr["amenity"~"^(school|childcare|kindergarten|hospital|clinic|nursing_home|social_facility)$"]('+bbox+');out center 401;'
+  const startedAt=Date.now()
   try{
     const reply=await json<{elements?:SourcePoint[];remark?:unknown;osm3s?:{timestamp_osm_base?:string}}>(
       query('https://ovp.dresel.systems/api/interpreter',{data}),signal)
@@ -60,9 +62,12 @@ export async function queryPublicFacilities(center:Coordinate,radius:number,poly
     }
     const coverage:Coverage[]=Object.keys(facilityGroups).map(layerId=>({layerId,source,updated,coverage:'partial',
       status:limited?'Deelresultaat · bronlimiet of onderbroken bevraging.':'OSM-selectie · dekking varieert, kaartpunten kunnen bij benadering liggen.'}))
+    signal.throwIfAborted()
+    recordSource('analysis:osm-facilities','partial',{startedAt})
     return {results,coverage}
   }catch{
     signal.throwIfAborted()
+    recordSource('analysis:osm-facilities','failure',{startedAt})
     return {results:[],coverage:errorCoverage('OpenStreetMap kon niet worden bevraagd.')}
   }
 }

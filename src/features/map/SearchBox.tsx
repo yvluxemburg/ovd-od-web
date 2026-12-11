@@ -3,6 +3,7 @@ import {useEffect,useId,useRef,useState} from 'react'
 import {parseCoordinate} from '../geometry'
 import {lookupPlace,searchPlaces,suggestPlaces,type Place,type Suggestion} from '../../services/sources'
 import {message} from '../../services/network'
+import {recordSource} from '../../services/sourceStatus'
 export function SearchBox({onPlace,offline,onLocate}:{onPlace:(p:Place)=>void;offline:boolean;onLocate:()=>void}){
   const [term,setTerm]=useState('')
   const [items,setItems]=useState<(Place|Suggestion)[]>([])
@@ -18,12 +19,15 @@ export function SearchBox({onPlace,offline,onLocate}:{onPlace:(p:Place)=>void;of
   const choose=(p:Place)=>{clear();setTerm(p.label);onPlace(p)}
   async function load<T>(get:(signal:AbortSignal)=>Promise<T>, done:(data:T)=>void){
     const request=new AbortController()
+    const startedAt=Date.now()
     controller.current=request
     setBusy(true)
     try{
       const result=await get(request.signal)
-      if(!request.signal.aborted)done(result)
-    }catch(error){if(!request.signal.aborted)setError('PDOK: '+message(error))}
+      if(!request.signal.aborted){recordSource('address','success',{startedAt});done(result)}
+    }catch(error){
+      if(!request.signal.aborted){recordSource('address','failure',{startedAt});setError('PDOK: '+message(error))}
+    }
     finally{if(!request.signal.aborted)setBusy(false)}
   }
   function select(item:Place|Suggestion){
