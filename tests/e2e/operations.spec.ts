@@ -985,6 +985,11 @@ test('ketenpartners tonen het watergezag alleen op het gekozen watervlak',async(
   ]]}
   const collection=(properties:Record<string,string>,area=geometry)=>({type:'FeatureCollection',features:[{type:'Feature',geometry:area,properties}]})
   let national=true
+  await page.route(/brk-bestuurlijke-gebieden\/wms\/v1_0\?/,route=>{
+    const request=new URL(route.request().url()).searchParams
+    if(request.get('REQUEST')!=='GetFeatureInfo')return route.abort()
+    return request.get('QUERY_LAYERS')==='Gemeentegebied'?route.fulfill({status:403}):route.fulfill({json:{features:[]}})
+  })
   await page.route(/api\.pdok\.nl\/lv\/bgt\/ogc\/v1\/collections\/waterdeel\/items/,route=>route.fulfill({json:collection({type:'waterloop',status:'bestaand'})}))
   await page.route(/api\.pdok\.nl\/hwh\/waterschappen-oppervlaktewateren-imwa\/ogc\/v1\/collections\/(waterdeel|oppervlaktewaterlichaam)\/items/,route=>{
     const area=route.request().url().includes('/oppervlaktewaterlichaam/')?{type:'Polygon',coordinates:[[
@@ -1011,6 +1016,7 @@ test('ketenpartners tonen het watergezag alleen op het gekozen watervlak',async(
   national=false
   await page.getByRole('button',{name:'Bestuurlijke locatieanalyse uitvoeren'}).click()
   await expect(card).toContainText('Hoogheemraadschap De Stichtse Rijnlanden')
+  await expect(page.getByText('Bronnen bevraagd om', {exact:false})).toBeVisible()
   await find('52.10089, 5.0771')
   await expect(page.getByText('Waterligging en waterbeheer controleren…')).toHaveCount(0)
   await expect(card).toHaveCount(0)
