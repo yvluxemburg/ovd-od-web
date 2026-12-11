@@ -104,6 +104,72 @@ async function localData(page:Page):Promise<LocalData|undefined>{
     })
   })
 }
+test('lokale kaartbestanden tonen en exporteren GeoJSON KML en GPX zonder upload',async({page,context})=>{
+  test.setTimeout(60_000)
+  let externalLinks=0
+  await page.route('https://kaartbestand.example/**',route=>{
+    externalLinks++
+    return route.abort()
+  })
+  const search=page.getByRole('combobox',{name:'Zoek adres, postcode of coördinaten'})
+  await search.fill('52.092, 5.121')
+  await search.press('Enter')
+  await pinSelection(page)
+  await page.getByRole('button',{name:'Kaarttools',exact:true}).click()
+  const details=page.locator('details.local-map-files')
+  await details.locator('summary').click()
+  const input=details.getByLabel('Kies GeoJSON, KML of GPX')
+  const layer=page.locator('.local-file-layer')
+  const load=(name:string,text:string)=>input.evaluate((element,{name,text})=>{
+    const field=element as HTMLInputElement
+    const transfer=new DataTransfer()
+    transfer.items.add(new File([text],name,{type:'application/octet-stream'}))
+    field.files=transfer.files
+    field.dispatchEvent(new Event('change',{bubbles:true}))
+  },{name,text})
+
+  await load('Meetpunt.geojson','{"type":"Feature","properties":{"name":"Oefenmeetpunt"},"geometry":{"type":"Point","coordinates":[5.121,52.092]}}')
+  const geo=details.getByRole('region',{name:'Meetpunt.geojson'})
+  await expect(geo).toContainText('1 kaartobject')
+  await expect(layer).toHaveCount(1)
+  await page.getByRole('button',{name:'Objectinformatie',exact:true}).click()
+  await expect(page.getByText('Meetpunt.geojson: name Oefenmeetpunt',{exact:true})).toBeVisible()
+  await geo.getByRole('checkbox').uncheck()
+  await expect(layer).toHaveCount(0)
+  await geo.getByRole('checkbox').check()
+  await expect(layer).toHaveCount(1)
+
+  await load('Peilpunt.kml',`<kml xmlns="http://www.opengis.net/kml/2.2"><Document>
+    <Style id="remote"><IconStyle><Icon><href>https://kaartbestand.example/mark.png</href></Icon></IconStyle></Style>
+    <NetworkLink><Link><href>https://kaartbestand.example/nieuw.kml</href></Link></NetworkLink>
+    <Placemark><name>Testpeilpunt</name><description><![CDATA[<!DOCTYPE html><b>Peilpunt</b>]]></description>
+    <styleUrl>#remote</styleUrl><Point><coordinates>5.121,52.092</coordinates></Point></Placemark>
+  </Document></kml>`)
+  await expect(details.getByRole('region',{name:'Peilpunt.kml'})).toContainText('1 kaartobject')
+  await page.getByRole('button',{name:'Objectinformatie',exact:true}).click()
+  await expect(page.getByText(/^Peilpunt\.kml: .*Testpeilpunt/)).toBeVisible()
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true)
+  await context.setOffline(true)
+  await load('Route.gpx',`<gpx version="1.1" creator="OvD-OD test" xmlns="http://www.topografix.com/GPX/1/1">
+    <trk><name>Oefentraject</name><trkseg><trkpt lat="52.092" lon="5.121"><time>2026-01-01T10:00:00Z</time></trkpt>
+    <trkpt lat="52.094" lon="5.13"><time>2026-01-01T10:05:00Z</time></trkpt></trkseg></trk></gpx>`)
+  const track=details.getByRole('region',{name:'Route.gpx'})
+  await expect(track).toContainText('1 kaartobject')
+  await expect(layer.first()).toBeVisible()
+  const download=page.waitForEvent('download')
+  await track.getByRole('button',{name:'Exporteer als GeoJSON'}).click()
+  const exported=JSON.parse(await downloadedText(await download))
+  expect(exported.features[0]).toMatchObject({properties:{name:'Oefentraject'},geometry:{type:'MultiLineString',coordinates:[[[5.121,52.092],[5.13,52.094]]]}})
+  await track.getByRole('button',{name:'Verwijder bestand'}).click()
+  await expect(track).toHaveCount(0)
+  await expect(layer.first()).toBeVisible()
+  await load('Onveilig.kml','<!DOCTYPE kml SYSTEM "https://kaartbestand.example/def"><kml/>')
+  await expect(details.getByRole('alert')).toContainText('documenttypedefinitie')
+  await expect(details.getByRole('region',{name:'Meetpunt.geojson'})).toBeVisible()
+  await expect(details.getByRole('region',{name:'Peilpunt.kml'})).toBeVisible()
+  await expect.poll(async()=> (await localData(page))?.mapIncident).toMatchObject({location:[5.121,52.092]})
+  expect(externalLinks).toBe(0)
+})
 test('een kaarttekening is verplaatsbaar en herstelbaar met behoud van de incidentlocatie',async({page},testInfo)=>{
   const search=page.getByRole('combobox',{name:'Zoek adres, postcode of coördinaten'})
   await search.fill('52.092, 5.121')

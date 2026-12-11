@@ -1,5 +1,5 @@
 import {Circle,Download,MapPin,MoveUpRight,PenLine,Redo2,Ruler,ScanLine,SquareDashed,Trash2,Undo2} from 'lucide-react'
-import {useState} from 'react'
+import {useState,type ReactNode} from 'react'
 import {ActionRow,Field,Notice} from '../components/common'
 import type {Config,Coordinate} from '../config'
 import type {Area,MapApi,Tool} from './map/MapPanel'
@@ -12,9 +12,9 @@ import {isStale,type Weather} from '../services/sources'
 import {LocationContext} from './LocationContext'
 import {EnvironmentOverview} from './EnvironmentOverview'
 import type {EnvironmentGroupId,EnvironmentMarker} from './summarizeEnvironment'
-export function ToolsPanel({location,address,tool,setTool,measurement,drawingControls,onDrawingChange,map,status,areas,openAreas}:{location:Coordinate|null;address:string;tool:Tool;
+export function ToolsPanel({location,address,tool,setTool,measurement,drawingControls,onDrawingChange,map,status,areas,openAreas,children}:{location:Coordinate|null;address:string;tool:Tool;
   setTool:(t:Tool)=>void;measurement:string;drawingControls:DrawingControls;onDrawingChange:(message:string)=>void;
-  map:MapApi|null;status:(s:string)=>void;areas:Area[];openAreas:()=>void}){
+  map:MapApi|null;status:(s:string)=>void;areas:Area[];openAreas:()=>void;children?:ReactNode}){
   const [info,setInfo]=useState<string[]>([])
   const [pending,setPending]=useState(false)
   const [infoAt,setInfoAt]=useState<Coordinate|null>(null)
@@ -32,6 +32,7 @@ export function ToolsPanel({location,address,tool,setTool,measurement,drawingCon
         {infoAt===location&&info.map((r,i)=><p key={i} className="info-response">{r}</p>)}
       </>:<p className="help">Klik op de kaart of zoek een adres, postcode of coördinaat.</p>}
     </section>
+    {children}
     {location&&<LocationContext key={location.join(',')} position={location}/>}
     <div className="section-line"><h3>Tekenen en meten</h3></div>
     <div className="tool-grid">{selections.map(([id,label,Icon])=><button key={id} aria-pressed={tool===id} onClick={()=>setTool(tool===id?null:id)}><Icon size={20}/>{label}</button>)}</div>

@@ -53,3 +53,9 @@ Open na een opvraag ook **Objectinformatie**, **Bestuurlijke locatieanalyse en w
 Kies **Kaarttools → Tekening bewerken** en tik op je tekening. Versleep een markering of een hoekpunt. Bij een cirkel versleep je het midden of de rand. Een punt toevoegen kan door aan een lijnstuk te slepen. Kies **Klaar** om te stoppen of **Verwijder tekening** om de selectie te wissen.
 
 Met **Ongedaan maken** en **Opnieuw uitvoeren** loop je door maximaal dertig tekenhandelingen binnen de geopende sessie. Ook **Wis tekeningen** is omkeerbaar. Gebruik **GeoJSON** om het resultaat te bewaren. Het vaste incidentpunt en de analysegrens worden via hun eigen bediening bepaald.
+
+### Lokale kaartbestanden openen
+
+Open **Kaarttools → Lokale kaartbestanden** en kies een GeoJSON-, KML- of GPX-bestand. De kaart zoomt naar je bestand. Zet het vinkje uit om de inhoud tijdelijk te verbergen. Gebruik **Toon op kaart** om opnieuw naar het bestand te gaan. Tik op een kaartobject en kies **Objectinformatie** om eenvoudige attributen te zien.
+
+Met **Exporteer als GeoJSON** download je de geometrie en eenvoudige attributen van dat bestand. Via **Verwijder bestand** haal je die laag van de kaart. Kaartbestanden blijven beschikbaar binnen de geopende sessie, ook offline. Zoomen kan bij verbinding kaarttegels van de actieve openbare achtergrondkaart laden.

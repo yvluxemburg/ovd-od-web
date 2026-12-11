@@ -3,6 +3,7 @@ import {BusFront,LocateFixed,Minus,Plus,Navigation,PanelRightOpen,TrainFront,X} 
 import Map from 'ol/Map'
 import View from 'ol/View'
 import Feature from 'ol/Feature'
+import type {Extent} from 'ol/extent'
 import type Geometry from 'ol/geom/Geometry'
 import Collection from 'ol/Collection'
 import Point from 'ol/geom/Point'
@@ -18,7 +19,7 @@ import TileWMS from 'ol/source/TileWMS'
 import {defaults as controls,ScaleLine} from 'ol/control'
 import {defaults as interactions} from 'ol/interaction'
 import {Fill,Stroke,Style,Circle as Dot,RegularShape,Text} from 'ol/style'
-import {fromLonLat,toLonLat} from 'ol/proj'
+import {fromLonLat,toLonLat,transformExtent} from 'ol/proj'
 import type {Config,Coordinate,Layer} from '../../config'
 import {createLayer,geojson} from './layers'
 import {ring} from '../geometry'
@@ -38,6 +39,7 @@ import {AsbestosRoofCard,type RoofSelection} from './AsbestosRoofCard'
 import type {IncidentSample} from '../incidents/incidentSamples'
 import {SampleMapCard} from './SampleMapCard'
 import {drawingLabel,drawingPolygon,drawingVertices,DrawingHistory,exportDrawing,validDrawing,type DrawingControls,type DrawTool} from './drawings'
+import type {LocalMapFile} from './localFiles'
 export type Tool=DrawTool|'edit'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number;rotation:number}; gps:(onLocated?:()=>void)=>void;
@@ -45,9 +47,11 @@ export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{pos
   showEnvironmentObject:(item:EnvironmentMarker)=>void; showEnvironmentArea:()=>void; showP2000:(alert:P2000Alert)=>void;
   showSample:(sample:IncidentSample)=>void;
   clear:()=>void; resetDrawings:()=>void; removeDrawing:()=>void; undoDrawing:()=>void; redoDrawing:()=>void;
+  fitLocalFile:(extent:Extent)=>void;
   exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
   onDrawingControls:(value:DrawingControls)=>void;
+  localFiles:LocalMapFile[];
   incidentLocation?:Coordinate; incidentPreview:boolean; onPlaceIncident?:(position:Coordinate)=>void;
   samples?:IncidentSample[]; onSamplePopup:()=>void;
   areas:Area[]; researchOutline:number[][]|null; onResearchOutline:(outline:Coordinate[])=>void;
@@ -62,6 +66,7 @@ type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>vo
   onView:(p:Coordinate)=>void}
 const style=(color:string,fill:string)=>new Style({stroke:new Stroke({color,width:2}),fill:new Fill({color:fill}),image:new Dot({radius:6,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:2})})})
 const userStyle=style('#087f70','#087f7038')
+const localFileStyle=style('#5941ad','#5941ad30')
 const drawnAreaStyle=style('#ba3d57','#aa3d573e')
 const circleStyle=new Style({stroke:userStyle.getStroke()!,fill:userStyle.getFill()!,geometry:feature=>{
   const geometry=feature.getGeometry()
@@ -140,6 +145,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const transitSource=useRef(new VectorSource<Feature<Point>>())
   const p2000LayerSource=useRef(new VectorSource<Feature<Point>>())
   const layers=useRef(new globalThis.Map<string,{signature:string;control:AbortController;layer?:BaseLayer}>())
+  const localLayers=useRef(new globalThis.Map<string,VectorLayer<VectorSource>>())
   const selectedRef=useRef<Coordinate|null>(null)
   const inspector=useRef<AbortController|null>(null)
   const chooseDrawing=(feature?:Feature)=>{
@@ -228,6 +234,12 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         zoom:view?.getZoom()??props.config.zoom,rotation:(view?.getRotation()??0)%(2*Math.PI)}
     },
     gps:onLocated=>locate(false,onLocated),
+    fitLocalFile:extent=>{
+      const map=mapRef.current
+      if(!map)return
+      map.getView().cancelAnimations()
+      map.getView().fit(transformExtent(extent,'EPSG:4326',map.getView().getProjection()),{maxZoom:17,padding:[65,25,30,25]})
+    },
     clear:()=>{
       const source=drawings.current
       const removed=source.getFeatures()
@@ -339,10 +351,10 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         const vehicle=feature.get('vehicle') as Vehicle|undefined
         if(vehicle&&results.length<12)results.push(vehicle.label+' · '+(vehicle.mode==='bus'?vehicle.positionSource??'OVapi':'NDOV / NS')+' · '+new Date(vehicle.at).toLocaleTimeString('nl-NL'))
         const id=layer?.get('sourceId')
-        if(!id||results.length>=12)return
-        const title=values.current.config.layers.find(item=>item.id===id)?.name??id
+        const title=layer?.get('localFileName')??(id&&(values.current.config.layers.find(item=>item.id===id)?.name??id))
+        if(!title||results.length>=12)return
         const properties=Object.entries(feature.getProperties()).filter(([k,v])=>k!=='geometry' && ['string','number','boolean'].includes(typeof v))
-        results.push(title+': '+properties.slice(0,12).map(([k,v])=>k+' '+String(v).slice(0,250)).join(' · '))
+        results.push(title+': '+(properties.slice(0,12).map(([k,v])=>k+' '+String(v).slice(0,250)).join(' · ')||'kaartobject'))
       },{hitTolerance:5})
       const requests=[...layers.current.entries()].flatMap(([id,entry])=>{
         const source=entry.layer instanceof TileLayer?entry.layer.getSource():null
@@ -456,9 +468,33 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       if(watch.current!==undefined)navigator.geolocation?.clearWatch(watch.current)
       inspector.current?.abort()
       for(const entry of layers.current.values())entry.control.abort()
+      for(const layer of localLayers.current.values())layer.dispose()
+      localLayers.current.clear()
       layers.current.clear();map.dispose();mapRef.current=null
     }
   },[])
+  useEffect(()=>{
+    const map=mapRef.current
+    if(!map)return
+    for(const [id,layer] of localLayers.current){
+      if(props.localFiles.some(file=>file.id===id))continue
+      map.removeLayer(layer)
+      layer.dispose()
+      localLayers.current.delete(id)
+    }
+    for(const file of props.localFiles){
+      const existing=localLayers.current.get(file.id)
+      if(existing){existing.setVisible(file.visible);continue}
+      const features=geojson.readFeatures(file.data,{dataProjection:'EPSG:4326',featureProjection:map.getView().getProjection()})
+      // File identifiers can repeat. The vector source needs independent display objects.
+      for(const feature of features)feature.setId(undefined)
+      const layer=new VectorLayer({source:new VectorSource({features,wrapX:false}),style:localFileStyle,
+        className:'ol-layer local-file-layer',zIndex:290,visible:file.visible})
+      layer.set('localFileName',file.name)
+      localLayers.current.set(file.id,layer)
+      map.addLayer(layer)
+    }
+  },[props.localFiles])
   const {baseline, layers:specs}=props.config
   const offline=!navigator.onLine
   useEffect(()=>{
