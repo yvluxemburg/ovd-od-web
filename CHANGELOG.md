@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.12
+
+- Herstel na een kaartprofiel de eerdere achtergrondkaart, laagvolgorde, zichtbaarheid en transparantie. Het lokale herstelpunt blijft beschikbaar na herladen, ook offline.
+- Hetzelfde herstelpunt geldt bij automatisch toegepaste incident- en klachtprofielen. Je kunt ook doorgaan met de huidige kaartinstellingen.
+
 ## 3.0.0-dev.11
 
 - Open lokale GeoJSON-, KML- en GPX-bestanden via **Kaarttools**. Toon of verberg ze per bestand, zoom naar de inhoud, bekijk objectinformatie en exporteer de geometrie als GeoJSON.

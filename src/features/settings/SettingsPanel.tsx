@@ -4,16 +4,16 @@ import {ActionRow,Field,Notice} from '../../components/common'
 import {validateConfig,type Config} from '../../config'
 import type {MapApi} from '../map/MapPanel'
 import {asJson} from '../reports'
-export function SettingsPanel({config,save,map,erase,offlineReady,writable}:{config:Config;save:(c:Config)=>void;map:MapApi|null;erase:()=>Promise<void>;offlineReady:boolean;writable:boolean}){
+export function SettingsPanel({config,save,map,erase,offlineReady,writable}:{config:Config;save:(c:Config,replaced?:boolean)=>void;map:MapApi|null;erase:()=>Promise<void>;offlineReady:boolean;writable:boolean}){
   const [draft,setDraft]=useState(config)
   const [distances,setDistances]=useState(config.distances.join(', '))
   const [notice,setNotice]=useState('')
   const [confirm,setConfirm]=useState(false)
   const importRef=useRef<HTMLInputElement>(null)
   const update=(patch:Partial<Config>)=>setDraft({...draft,...patch})
-  const commit=(next:unknown)=>{
+  const commit=(next:unknown,replaced=false)=>{
     const valid=validateConfig(next)
-    save(valid);setDraft(valid);setDistances(valid.distances.join(', '));setNotice('Configuratie opgeslagen.')
+    save(valid,replaced);setDraft(valid);setDistances(valid.distances.join(', '));setNotice('Configuratie opgeslagen.')
   }
   return <div className="form-stack">
     <Notice>Openbare demonstratie. Gebruik uitsluitend testgegevens. Instellingen, testregistraties en logboeken worden lokaal in deze browser opgeslagen.</Notice>
@@ -71,7 +71,7 @@ export function SettingsPanel({config,save,map,erase,offlineReady,writable}:{con
       <input hidden disabled={!writable} ref={importRef} type="file" aria-label="Configuratiebestand kiezen" accept=".json,application/json" onChange={async e=>{
         const file=e.target.files?.[0];e.target.value=''
         if(!file)return
-        try{if(file.size>2_000_000)throw Error('Configuratie is groter dan 2 MB.');commit(JSON.parse(await file.text()))}
+        try{if(file.size>2_000_000)throw Error('Configuratie is groter dan 2 MB.');commit(JSON.parse(await file.text()),true)}
         catch(error){setNotice('Import geweigerd. '+(error as Error).message)}
       }}/>
     </section>

@@ -5,6 +5,7 @@ import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type P
 import {Field,Empty,Notice,ActionRow} from './components/common'
 import {MapPanel,type Area,type MapApi,type Tool} from './features/map/MapPanel'
 import {initialDrawingControls} from './features/map/drawings'
+import {activateMapProfile,finishMapProfile,readMapProfileRestore} from './features/map/mapProfiles'
 import {LocalMapFilesPanel} from './features/map/LocalMapFilesPanel'
 import type {LocalMapFile} from './features/map/localFiles'
 import {SearchBox} from './features/map/SearchBox'
@@ -152,8 +153,9 @@ export default function App(){
       const validated=validateConfig(saved.config)
       if(!Array.isArray(saved.incidents)||!Array.isArray(saved.complaints))throw Error('Ongeldige opgeslagen registraties.')
       const config=updateCatalog(validated)
-      const valid={...saved,config}
-      if(config===validated)skipSave.current=valid
+      const mapProfileRestore=readMapProfileRestore(saved.mapProfileRestore)
+      const valid={...saved,config,mapProfileRestore}
+      if(config===validated&&mapProfileRestore===saved.mapProfileRestore)skipSave.current=valid
       setData(valid);setCenter(config.center)
       const mark=saved.mapIncident
       if(mark&&'id' in mark&&saved.incidents.some(incident=>incident.id===mark.id&&!incident.archivedAt))setFocused(mark.id)
@@ -185,9 +187,9 @@ export default function App(){
     if(!equal(weatherTarget,incidentPosition))resetWeatherRequest()
   }
   const go=(position:Coordinate,label='',zoom=15)=>{select(position,label);mapApi?.go(position,zoom)}
-  const update=(config:Config)=>{
+  const update=(config:Config,replaced=false)=>{
     forgetChangedLayers(cfg.layers,config.layers)
-    setData(prev=>({...prev,config}))
+    setData(prev=>({...prev,config,mapProfileRestore:replaced?undefined:prev.mapProfileRestore}))
   }
   const restoreBackup=async(backup:LocalData,replaceConfig:boolean)=>{
     if(!ready||storageReadFailed)throw Error('Bestaande opslag kon niet worden gecontroleerd. De import is gestopt.')
@@ -199,15 +201,7 @@ export default function App(){
     setData(restored)
     if(replaceConfig)setSettingsRevision(revision=>revision+1)
   }
-  const applyProfile=(profile:Profile)=>{
-    setData(prev=>{
-      let count=prev.config.layers.filter(l=>!l.base&&l.active).length
-      return {...prev,config:{...prev.config,layers:prev.config.layers.map(l=>{
-        if(l.base||l.active||!profile.layers.includes(l.id)||count>=8)return l
-        count++;return {...l,active:true}
-      })}}
-    })
-  }
+  const applyProfile=(profile:Profile)=>setData(prev=>activateMapProfile(prev,profile,'add'))
   const startIncidentDraft=(template?:Pick<Incident,'type'>)=>{
     if(!ready||storageReadFailed)return
     setPlacingIncident(false)
@@ -222,8 +216,7 @@ export default function App(){
     changeAnalysisOrigin(incident.location)
     cancelIncidentDraft()
     setFocused(incident.id)
-    setData(prev=>({...prev,mapIncident:{id:incident.id},incidents:[incident,...prev.incidents]}))
-    applyProfile(profile)
+    setData(prev=>activateMapProfile({...prev,mapIncident:{id:incident.id},incidents:[incident,...prev.incidents]},profile,'add'))
   }
   const changeIncident=(id:string,update:IncidentChange)=>{
     if(!ready||storageReadFailed)return
@@ -556,7 +549,12 @@ export default function App(){
           <button className="plain icon-btn close-panel" aria-label="Paneel sluiten" onClick={()=>setOpen(false)}><X size={21}/></button>
         </div>
         <div className="panel-body" key={tab}>
-          {tab==='layers'&&<><TransitPanel transit={transit} offline={offline}/><LayerPanel config={cfg} update={update} health={health} offline={offline}/></>}
+          {tab==='layers'&&<><TransitPanel transit={transit} offline={offline}/>
+            <LayerPanel config={cfg} update={update} health={health} offline={offline} profileRestore={data.mapProfileRestore}
+              activate={profile=>setData(prev=>activateMapProfile(prev,profile,'replace'))} finish={restore=>{
+                setData(prev=>finishMapProfile(prev,restore))
+                setStatus(restore?'Vorige kaartinstellingen hersteld':'Huidige kaartinstellingen behouden')
+              }}/></>}
           {tab==='tools'&&<ToolsPanel location={selected} address={address} tool={tool} setTool={drawing} measurement={measurement}
             drawingControls={drawingControls} onDrawingChange={message=>{setMeasurement('');setStatus(message)}}
             map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}>
@@ -645,9 +643,9 @@ export default function App(){
             <p className="help">AIS en ADS-B zijn beschikbaar als externe informatievoorziening voor zover gekoppeld.</p></>}
           {tab==='settings'&&<>
             {storageReadFailed&&<Notice>De bestaande browseropslag kon niet worden gelezen. Wijzigingen worden niet opgeslagen.</Notice>}
-            <SettingsPanel key={settingsRevision} config={cfg} map={mapApi} offlineReady={offlineReady} writable={!storageReadFailed} save={config=>{
+            <SettingsPanel key={settingsRevision} config={cfg} map={mapApi} offlineReady={offlineReady} writable={!storageReadFailed} save={(config,replaced)=>{
             if(!equal(config.center,cfg.center)||config.zoom!==cfg.zoom)mapApi?.go(config.center,config.zoom)
-            update(updateCatalog(config))
+            update(updateCatalog(config),replaced)
           }} erase={clearLocal}/>
             <BackupPanel data={data} restore={restoreBackup}/>
           </>}

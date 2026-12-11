@@ -59,3 +59,9 @@ Met **Ongedaan maken** en **Opnieuw uitvoeren** loop je door maximaal dertig tek
 Open **Kaarttools → Lokale kaartbestanden** en kies een GeoJSON-, KML- of GPX-bestand. De kaart zoomt naar je bestand. Zet het vinkje uit om de inhoud tijdelijk te verbergen. Gebruik **Toon op kaart** om opnieuw naar het bestand te gaan. Tik op een kaartobject en kies **Objectinformatie** om eenvoudige attributen te zien.
 
 Met **Exporteer als GeoJSON** download je de geometrie en eenvoudige attributen van dat bestand. Via **Verwijder bestand** haal je die laag van de kaart. Kaartbestanden blijven beschikbaar binnen de geopende sessie, ook offline. Zoomen kan bij verbinding kaarttegels van de actieve openbare achtergrondkaart laden.
+
+### Kaartinstellingen herstellen na een profiel
+
+Open **Kaartlagen → Operationele kaartprofielen → Vorige kaartinstellingen herstellen**. Daarmee keer je terug naar de achtergrondkaart, laagvolgorde, zichtbaarheid en transparantie van vóór het eerste toegepaste profiel. Opeenvolgende kaart-, incident- en klachtprofielen delen dit herstelpunt. Het blijft na herladen beschikbaar, ook offline.
+
+Kies **Huidige kaartinstellingen behouden** om met de huidige kaart verder te gaan en het herstelpunt af te sluiten. Favorieten, dossiers en laaggegevens zoals namen en bron-URL’s worden apart beheerd. Nieuw toegevoegde lagen blijven in de bibliotheek. Een verwijderde laag komt bij herstel niet terug.

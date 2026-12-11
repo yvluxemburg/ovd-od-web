@@ -19,11 +19,12 @@ De kaartengine, bronintegraties en applicatiecodebase zijn hergebruikt. De analy
 - **Operationele analyse.** Groepering en aanklikbare resultaten in de omgevingsanalyse, cirkels, windsectoren en getekende zoekvlakken, modelwind en verwachtingen, bestuurlijke locatieanalyse, waterbeheer en metingen, REV, live OV en openbare P2000 voor de beschikbare koppelingen.
 - **Incidentwerk.** Lokale registratie en logboek, acties en BOB, bewerkbaar SITRAP en overdracht, bronmomentopnamen, monsterneming, archief, hergebruik van incidenttypen als sjabloon en bestaande rapportage- en exportmogelijkheden.
 - **Bronstatus.** Sessieoverzicht met de uitkomst en zo mogelijk opvraagduur voor kaarten, adreszoeken, weer, lucht, OV en P2000. Ook WMS-objectinformatie, ODU-dakdetails, omgevingsanalyse, bestuurlijke locatieanalyse, watergezag en waterincidentanalyse staan in dit overzicht. Geannuleerde opvragen tellen niet mee. De status blijft in de geopende appinstantie en start opnieuw bij herladen.
+- **Herstel na kaartprofielen.** Handmatige kaartprofielen en automatische incident- en klachtprofielen gebruiken één lokaal herstelpunt. Achtergrondkaart, laagvolgorde, zichtbaarheid en dekking zijn ook na offline herladen herstelbaar.
 
 ## Nog te doen voor stabiel 3.0
 
 1. **GIS en locatiecontext.** Hoogteprofielen, historische kaartvergelijking en meer gestructureerd hergebruik van kaartobjecten in dossiers. Bewerken van onderzoeksgrenzen valt vooralsnog onder opnieuw tekenen.
-2. **Operationele profielen en analyses.** Profielherstel en volledige configureerbaarheid, bredere bron- en objectdekking en samengestelde of geïmporteerde zoekgebieden. Afzonderlijke toetsen voor grensgevallen van geometrieën en overlappende datasets.
+2. **Operationele profielen en analyses.** Verdere configureerbaarheid van profielen, bredere bron- en objectdekking en samengestelde of geïmporteerde zoekgebieden. Afzonderlijke toetsen voor grensgevallen van geometrieën en overlappende datasets.
 3. **Juridische kennisbank en bronuitbreiding.** Doorzoekbare, verifieerbare wet- en regelgeving, bronverificatie per onderwerp, officiële weerwaarschuwingen, radar en historische weergegevens waar de toegang geschikt is. Stroomafwaartse analyse vereist verifieerbare hydrologische netwerkdata.
 4. **Incidentmanagement en uitvoer.** Afzonderlijk verwijderen met bevestiging, voorwaarden voor bijlagen en foto's, verdere rapporttypen en formaten en overdrachtsacceptatie met gebruikers.
 5. **Betrouwbaarheid en gebruik.** Resterende broncontrole, bijvoorbeeld inzicht in alternatieven en langdurige storingshistorie. Herhaalde prestatiemetingen en stresstests, visuele en operationele acceptatie, fysieke PWA-tests en gegevensherstel na onderbreking.
