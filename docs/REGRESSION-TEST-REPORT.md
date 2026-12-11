@@ -42,3 +42,8 @@ De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie va
 
 - De bronstatustests controleren het tijdstip van een beperkt antwoord, behoud daarvan bij een fout, het negeren van oudere meldingen en het vergeten van status na een bronwissel. Een mislukte WFS-selectie leidt pas tot een nieuwe opvraag wanneer het volgende kaartbeeld een nieuw venster nodig heeft.
 - De browsertest gebruikt een geldig leeg PDOK-antwoord gevolgd door HTTP 404. Hij controleert dat het bronnenoverzicht geen PDOK-opvraag maakt, het laatste geslaagde tijdstip toont en de zoektekst buiten het dashboard houdt.
+
+## 3.0.0-dev.9
+
+- Een unitproef controleert dat een lege selectie telt als geslaagde opvraag en dat annuleren de eerder vastgelegde status intact laat.
+- De browsertests controleren afzonderlijk de opvraag van WMS-details bij mislukte kaarttegels, ODU-dakdetails, landelijke en regionale waterbeheerbronnen en de deelantwoorden van de waterincidentanalyse. Synthetische antwoorden maken lege selecties, uitval en gegevensbegrenzing reproduceerbaar.

@@ -22,7 +22,7 @@ import type {Config,Coordinate,Layer} from '../../config'
 import {createLayer,geojson} from './layers'
 import {displayDistance,ring} from '../geometry'
 import {fetchBounded} from '../../services/network'
-import {recordSource} from '../../services/sourceStatus'
+import {observeSource,recordSource} from '../../services/sourceStatus'
 import {surfaceWaterSource,waterinfoSource,waterworksSource,type WaterOverlay} from '../../services/waterIncident'
 import type {WindVector} from '../weather/windField'
 import {createWindLayer} from '../weather/windLayer'
@@ -293,18 +293,23 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         const url=source.getFeatureInfoUrl(fromLonLat(point),map.getView().getResolution()!,map.getView().getProjection(),{INFO_FORMAT:'application/json',FEATURE_COUNT:5})
         if(!url)return []
         const title=values.current.config.layers.find(item=>item.id===id)?.name??id
-        return [{title,url}]
+        return [{id,title,url,signal:AbortSignal.any([control.signal,entry.control.signal])}]
       }).slice(0,5)
-      const replies=await Promise.all(requests.map(async ({title,url})=>{
+      const replies=await Promise.all(requests.map(async ({id,title,url,signal})=>{
         try{
-          const data=JSON.parse(await fetchBounded(url,control.signal,200_000,0))
-          if(!Array.isArray(data.features))return title+': antwoord bevat geen objectinformatie.'
-          const objects=data.features.slice(0,5) as {properties?:Record<string,unknown>}[]
-          return title+': '+(objects.map(f=>Object.entries(f.properties??{}).slice(0,9).map(([k,v])=>k+' '+String(v).slice(0,200)).join(' · ')).join(' | ')||'geen object in de respons')
-        }catch{return title+': objectinformatie onbereikbaar of formaat niet ondersteund.'}
+          const response=await observeSource('inspect:'+id,signal,async()=>{
+            const data=JSON.parse(await fetchBounded(url,signal,200_000,0))
+            if(!Array.isArray(data?.features))return null
+            const objects=data.features.slice(0,5) as {properties?:Record<string,unknown>}[]
+            const text=objects.map(f=>Object.entries(f.properties??{}).slice(0,9)
+              .map(([k,v])=>k+' '+String(v).slice(0,200)).join(' · ')).join(' | ')
+            return {text,found:objects.length,partial:Number(data.numberMatched??data.totalFeatures)>objects.length}
+          },response=>!response?'failure':response.partial?'partial':response.found?'success':'empty')
+          return title+': '+(response?(response.text||'geen object in de respons'):'antwoord bevat geen objectinformatie.')
+        }catch{return signal.aborted?null:title+': objectinformatie onbereikbaar of formaat niet ondersteund.'}
       }))
       control.signal.throwIfAborted()
-      return [...results,...replies]
+      return [...results,...replies.filter(reply=>reply!==null)]
     },
   }),[])
   useEffect(()=>{

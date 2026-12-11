@@ -43,6 +43,39 @@ test('bronnenoverzicht bewaart geslaagde opvragen en herkent bronuitval',async({
   await expect(pdok.locator('time').last()).toHaveAttribute('datetime',received!)
   await expect(dashboard).not.toContainText(/Voorbeeldstraat|Teststraat/)
 })
+test('bronstatus voor WMS-objectinformatie staat los van de kaarttegels',async({page})=>{
+  let failing=false
+  await page.route(/kadaster\/bag\/wms\/v2_0\?/,route=>{
+    const params=new URL(route.request().url()).searchParams
+    if(params.get('REQUEST')!=='GetFeatureInfo')return route.abort()
+    return failing?route.fulfill({status:403}):route.fulfill({json:{type:'FeatureCollection',features:[]}})
+  })
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.092, 5.121')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await page.getByRole('button',{name:'Kaartlagen',exact:true}).click()
+  const layer=page.getByRole('switch',{name:'BAG-panden',exact:true})
+  if((await layer.getAttribute('aria-checked'))==='false')await layer.click()
+  const tools=page.getByRole('button',{name:'Kaarttools',exact:true})
+  await tools.click()
+  await page.getByRole('button',{name:'Objectinformatie',exact:true}).click()
+  await expect(page.getByText('BAG-panden: geen object in de respons',{exact:true})).toBeVisible()
+  const sources=page.getByRole('button',{name:'Informatiebronnen',exact:true})
+  await sources.click()
+  const group=page.locator('details').filter({has:page.locator('summary').filter({hasText:/^Objectinformatie \(/})})
+  await group.locator('summary').click()
+  const bag=group.getByRole('listitem').filter({hasText:'BAG-panden'})
+  await expect(bag).toContainText('Geen treffer in de bevraagde selectie')
+  const received=await bag.locator('time').getAttribute('datetime')
+  expect(received).toBeTruthy()
+  failing=true
+  await tools.click()
+  await page.getByRole('button',{name:'Objectinformatie',exact:true}).click()
+  await expect(page.getByText(/^BAG-panden: objectinformatie onbereikbaar/)).toBeVisible()
+  await sources.click()
+  await group.locator('summary').click()
+  await expect(bag).toContainText('Opvraag mislukt')
+  await expect(bag.locator('time').last()).toHaveAttribute('datetime',received!)
+})
 async function pinSelection(page:Page){
   await page.getByRole('button',{name:'Incidentlocatie plaatsen',exact:true}).click()
   await page.getByRole('button',{name:'Gebruik geselecteerde locatie',exact:true}).click()
@@ -571,6 +604,10 @@ test('ODU-asbestdaken tonen dakcategorie en adres bij een tik',async({page},test
   await expect(detail).toContainText('Voorbeeldstraat 12A bis')
   await expect(detail).toContainText('1234 AB Utrecht')
   expect(detailRequests).toBe(1)
+  await page.getByRole('button',{name:'Informatiebronnen',exact:true}).click()
+  const detailStatus=page.locator('details').filter({has:page.locator('summary').filter({hasText:/^Objectinformatie \(/})})
+  await detailStatus.locator('summary').click()
+  await expect(detailStatus.getByRole('listitem').filter({hasText:'Asbestverdachte daken'})).toContainText('Antwoord ontvangen')
   await page.getByRole('button',{name:'Kaartlagen',exact:true}).click()
   await layer.click()
   await expect(detail).toHaveCount(0)
@@ -948,6 +985,11 @@ test('ketenpartners tonen het watergezag alleen op het gekozen watervlak',async(
   ]]}
   const collection=(properties:Record<string,string>,area=geometry)=>({type:'FeatureCollection',features:[{type:'Feature',geometry:area,properties}]})
   let national=true
+  await page.route(/brk-bestuurlijke-gebieden\/wms\/v1_0\?/,route=>{
+    const request=new URL(route.request().url()).searchParams
+    if(request.get('REQUEST')!=='GetFeatureInfo')return route.abort()
+    return request.get('QUERY_LAYERS')==='Gemeentegebied'?route.fulfill({status:403}):route.fulfill({json:{features:[]}})
+  })
   await page.route(/api\.pdok\.nl\/lv\/bgt\/ogc\/v1\/collections\/waterdeel\/items/,route=>route.fulfill({json:collection({type:'waterloop',status:'bestaand'})}))
   await page.route(/api\.pdok\.nl\/hwh\/waterschappen-oppervlaktewateren-imwa\/ogc\/v1\/collections\/(waterdeel|oppervlaktewaterlichaam)\/items/,route=>{
     const area=route.request().url().includes('/oppervlaktewaterlichaam/')?{type:'Polygon',coordinates:[[
@@ -974,10 +1016,16 @@ test('ketenpartners tonen het watergezag alleen op het gekozen watervlak',async(
   national=false
   await page.getByRole('button',{name:'Bestuurlijke locatieanalyse uitvoeren'}).click()
   await expect(card).toContainText('Hoogheemraadschap De Stichtse Rijnlanden')
+  await expect(page.getByText('Bronnen bevraagd om', {exact:false})).toBeVisible()
   await find('52.10089, 5.0771')
   await expect(page.getByText('Waterligging en waterbeheer controleren…')).toHaveCount(0)
   await expect(card).toHaveCount(0)
   expect(requests).toBe(2)
+  await page.getByRole('button',{name:'Informatiebronnen',exact:true}).click()
+  const locationStatus=page.locator('details').filter({has:page.locator('summary').filter({hasText:/^Bestuurlijke locatieanalyse en watergezag \(/})})
+  await locationStatus.locator('summary').click()
+  await expect(locationStatus.getByRole('listitem').filter({hasText:'Waterkwaliteitsbeheer Rijk'})).toContainText('Geen treffer in de bevraagde selectie')
+  await expect(locationStatus.getByRole('listitem').filter({hasText:'Gemeente · Kadaster'})).toContainText('Opvraag mislukt')
 })
 test('waterincidentanalyse onderscheidt objectbeheer, waterschap en beperkte dekking',async({page})=>{
   await page.route(/api\.pdok\.nl\/hwh\/waterschappen-(oppervlaktewateren|kunstwerken)-imwa\/.*\/items/,route=>{
@@ -1018,6 +1066,12 @@ test('waterincidentanalyse onderscheidt objectbeheer, waterschap en beperkte dek
   await page.getByRole('button',{name:'Gebruik als onderzoekspunt'}).click()
   await expect(page.locator('.map-breadcrumb')).toContainText('Testwatergang')
   await expect(page.getByText('Waterbeeld rond de locatie')).toHaveCount(0)
+  await page.getByRole('button',{name:'Informatiebronnen',exact:true}).click()
+  const waterStatus=page.locator('details').filter({has:page.locator('summary').filter({hasText:/^Waterincidentanalyse \(/})})
+  await waterStatus.locator('summary').click()
+  await expect(waterStatus.getByRole('listitem').filter({hasText:'Waterdelen ·'})).toContainText('Beperkt antwoord')
+  await expect(waterStatus.getByRole('listitem').filter({hasText:'Sluizen ·'})).toContainText('Opvraag mislukt')
+  await expect(waterStatus.getByRole('listitem').filter({hasText:'Stuwen ·'})).toContainText('Geen treffer in de bevraagde selectie')
 })
 test('adres verschijnt tijdens typen en wordt met een tik gekozen',async({page})=>{
   await page.route(/locatieserver.*\/suggest\?/,route=>route.fulfill({json:{response:{docs:[

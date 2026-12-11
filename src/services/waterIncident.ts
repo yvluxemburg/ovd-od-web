@@ -4,6 +4,7 @@ import type {Coordinate} from '../config'
 import {distance,ring} from '../features/geometry'
 import {boundaryNames,waterboards} from './boundaries'
 import {json,query} from './network'
+import {observeSource} from './sourceStatus'
 import {fetchWater,waterKinds,type WaterReading} from './water'
 
 export const surfaceWaterSource='https://www.pdok.nl/ogc-webservices/-/article/waterschappen-oppervlaktewateren-imwa'
@@ -11,6 +12,15 @@ export const waterworksSource='https://www.pdok.nl/ogc-apis/-/article/waterschap
 export const waterinfoSource='https://waterinfo.rws.nl/'
 export const surfaceWaterCollections='https://api.pdok.nl/hwh/waterschappen-oppervlaktewateren-imwa/ogc/v1/collections'
 const works='https://api.pdok.nl/hwh/waterschappen-kunstwerken-imwa/ogc/v2/collections'
+export const waterObjectSources=[
+  ['waterdeel','Waterdelen','Waterdeel','water',surfaceWaterCollections,surfaceWaterSource],
+  ['oppervlaktewaterlichaam','Oppervlaktewaterlichamen','Oppervlaktewaterlichaam','water',surfaceWaterCollections,surfaceWaterSource],
+  ['gemaal','Gemalen','Gemaal','works',works,waterworksSource],
+  ['stuw','Stuwen','Stuw','works',works,waterworksSource],
+  ['sluis','Sluizen','Sluis','works',works,waterworksSource],
+  ['duiker','Duikers','Duiker','works',works,waterworksSource],
+] as const
+export const waterIncidentMeasurements=['WATHTE','Q'] as const
 const limit=100
 const format=new GeoJSON()
 const projection={dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'}
@@ -56,20 +66,12 @@ export async function fetchWaterIncident(center:Coordinate,radius:number,signal:
   const xs=circle.map(p=>p[0]),ys=circle.map(p=>p[1])
   const bbox=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)].join(',')
   const measurementRadius=Math.max(radius,10000)
-  const collections=[
-    ['waterdeel','Waterdelen','Waterdeel','water',surfaceWaterCollections,surfaceWaterSource],
-    ['oppervlaktewaterlichaam','Oppervlaktewaterlichamen','Oppervlaktewaterlichaam','water',surfaceWaterCollections,surfaceWaterSource],
-    ['gemaal','Gemalen','Gemaal','works',works,waterworksSource],
-    ['stuw','Stuwen','Stuw','works',works,waterworksSource],
-    ['sluis','Sluizen','Sluis','works',works,waterworksSource],
-    ['duiker','Duikers','Duiker','works',works,waterworksSource],
-  ] as const
   const [waterboard,groups]=await Promise.all([
-    boundaryNames(center,waterboards,'waterschap','naam',signal).catch(()=>null),
+    boundaryNames(center,waterboards,'waterschap','naam',signal,'water-analysis:waterboard').catch(()=>null),
     Promise.all([
-      ...collections.map(async ([id,label,singular,kind,base,url]):Promise<WaterGroup>=>{
+      ...waterObjectSources.map(async ([id,label,singular,kind,base,url]):Promise<WaterGroup>=>{
         const group={id,label,kind,url,source:'Waterschappen · PDOK'}
-        try{
+        return observeSource('water-analysis:'+id,signal,async():Promise<WaterGroup>=>{
           const response=await json<{type?:string;features?:Feature[];numberMatched?:number;links?:{rel?:string}[]}>(
             query(base+'/'+id+'/items',{f:'json',bbox,limit}),signal)
           if(response.type!=='FeatureCollection'||!Array.isArray(response.features))throw Error('Ongeldig bronantwoord')
@@ -84,12 +86,14 @@ export async function fetchWaterIncident(center:Coordinate,radius:number,signal:
             }catch{partial=true}
           }
           return {...group,coverage:partial?'partial':'returned',objects:[...objects.values()].sort((a,b)=>a.meters-b.meters)}
-        }catch{return {...group,coverage:'unavailable',objects:[]}}
+        },result=>result.coverage==='partial'?'partial':result.objects.length?'success':'empty')
+          .catch(()=>({...group,coverage:'unavailable',objects:[]}))
       }),
-      ...(['WATHTE','Q'] as const).map(async (id):Promise<WaterGroup>=>{
+      ...waterIncidentMeasurements.map(async (id):Promise<WaterGroup>=>{
         const group={id,label:waterKinds[id],kind:'measurement' as const,url:waterinfoSource,source:'Rijkswaterstaat WaterWebservices'}
         try{
-          const result=await fetchWater(center,measurementRadius,id,signal)
+          const result=await observeSource('water-analysis:'+id,signal,()=>fetchWater(center,measurementRadius,id,signal),
+            result=>result.limited?'partial':result.readings.length?'success':'empty')
           return {...group,coverage:result.limited?'partial':'returned',objects:result.readings.map(reading=>({
             key:id+':'+reading.key,code:reading.code,name:reading.name,position:reading.position,meters:reading.meters,reading,
           }))}
