@@ -1,6 +1,6 @@
 import type {Layer} from '../config'
 
-export type SourceOutcome='success'|'partial'|'failure'
+export type SourceOutcome='success'|'empty'|'partial'|'failure'
 export type SourceObservation={outcome:SourceOutcome;checkedAt:number;lastSuccessAt?:number;duration?:number;dataAt?:string}
 
 type Observations=Readonly<Record<string,SourceObservation>>
@@ -24,6 +24,21 @@ export function recordSource(id:string,outcome:SourceOutcome,{checkedAt=Date.now
   for(const listener of listeners)listener()
 }
 
+export async function observeSource<T>(id:string,signal:AbortSignal,load:()=>Promise<T>,
+  classify:(result:T)=>SourceOutcome=()=>'success'){
+  signal.throwIfAborted()
+  const startedAt=Date.now()
+  try{
+    const result=await load()
+    signal.throwIfAborted()
+    recordSource(id,classify(result),{startedAt})
+    return result
+  }catch(error){
+    if(!signal.aborted)recordSource(id,'failure',{startedAt})
+    throw error
+  }
+}
+
 export function forgetSource(id:string){
   if(!Object.hasOwn(snapshot,id))return
   const next={...snapshot}
@@ -38,5 +53,6 @@ export function forgetChangedLayers(previous:Layer[],next:Layer[]){
     if(current&&current.url===layer.url&&current.protocol===layer.protocol&&current.layer===layer.layer&&current.wfsAxis===layer.wfsAxis)continue
     forgetSource('map:'+layer.id)
     forgetSource('analysis:'+layer.id)
+    forgetSource('inspect:'+layer.id)
   }
 }

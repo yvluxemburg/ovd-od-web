@@ -20,12 +20,12 @@ import {normalizeWaterReading,waterFreshness} from '../src/services/water'
 import {environmentMapCount,summarizeEnvironment} from '../src/features/summarizeEnvironment'
 import {normalizeWindGrid} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
-import {forgetChangedLayers,forgetSource,getSourceStatus,recordSource,subscribeSourceStatus} from '../src/services/sourceStatus'
+import {forgetChangedLayers,forgetSource,getSourceStatus,observeSource,recordSource,subscribeSourceStatus} from '../src/services/sourceStatus'
 
 describe('bronstatus',()=>{
   it('bewaart de eerdere ontvangsttijd bij falen en vergeet een gewijzigde bron',()=>{
     const layer=defaults.layers[0]
-    const id='map:'+layer.id
+    const id='inspect:'+layer.id
     const listener=vi.fn()
     const stop=subscribeSourceStatus(listener)
     try{
@@ -39,6 +39,23 @@ describe('bronstatus',()=>{
       forgetChangedLayers([layer],[{...layer,url:'https://example.test/other'}])
       expect(getSourceStatus()[id]).toBeUndefined()
     }finally{stop();forgetSource(id)}
+  })
+
+  it('telt een lege selectie als antwoord en laat een afgebroken opvraag ongemoeid',async()=>{
+    const id='water-analysis:test'
+    const control=new AbortController()
+    try{
+      await observeSource(id,control.signal,async()=>[],()=>'empty')
+      const empty=getSourceStatus()[id]
+      expect(empty.outcome).toBe('empty')
+      expect(empty.lastSuccessAt).toBe(empty.checkedAt)
+      const reason=Error('Testannulering')
+      await expect(observeSource(id,control.signal,async()=>{
+        control.abort(reason)
+        throw reason
+      })).rejects.toBe(reason)
+      expect(getSourceStatus()[id]).toBe(empty)
+    }finally{forgetSource(id)}
   })
 
   it('bevraagt een mislukte vectorselectie bij een nieuw kaartbeeld, zonder verzoeklus',async()=>{

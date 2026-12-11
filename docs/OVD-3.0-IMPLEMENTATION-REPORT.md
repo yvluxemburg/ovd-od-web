@@ -8,10 +8,27 @@
 | 3 · GIS | Bestaande functies behouden | Meten, tekenen en import/export behouden. Bewerking, hoogteprofiel en historische vergelijking vragen implementatie. |
 | 4 · Analyse | Gedeeltelijk geïmplementeerd | Wind, water, REV, OV en P2000 blijven bruikbaar. De omgevingsanalyse ondersteunt een zelfgetekend vlak en hergebruikte cirkel- of sectorgebieden, inclusief brondekking en historische export. Juridische kennisbank en bredere officiële bronnen staan open. |
 | 5 · Incidentmanagement | Gedeeltelijk geïmplementeerd | Acties, BOB, SITRAP, bronmomentopnamen, monsterneming, overdracht, een doorzoekbaar incidentarchief en hergebruik van het typeprofiel in een nieuw dossier. Bijlagen en verwijderen per dossier blijven open. |
-| 6–8 · Kwaliteit en release | Gedeeltelijk geïmplementeerd | Sessieoverzicht voor kaartlagen, omgevingsanalyse, adreszoeken, weer, windkaart, lucht, watermetingen, P2000 en OV. Fysieke apparaten, prestatievergelijking, herstelscenario’s, organisatieacceptatie en volledige release candidate blijven open. |
+| 6–8 · Kwaliteit en release | Gedeeltelijk geïmplementeerd | Sessieoverzicht voor kaartlagen, analyses, objectopvragen en andere gevolgde bronnen. Fysieke apparaten, prestatievergelijking, herstelscenario’s, organisatieacceptatie en volledige release candidate blijven open. |
 
 De kaartengine, bronintegraties en applicatiecodebase zijn hergebruikt. De analyse gebruikt de al vergrendelde Turf-module voor lijnsnijpunten nu als directe afhankelijkheid. De bestaande opslag is leesbaar onder hetzelfde DEV-adres. De wijzigingen zijn voor de ontwikkelomgeving. Vertrouwelijke dossiers en geparkeerde pushdienst blijven buiten deze uitrol.
 
-Het bronnenoverzicht verwerkt uitkomsten van bestaande opvragen. De status leeft binnen één geopende appinstantie en krijgt geen plek in de database of in incidentexports. Het dashboard vraagt geen afzonderlijke broncontroles op. De eerste opvolging kan bronstatus toevoegen aan objectbevraging, bestuurlijke locatieanalyse en waterobjectanalyses. Een onafhankelijke beschikbaarheidsmeting en permanente storingshistorie zijn nog open.
+## Afgerond in de ontwikkelversie
+
+- **Fundament en publicatie.** Eén codebase, een herkenbare DEV-PWA op GitHub Pages, aparte productie-PWA en -repository, eigen opslagnamen en service-workerscopes, een handmatig vrijgaveproces en rollbackcontroles. De twee PWA’s en uitwisseling via een expliciete lokale back-up zijn in de browser getest.
+- **Kaart en locatie.** OpenLayers, bestaande kaartlagen en profielen, adreszoeken tijdens het typen, GPS, vaste incidentlocatie, RD/WGS84, objectinformatie, meten, tekenen en bestaande kaart- en bestandsuitvoer.
+- **Operationele analyse.** Groepering en aanklikbare resultaten in de omgevingsanalyse, cirkels, windsectoren en getekende zoekvlakken, modelwind en verwachtingen, bestuurlijke locatieanalyse, waterbeheer en metingen, REV, live OV en openbare P2000 voor de beschikbare koppelingen.
+- **Incidentwerk.** Lokale registratie en logboek, acties en BOB, bewerkbaar SITRAP en overdracht, bronmomentopnamen, monsterneming, archief, hergebruik van incidenttypen als sjabloon en bestaande rapportage- en exportmogelijkheden.
+- **Bronstatus.** Sessieoverzicht met de uitkomst en zo mogelijk opvraagduur voor kaarten, adreszoeken, weer, lucht, OV en P2000. Ook WMS-objectinformatie, ODU-dakdetails, omgevingsanalyse, bestuurlijke locatieanalyse, watergezag en waterincidentanalyse staan in dit overzicht. Geannuleerde opvragen tellen niet mee. De status blijft in de geopende appinstantie en start opnieuw bij herladen.
+
+## Nog te doen voor stabiel 3.0
+
+1. **GIS en locatiecontext.** Geometrieën aanpassen en ongedaan maken, extra geografische import, hoogteprofielen, historische kaartvergelijking en meer gestructureerd hergebruik van kaartobjecten in dossiers.
+2. **Operationele profielen en analyses.** Profielherstel en volledige configureerbaarheid, bredere bron- en objectdekking en samengestelde of geïmporteerde zoekgebieden. Afzonderlijke toetsen voor grensgevallen van geometrieën en overlappende datasets.
+3. **Juridische kennisbank en bronuitbreiding.** Doorzoekbare, verifieerbare wet- en regelgeving, bronverificatie per onderwerp, officiële weerwaarschuwingen, radar en historische weergegevens waar de toegang geschikt is. Stroomafwaartse analyse vereist verifieerbare hydrologische netwerkdata.
+4. **Incidentmanagement en uitvoer.** Afzonderlijk verwijderen met bevestiging, voorwaarden voor bijlagen en foto's, verdere rapporttypen en formaten en overdrachtsacceptatie met gebruikers.
+5. **Betrouwbaarheid en gebruik.** Resterende broncontrole, bijvoorbeeld inzicht in alternatieven en langdurige storingshistorie. Herhaalde prestatiemetingen en stresstests, visuele en operationele acceptatie, fysieke PWA-tests en gegevensherstel na onderbreking.
+6. **Kandidaat, vrijgave en herstel.** Volledige acceptatie van het exacte productieartifact, release-notities, proef van de productiepublicatie en -rollback, en expliciete vrijgave door de eigenaar.
+
+Gevoelige dossiers vereisen passende organisatorische goedkeuring, isolatie en beveiliging. De openbare PWA is ingericht voor openbare informatie en lokale demonstratie. De pushdienst blijft geparkeerd.
 
 Gebruik voor release de [Quality Gates](QUALITY-GATES.md), [teststatus](REGRESSION-TEST-REPORT.md) en [bekende beperkingen](KNOWN-LIMITATIONS.md).

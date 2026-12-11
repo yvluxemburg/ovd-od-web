@@ -44,4 +44,6 @@ De resultaten bevatten objecten binnen of met een overlap met het vlak. Bij wege
 
 Open **Bronnen → Bronstatus in deze sessie**. Open **Kaartlagen** of **Omgevingsanalyse** om de gevolgde opvragen per bron te bekijken. Bij een mislukte opvraag staat, indien bekend, wanneer de bron eerder een bruikbaar antwoord gaf. Bij weer en wind staat ook het modeltijdstip. Tijdens uitval van je internetverbinding blijft het overzicht vanuit dezelfde sessie leesbaar.
 
-Een leeg maar geldig antwoord krijgt de status **Antwoord ontvangen**. Kijk in de analyse of module wat binnen het onderzochte gebied is teruggekomen en welke beperkingen gelden. Na herladen begint een nieuwe sessie.
+Kijk in de analyse of module wat binnen het onderzochte gebied is teruggekomen en welke beperkingen gelden. Na herladen begint een nieuwe sessie.
+
+Open na een opvraag ook **Objectinformatie**, **Bestuurlijke locatieanalyse en watergezag** of **Waterincidentanalyse** onder **Bronnen**. Daar zie je per opvraag het verschil tussen een antwoord zonder treffer, een beperkt antwoord en uitval. Bij de kaart kan een informatieve tegel zichtbaar zijn terwijl de objectdetails van dezelfde laag tijdelijk wegvallen.

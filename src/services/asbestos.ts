@@ -1,4 +1,5 @@
 import {fetchBounded,query} from './network'
+import {observeSource} from './sourceStatus'
 
 export const asbestosLayerId='odu-asbestos-roofs'
 export const asbestosService='https://geo.odu.nl/arcgis/rest/services/Hosted/Asbest/FeatureServer/0'
@@ -21,8 +22,13 @@ export async function asbestosDetails(id:number,signal:AbortSignal){
   const url=query(asbestosService+'/query',{
     f:'json',objectIds:id,outFields:'straatnaam,huisnumm,huisletter,toevoeging,postcode,plaats,gemeente',returnGeometry:'false',
   })
-  const data=JSON.parse(await fetchBounded(url,signal,16_000,0))
-  const fields=data.features?.[0]?.attributes
+  const fields=await observeSource('inspect:'+asbestosLayerId,signal,async()=>{
+    const data=JSON.parse(await fetchBounded(url,signal,16_000,0))
+    if(!Array.isArray(data?.features)||data.features.length>0&&(!data.features[0]?.attributes||typeof data.features[0].attributes!=='object')){
+      throw Error('Geen gegevens voor dit dak ontvangen.')
+    }
+    return data.features[0]?.attributes as Record<string,unknown>|undefined
+  },result=>result?'success':'empty')
   if(!fields)throw Error('Geen gegevens voor dit dak ontvangen.')
   const field=(name:string)=>['string','number'].includes(typeof fields[name])?String(fields[name]).trim():''
   const number=field('huisnumm')+field('huisletter')

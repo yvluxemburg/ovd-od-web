@@ -1,12 +1,19 @@
 import GeoJSON,{type GeoJSONGeometry} from 'ol/format/GeoJSON'
 import type {Coordinate} from '../config'
 import {fetchBounded,query} from './network'
+import {observeSource} from './sourceStatus'
 import {surfaceWaterCollections} from './waterIncident'
 
 export const nationalWaterMetadata='https://data.overheid.nl/dataset/46137-waterkwaliteitsbeheer-rijk-2024-actualisatie-omgevingsregeling'
 export const waterAuthorityGuidance='https://iplo.nl/thema/water/handreiking-lozingen/voordat-lozing-start-verandert/bevoegd-gezag-omgevingswet/bevoegd-gezag-lozingen/'
 const national='https://geo.rijkswaterstaat.nl/services/ogc/gdr/omgevingswet/ows'
 const bgt='https://api.pdok.nl/lv/bgt/ogc/v1/collections/waterdeel/items'
+export const waterAuthoritySources=[
+  ['water-point:bgt','BGT-waterdelen · Kadaster / PDOK',bgt,true],
+  ['water-point:waterdeel','Waterdelen · Waterschappen / PDOK',surfaceWaterCollections+'/waterdeel/items',false],
+  ['water-point:waterbody','Oppervlaktewaterlichamen · Waterschappen / PDOK',surfaceWaterCollections+'/oppervlaktewaterlichaam/items',false],
+] as const
+export const nationalWaterStatus=['water-point:national','Waterkwaliteitsbeheer Rijk · Rijkswaterstaat'] as const
 const formatter=new GeoJSON()
 const limit=40
 type Feature={geometry?:GeoJSONGeometry;properties?:Record<string,unknown>}
@@ -58,17 +65,18 @@ async function nationalWaterAtPoint([lon,lat]:Coordinate,signal:AbortSignal){
 }
 
 export async function fetchWaterAuthority(position:Coordinate,signal:AbortSignal):Promise<WaterAuthority>{
-  const [topography,waterdeel,waterbody]=await Promise.all([
-    waterAtPoint(bgt,position,true,signal).catch(()=>null),
-    ...['waterdeel','oppervlaktewaterlichaam'].map(id=>waterAtPoint(surfaceWaterCollections+'/'+id+'/items',position,false,signal).catch(()=>null)),
-  ])
+  const [topography,waterdeel,waterbody]=await Promise.all(waterAuthoritySources.map(([id,,url,topography])=>
+    observeSource(id,signal,()=>waterAtPoint(url,position,topography,signal),
+      match=>!match.complete?'partial':match.water?'success':'empty').catch(()=>null),
+  ))
   signal.throwIfAborted()
   if(!topography?.water&&!waterdeel?.water){
     return {status:topography?.complete&&waterdeel?.complete?'none':'unavailable'}
   }
   const regional=[waterdeel,waterbody]
   const managers=[...new Set(regional.flatMap(source=>source?.managers??[]))]
-  const nationalMatch=await nationalWaterAtPoint(position,signal).catch(()=>null)
+  const nationalMatch=await observeSource(nationalWaterStatus[0],signal,()=>nationalWaterAtPoint(position,signal),
+    match=>match?'success':'empty').catch(()=>null)
   signal.throwIfAborted()
   if(nationalMatch)return {status:'national',managers,nationalChecked:true}
   const confirmed=managers.length===1&&regional.every(source=>source?.complete)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.9
+
+- Toon bronstatus voor WMS-objectinformatie, ODU-dakdetails, bestuurlijke grenzen, watergezag en de waterincidentanalyse. Een geldige lege selectie wordt apart weergegeven.
+- Leg in het implementatierapport vast welke onderdelen in DEV zijn afgerond en welke controles en functies nog openstaan voor stabiel 3.0.
+
 ## 3.0.0-dev.8
 
 - Onder **Bronnen** staan de opvraagstatus, het tijdstip en waar gemeten de duur per gevolgde bron. Bij uitval blijft het vorige geslaagde tijdstip zichtbaar.
