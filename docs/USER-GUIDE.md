@@ -108,3 +108,9 @@ Open **Kaarttools → Luchtfoto’s vergelijken**. Kies links en rechts een jaar
 ## Hoogteprofiel
 
 Open **Kaarttools → Hoogteprofiel → Lijn tekenen**. Tik op minstens twee kaartpunten en kies **Lijn afronden**. Kies **Hoogtes opvragen** om de grafiek in meter NAP te zien. Onder **Punten bekijken** kun je naar afzonderlijke steekproefpunten gaan. Met **Hoogteprofiel downloaden (CSV)** bewaar je ook de status per punt en de bron. Gebruik de hoogtegegevens voor terreinverkenning. Tussen de opgevraagde punten kunnen plaatselijke verschillen optreden. De app berekent hiermee geen waterdiepte of afstromingsroute.
+
+## Bevolkingsanalyse
+
+Open **Kaarttools → Bevolkingsanalyse** of kies **Bevolkingsanalyse bij incident** in het dossier. Kies afstanden, teken een vlak of selecteer een bestaande contour. De berekening biedt CBS-oppervlakteweging, BAG-weging met terugval en een ruime schatting op basis van geraakte vierkanten. Gegevensdekking staat direct naast de CBS-schatting. Kies bij een incident **Vastleggen bij incident** om een analyse later offline te openen.
+
+Zet onder **Kaartlagen → Bevolking en kwetsbaarheid** de gewenste CBS-laag aan en zoom in. Tik op een CBS-vierkant voor de gepubliceerde aantallen, leeftijd, geslacht, resolutie en peildatum. Na een berekening zijn ook een kaart van de rasterdekking en een indicatieve heatmap beschikbaar. Zie de [rekenmethode](POPULATION-ANALYSIS-METHODOLOGY.md).

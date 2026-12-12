@@ -8,6 +8,7 @@ import {actionRows,bobFields} from './incidents/incidentWork'
 import {snapshotAnalysisSummary,snapshotGeo,snapshotRange,snapshotWind} from './incidents/incidentSnapshots'
 import {sampleFeatures,sampleNotice,sampleRD,sampleRows} from './incidents/incidentSamples'
 import {incidentMapFeatures} from './incidents/incidentMapObjects'
+import {populationFeatures,populationRows} from './population/report'
 import {p2000ContextLabel,p2000LinkedAlerts,p2000Notice,p2000Services,p2000Title,type P2000Attachment} from '../services/p2000'
 export function download(name:string,data:BlobPart,type:string){
   const href=URL.createObjectURL(new Blob([data],{type}))
@@ -88,6 +89,7 @@ export function reportRows(config:Config,incident:Incident,weather:Weather|null,
     ...(incident.snapshots?.length?[[],['Historische bronmomentopnamen'],...snapshotRows(incident,time=>time)]:[]),
     ...(incident.samples?.length?[[],['Monsterneming',sampleNotice],...sampleRows(incident.samples)]:[]),
     ...(incident.mapObjects?.length?[[],['Vastgelegde kaartobjecten'],...mapObjectRows(incident,time=>time)]:[]),
+    ...(incident.population??[]).flatMap(snapshot=>[[],['Bevolkingsanalyse',snapshot.savedAt],['Notitie',snapshot.notes],...populationRows(snapshot.result)]),
     ...(incident.handover?.text.trim()?[[],['Overdrachtsconcept',incident.handover.updatedAt],['Concepttekst',incident.handover.text]]:[]),
   ]
 }
@@ -107,7 +109,7 @@ export function reportGeo(incident:Incident,analysis:Analysis|null){
   return {type:'FeatureCollection',...(analysis?{analysisCoverage:analysis.coverage}:{}),features:[{type:'Feature',geometry:{type:'Point',coordinates:incident.location},
     properties:{number:incident.number,type:incident.type,address:incident.address,...(incident.archivedAt?{archivedAt:incident.archivedAt}:{})}},...(analysis?analysisFeatures(analysis):[]),...alerts,
     ...(incident.snapshots??[]).flatMap(snapshot=>snapshotGeo(snapshot).features),...sampleFeatures(incident.samples??[]),
-    ...incidentMapFeatures(incident.mapObjects??[])]}
+    ...incidentMapFeatures(incident.mapObjects??[]),...(incident.population??[]).flatMap(snapshot=>populationFeatures(snapshot.result))]}
 }
 export function reserveReport(){
   const tab=window.open('','_blank')
@@ -117,12 +119,12 @@ export function reserveReport(){
   tab.document.body.textContent='Rapport voorbereiden…'
   return tab
 }
-export function printTextReport(title:string,text:string){
-  const tab=reserveReport(),doc=tab.document
+export function printTextReport(title:string,text:string,options?:{tab:Window;image?:string}){
+  const tab=options?.tab??reserveReport(),doc=tab.document
   doc.title=title
   doc.documentElement.lang='nl'
   const css=doc.createElement('style')
-  css.textContent='body{font:14px/1.5 system-ui;color:#17283b;max-width:780px;margin:2rem auto;padding:0 1rem}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}@media print{button{display:none}}'
+  css.textContent='body{font:14px/1.5 system-ui;color:#17283b;max-width:780px;margin:2rem auto;padding:0 1rem}pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}img{display:block;max-width:100%;max-height:430px;object-fit:contain;break-inside:avoid}@media print{button{display:none}}'
   const print=doc.createElement('button')
   print.textContent='Afdrukken / opslaan als PDF'
   print.onclick=()=>tab.print()
@@ -130,6 +132,10 @@ export function printTextReport(title:string,text:string){
   pre.textContent=text
   doc.head.append(css)
   doc.body.replaceChildren(print,pre)
+  if(options?.image){
+    const image=doc.createElement('img');image.alt='Kaartbeeld zoals zichtbaar bij export';image.src=options.image
+    doc.body.append(image)
+  }
   tab.focus()
 }
 export function printReport(tab:Window,config:Config,incident:Incident,image:string|undefined,weather:Weather|null,analysis:Analysis|null){
@@ -179,6 +185,14 @@ export function printReport(tab:Window,config:Config,incident:Incident,image:str
   if(incident.sitrep?.text.trim()){put('h2','SITRAP-concept');put('p',incident.sitrep.text)}
   if(incident.snapshots?.length){put('h2','Historische bronmomentopnamen');table(snapshotRows(incident,dateTime))}
   if(incident.mapObjects?.length){put('h2','Vastgelegde kaartobjecten');table(mapObjectRows(incident,dateTime))}
+  if(incident.population?.length){
+    put('h2','Vastgelegde bevolkingsanalyses')
+    incident.population.forEach(snapshot=>{
+      put('h3',dateTime(snapshot.savedAt)+' · CBS '+snapshot.result.resolution+' m')
+      if(snapshot.notes)put('p',snapshot.notes)
+      table(populationRows(snapshot.result))
+    })
+  }
   if(incident.samples?.length){
     put('h2','Monsterneming')
     put('p',sampleNotice)

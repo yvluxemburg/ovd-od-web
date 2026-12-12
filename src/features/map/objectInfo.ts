@@ -3,6 +3,7 @@ import {fetchBounded} from '../../services/network'
 import {observeSource} from '../../services/sourceStatus'
 import {waterFreshness} from '../../services/water'
 import type {WaterOverlay} from '../../services/waterIncident'
+import {fieldKeys,gridKey,populationFields,populationLayerSize,readPublished,reportYear,valueLabel} from '../population/catalog'
 
 export type ObjectSource=Pick<Layer,'id'|'name'|'credit'|'sourceNote'>&Partial<Pick<Layer,'url'|'layer'|'protocol'>>
 export type ObjectField={label:string;value:string}
@@ -99,6 +100,18 @@ function plainLabel(key:string){
   return text?text[0].toUpperCase()+text.slice(1):'Bronveld'
 }
 export function describeMapObject(source:ObjectSource,properties:Properties):ObjectDetails|null{
+  const grid=populationLayerSize(source)
+  if(grid){
+    const id=scalar(properties[gridKey(grid)])
+    if(!id)return null
+    const count=readPublished(properties.aantalInwoners)
+    return {title:'CBS-vierkant '+id,fields:[
+      ...fieldKeys.map(key=>({label:populationFields[key],value:valueLabel(readPublished(properties[key]))})),
+      ...(typeof count==='number'?[{label:'Inwoners per km²',value:formatNumber.format(count*1e6/(grid*grid))}]:[]),
+      {label:'Peildatum',value:'1 januari '+reportYear},{label:'Resolutie',value:grid+' × '+grid+' m'},
+      {label:'Kwaliteit',value:'CBS-aantallen zijn afgerond. Een leeg publicatieveld telt niet als nul.'},
+    ]}
+  }
   const indexed=new Map(Object.entries(properties).slice(0,150).map(([key,value])=>[keyName(key),value]))
   const fieldRules=Object.hasOwn(rules,source.id)?rules[source.id]:[]
   const fields:ObjectField[]=[]

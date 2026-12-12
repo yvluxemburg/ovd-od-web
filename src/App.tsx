@@ -1,4 +1,4 @@
-import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe2,Layers3,MapPin,MapPinPlus,Pause,Play,Radio,ScanLine,Settings2,ShieldCheck,Wind,X} from 'lucide-react'
+import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe2,Layers3,MapPin,MapPinPlus,Pause,Play,Radio,ScanLine,Settings2,ShieldCheck,Users,Wind,X} from 'lucide-react'
 import {lazy,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
 import {boundingExtent} from 'ol/extent'
 import {buildInfo} from './environment'
@@ -12,6 +12,13 @@ import {AerialComparisonPanel} from './features/map/AerialComparisonPanel'
 import {ElevationProfilePanel,useElevationProfile} from './features/map/ElevationProfilePanel'
 import type {AerialComparison} from './features/map/aerialComparison'
 import type {LocalMapFile} from './features/map/localFiles'
+import {fileSearchAreas} from './features/map/fileSearchAreas'
+import type {AreaChoice} from './features/population/PopulationPanel'
+import type {GeoJSONFeatureCollection} from 'ol/format/GeoJSON'
+import type {PopulationRun} from './features/population/analysis'
+import type {PopulationMapMode} from './features/population/mapDisplay'
+import type {ScenarioChange} from './features/population/scenarios'
+import {recordPopulation} from './features/population/report'
 import {SearchBox} from './features/map/SearchBox'
 import {LayerPanel} from './features/map/LayerPanel'
 import {IncidentPanel} from './features/incidents/IncidentPanel'
@@ -39,7 +46,7 @@ import type {WaterOverlay} from './services/waterIncident'
 import {TransitPanel,useTransit} from './features/transit'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
 import {analyze,type Analysis,type AnalysisSourceSelection,type WindSector} from './features/environment'
-import {analysisBoundary,analysisOutline,areaVertices,boundaryGeometry,readSearchBoundary,type ResearchArea,type SearchBoundary} from './features/researchArea'
+import {analysisBoundary,analysisOutline,areaVertices,boundaryGeometry,polygonGeometry,readSearchBoundary,type AreaGeometry,type ResearchArea,type SearchBoundary} from './features/researchArea'
 import {createSnapshot,recordSnapshot,snapshotLimit} from './features/incidents/incidentSnapshots'
 import {mapObjectLimit,recordMapObject} from './features/incidents/incidentMapObjects'
 import {environmentMapCount,summarizeEnvironment,type EnvironmentGroupId,type EnvironmentMarker} from './features/summarizeEnvironment'
@@ -55,9 +62,10 @@ const nav=[
   ['areas','Aandachtsgebieden',Radio],['air','Luchtkwaliteit',Wind],['water','Watermetingen',Activity],['p2000','P2000',Radio],
   ['reports','Rapportage',FileText],['sources','Informatiebronnen',Globe2],['settings','Beheer',Settings2],
 ] as const
-type Tab=typeof nav[number][0]|'legal'|'aerial'|'elevation'
+type Tab=typeof nav[number][0]|'legal'|'aerial'|'elevation'|'population'
 const initial:LocalData={config:defaults,incidents:[],complaints:[]}
 const LegalKnowledgePanel=lazy(()=>import('./features/legal/LegalKnowledgePanel'))
+const PopulationPanel=lazy(()=>import('./features/population/PopulationPanel').then(module=>({default:module.PopulationPanel})))
 const equal=(a:Coordinate|null|undefined,b:Coordinate|null|undefined)=>!!a&&!!b&&a[0]===b[0]&&a[1]===b[1]
 export default function App(){
   const [data,setData]=useState(initial)
@@ -92,11 +100,20 @@ export default function App(){
   const [aerial,setAerial]=useState<AerialComparison|null>(null)
   const [aerialRevision,setAerialRevision]=useState(0)
   const elevation=useElevationProfile()
+  const [populationResult,setPopulationResult]=useState<PopulationRun|null>(null)
+  const [populationMode,setPopulationMode]=useState<PopulationMapMode>('off')
+  const [populationChange,setPopulationChange]=useState<ScenarioChange|null>(null)
+  const [populationOutline,setPopulationOutline]=useState<AreaGeometry|null>(null)
+  const [populationAreas,setPopulationAreas]=useState<AreaChoice[]>([])
+  const [populationDrawings,setPopulationDrawings]=useState<AreaChoice[]>([])
+  const [populationPreferred,setPopulationPreferred]=useState('')
+  const [populationIncidentId,setPopulationIncidentId]=useState('')
   const [drawingControls,setDrawingControls]=useState(initialDrawingControls)
   const [localFiles,setLocalFiles]=useState<LocalMapFile[]>([])
   const [placingIncident,setPlacingIncident]=useState(false)
   const [measurement,setMeasurement]=useState('')
   const [areas,setAreas]=useState<Area[]>([])
+  const [populationRevision,setPopulationRevision]=useState(0)
   const [weather,setWeather]=useState<Weather|null>(null)
   const [weatherTarget,setWeatherTarget]=useState<Coordinate|null>(null)
   const [stationMarker,setStationMarker]=useState<{position:Coordinate;label:string}|null>(null)
@@ -246,6 +263,9 @@ export default function App(){
     if(!ready||storageReadFailed||!data.incidents.some(incident=>incident.id===id))return
     if(p2000Job.current?.incidentId===id)p2000Job.current.request.abort()
     if(pinnedIncident?.id===id)changeAnalysisOrigin(null)
+    if(populationIncidentId===id){
+      setPopulationIncidentId('');setPopulationResult(null);setPopulationOutline(null);setPopulationMode('off');setPopulationChange(null)
+    }
     setPlacingIncident(false)
     setFocused(current=>current===id?'':current)
     setData(previous=>removeIncident(previous,id))
@@ -477,6 +497,7 @@ export default function App(){
   const baseStatus=health[cfg.baseline]
   const [,panelTitle,PanelIcon]=tab==='legal'?['legal','Juridische kennisbank',BookOpen] as const:
     tab==='aerial'?['aerial','Luchtfoto’s vergelijken',Layers3] as const:
+    tab==='population'?['population','Bevolkingsanalyse',Users] as const:
     tab==='elevation'?['elevation','Hoogteprofiel',Activity] as const:nav.find(([id])=>id===tab)!
   const clearLocal=async()=>{
     p2000Job.current?.request.abort()
@@ -486,6 +507,8 @@ export default function App(){
     setLocalFiles([])
     setAerial(null)
     elevation.change(null)
+    setPopulationResult(null);setPopulationOutline(null);setPopulationAreas([]);setPopulationPreferred('');setPopulationIncidentId('')
+    setPopulationMode('off');setPopulationChange(null);setPopulationDrawings([])
     analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');resetWeatherRequest()
     forgetChangedLayers(cfg.layers,initial.config.layers)
     setData(initial);setFocused('');cancelIncidentDraft();setAreas([]);setAnalysis(null);setResearchArea(null);setTool(null);setMeasurement('');setSelected(null);setAddress('');setWeather(null);mapApi?.resetDrawings();mapApi?.go(defaults.center,defaults.zoom)
@@ -494,6 +517,27 @@ export default function App(){
   const reportWeather=snapshotWeather&&!isStale(snapshotWeather.current,clock)?snapshotWeather:null
   const reportAnalysis=editableIncident&&analysis&&equal(analysis.center,editableIncident.location)?analysis:null
   const analysisIncident=editableIncident&&pinnedIncident?.id===editableIncident.id&&!incidentDraft?editableIncident:null
+  const populationIncident=data.incidents.find(item=>item.id===populationIncidentId)
+  const openPopulation=(incident?:Incident,preferred='')=>{
+    if((incident?.id??'')!==populationIncidentId){setPopulationResult(null);setPopulationOutline(null);setPopulationMode('off');setPopulationChange(null)}
+    const sketches=mapApi?.exportFeatures(true) as GeoJSONFeatureCollection|undefined
+    setPopulationDrawings(sketches?fileSearchAreas(sketches).areas
+      .filter(item=>sketches.features[item.index]?.properties?.kind==='aandachtsgebied'&&!sketches.features[item.index]?.properties?.radius)
+      .map(item=>({id:'drawn-effect-'+item.index,name:'Getekend aandachtsgebied '+(item.index+1),geometry:item.shape})):[])
+    setPopulationIncidentId(incident?.id??'');setPopulationPreferred(preferred);openTab('population')
+  }
+  const populationChoices=useMemo<AreaChoice[]>(()=>[
+    ...populationAreas,
+    ...populationDrawings,
+    ...(researchArea?[{id:'research',name:researchArea.label??'Huidig onderzoeksgebied',geometry:boundaryGeometry(researchArea.outline)}]:[]),
+    ...(analysis?.sector?[{id:'analysis-wind',name:'Windsector uit omgevingsanalyse',geometry:analysisBoundary(analysis.center,analysis.radius,analysis.sector,analysis.polygon)}]:[]),
+    ...areas.map((area,i)=>({id:area.id,name:'Aandachtsgebied '+(i+1),geometry:analysisBoundary(area.center,area.radius,area)})),
+    ...localFiles.flatMap(file=>fileSearchAreas(file.data).areas.slice(0,20).map(area=>({
+      id:file.id+':'+area.index,name:(file.name+' · '+area.name).slice(0,150),
+      geometry:area.shape.type==='Polygon'?{type:'Polygon' as const,coordinates:area.shape.coordinates.map(ring=>ring.map(([x,y])=>[x,y]))}:
+        {type:'MultiPolygon' as const,coordinates:area.shape.coordinates.map(poly=>poly.map(ring=>ring.map(([x,y])=>[x,y])))},
+    }))),
+  ],[analysis,researchArea,areas,populationAreas,populationDrawings,localFiles])
   const analysisSaved=!!(incidentAnalysis&&analysisIncident?.snapshots?.some(snapshot=>snapshot.analysis?.at===incidentAnalysis.at))
   const analysisCapacity=(analysisIncident?.snapshots?.length??0)<snapshotLimit
   const saveAnalysisSnapshot=()=>{
@@ -550,6 +594,12 @@ export default function App(){
           samples={draftingIncident?undefined:pinnedIncident?.samples} onSamplePopup={revealEnvironmentMap}
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} onDrawingControls={setDrawingControls} localFiles={localFiles}
           elevationLine={elevation.line} onElevationLine={line=>{elevation.change(line);openTab('elevation')}}
+          populationOutline={populationOutline} onPopulationOutline={outline=>{
+            const id=crypto.randomUUID(),geometry=polygonGeometry(outline)
+            setPopulationAreas(previous=>[...previous.slice(-5),{id,geometry,name:tool==='population-rectangle'?'Getekende rechthoek':'Getekend vlak'}])
+            setPopulationPreferred(id);setPopulationRevision(value=>value+1);setPopulationOutline(geometry);openTab('population')
+          }}
+          populationGrid={populationResult?.grid} populationMode={populationMode} populationChange={populationChange}
           areas={areas} researchOutline={analysisOverlay.outline} onResearchOutline={chooseResearchArea}
           analysisAt={draftingIncident?undefined:incidentAnalysis?.at} results={analysisOverlay.results} onEnvironmentPopup={revealEnvironmentMap}
           p2000Alerts={p2000Alerts} onP2000Popup={revealEnvironmentMap} attachP2000={alert=>void attachP2000(alert)}
@@ -597,8 +647,12 @@ export default function App(){
           <button onClick={()=>setTool(null)}>Klaar</button>
         </div>:tool==='elevation-line'?<div className="drawing-banner drawing-edit">
           <span>Tik op de punten van de lijn.</span>
-          <button onClick={()=>mapApi?.finishElevationLine()}>Lijn afronden</button>
+          <button onClick={()=>mapApi?.finishSketch()}>Lijn afronden</button>
           <button onClick={()=>openTab('elevation')}>Stoppen</button>
+        </div>:tool==='population-polygon'||tool==='population-rectangle'?<div className="drawing-banner drawing-edit">
+          <span>{tool==='population-rectangle'?'Tik op twee tegenoverliggende hoeken.':'Tik op de hoekpunten van het analysegebied.'}</span>
+          {tool==='population-polygon'&&<button onClick={()=>mapApi?.finishSketch()}>Vlak afronden</button>}
+          <button onClick={()=>openTab('population')}>Stoppen</button>
         </div>:tool&&<div className="drawing-banner"><span>{['line','polygon','distance','area','effect-polygon','research-polygon'].includes(tool)?'Tik op ieder punt en dubbeltik om af te ronden.':'Tik op de kaart om te tekenen.'}</span><button onClick={()=>setTool(null)}>Stoppen</button></div>}
         {displayedSelection&&!open&&!tool&&!placingIncident&&<button className="selection-quick" onClick={()=>openTab('tools')}><MapPin size={16}/> Locatiegegevens</button>}
       </main>
@@ -619,6 +673,7 @@ export default function App(){
             map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}>
             <button className="outline-wide" onClick={()=>openTab('aerial')}>Luchtfoto’s vergelijken</button>
             <button className="outline-wide" onClick={()=>openTab('elevation')}>Hoogteprofiel</button>
+            <button className="outline-wide" onClick={()=>openPopulation()}>Bevolkingsanalyse</button>
             <LocalMapFilesPanel files={localFiles} add={file=>{
               setLocalFiles(previous=>[...previous,file]);setTool(null);setPlacingIncident(false);mapApi?.fitLocalFile(file.extent)
             }} toggle={id=>setLocalFiles(previous=>previous.map(file=>file.id===id?{...file,visible:!file.visible}:file))}
@@ -636,6 +691,20 @@ export default function App(){
           {tab==='elevation'&&<ElevationProfilePanel profile={elevation} offline={offline} draw={()=>{
             elevation.stop();drawing('elevation-line');setOpen(false)
           }} locate={point=>{mapApi?.go(point);setOpen(false)}}/>}
+          {tab==='population'&&<Suspense fallback={<p role="status">Bevolkingsanalyse laden…</p>}><PopulationPanel key={populationIncidentId+':'+populationRevision} offline={offline}
+            origin={populationIncident?.location??selected??incidentPosition} choices={populationChoices} preferred={populationPreferred}
+            result={populationResult} setResult={setPopulationResult} selectGeometry={setPopulationOutline}
+            mapMode={populationMode} setMapMode={setPopulationMode} showChanges={setPopulationChange}
+            draw={rectangle=>{drawing(rectangle?'population-rectangle':'population-polygon');setOpen(false)}}
+            capture={async()=>mapApi?.screenshot()}
+            showOnMap={geometry=>{setPopulationOutline(geometry);mapApi?.fitLocalFile(boundingExtent(areaVertices(geometry)));setOpen(false)}}
+            snapshots={populationIncident?.population??[]} incident={populationIncident?{
+              number:populationIncident.number,save:ready&&!storageReadFailed&&!storageFailed&&!populationIncident.archivedAt?(result,notes)=>{
+                changeIncident(populationIncident.id,value=>recordPopulation(value,result,notes,
+                  weather&&equal(weather.position,value.location)?weather:null))
+                setStatus('Bevolkingsanalyse lokaal vastgelegd')
+              }:undefined,
+            }:undefined} status={setStatus}/></Suspense>}
           {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={locationWeatherRequested&&weatherLoading} error={locationWeatherRequested?weatherError:''} units={cfg.units}
             wind={{enabled:windOn,available:cfg.weather&&!offline,active:windFrame,times:windGrid?.times??[],status:windStatus,
               toggle:()=>{setWindOn(v=>!v);setWindIndex(0);if(!windOn&&matchMedia('(max-width: 929px)').matches)setOpen(false)},
@@ -682,12 +751,14 @@ export default function App(){
                 <p className="help">Bekijk de opgeslagen gegevens, het logboek en de werkruimte of exporteer het archiefrapport.</p>
                 <button onClick={openLog}>Naar logboek</button>
               </section>}
+              {active&&<button className="outline-wide" onClick={()=>openPopulation(active)}>Bevolkingsanalyse bij incident</button>}
               {(editableIncident||active?.p2000?.length)?p2000Links:null}</>}/>}
           {tab==='complaints'&&<ComplaintPanel config={cfg} location={selected} address={address} items={data.complaints} save={saveComplaint} focus={c=>go(c.location,c.address)}
             profile={profile=>{applyProfile(profile);if(selected&&cfg.weather&&!offline&&(!currentWeather||isStale(currentWeather.current,clock)))void fetchWeather(selected)}}
             weather={()=>showWeather(selected??center)} environment={()=>openTab('environment')} weatherData={selected?currentWeather:null}
             weatherStatus={locationWeatherRequested?(weatherLoading?'Weerbron wordt opgehaald…':weatherError):''} analysisCount={incidentAnalysis&&equal(incidentPosition,selected)?incidentAnalysis.results.length:undefined}/>}
-          {tab==='environment'&&<AnalysisPanel key={pinnedIncident?.id??'kaartlocatie'} location={incidentPosition} address={pinned?.address??''}
+          {tab==='environment'&&<><button className="outline-wide" onClick={()=>openPopulation(analysisIncident??undefined,
+            researchArea?'research':incidentAnalysis?.sector?'analysis-wind':'')}>Bevolkingsanalyse voor dit gebied</button><AnalysisPanel key={pinnedIncident?.id??'kaartlocatie'} location={incidentPosition} address={pinned?.address??''}
             config={cfg} analysis={incidentAnalysis} busy={analysisBusy} error={analysisError}
             suggestion={cfg.incidentTypes.find(type=>type.id===pinnedIncident?.type)?.analysis}
             incidentSnapshot={analysisIncident?{
@@ -700,9 +771,10 @@ export default function App(){
             weatherLoading={incidentWeatherRequested&&weatherLoading} weatherError={incidentWeatherRequested?weatherError:''}
             cancel={()=>{analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('Analyse geannuleerd.')}} focus={showEnvironmentObject}
             showArea={showEnvironmentArea} expandedMapGroups={expandedMapGroups} toggleMapGroup={id=>setExpandedMapGroups(groups=>
-              groups.includes(id)?groups.filter(group=>group!==id):[...groups,id])}/>}
+              groups.includes(id)?groups.filter(group=>group!==id):[...groups,id])}/></>}
           {tab==='areas'&&<AreaPanel location={selected} weather={currentWeather} areas={areas} save={setAreas} map={mapApi} draw={()=>drawing('effect-polygon')}
-            useForAnalysis={incidentPosition?area=>chooseResearchArea(analysisOutline(area.center,area.radius,area)):undefined}/>}
+            useForAnalysis={incidentPosition?area=>chooseResearchArea(analysisOutline(area.center,area.radius,area)):undefined}
+            population={area=>openPopulation(analysisIncident??undefined,area.id)}/>}
           {tab==='reports'&&<>
             <Field label="Incident"><select value={focused} onChange={e=>focusIncident(data.incidents.find(i=>i.id===e.target.value)??null)}><option value="">Selecteer een incident</option>{data.incidents.map(i=><option key={i.id} value={i.id}>{i.number} · {cfg.incidentTypes.find(t=>t.id===i.type)?.name??i.type}{i.archivedAt?' · Archief':''}</option>)}</select></Field>
             {!active?<Empty>Registreer of selecteer een testincident om te exporteren.</Empty>:<section className="card form-stack"><h3>{cfg.reportTitle}</h3>

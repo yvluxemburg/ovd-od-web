@@ -1,4 +1,5 @@
 import {asbestosCredit,asbestosLayerId,asbestosMetadata,asbestosNote,asbestosService} from './services/asbestos'
+import {populationCategory,populationLayers} from './features/population/catalog'
 
 export type Coordinate = [number, number]
 export const protocols = ['WMS','WMTS','WFS','GeoJSON','KML','XYZ','OGC API Features','ArcGIS FeatureServer','Vector tiles'] as const
@@ -6,13 +7,13 @@ export type Layer = {
   id:string; name:string; category:string; protocol:typeof protocols[number]; url:string;
   layer:string; credit:string; license?:string; base?:boolean; dark?:boolean;
   active:boolean; opacity:number; favorite:boolean; analysisType?:string; maxZoom?:number; wfsAxis?:'latlon';
-  sourcePage?:string; sourceNote?:string
+  sourcePage?:string; sourceNote?:string; wmsStyle?:string; minZoom?:number
 }
 export const profileAnalysisModes=['circle','upwind','downwind'] as const
 export type ProfileAnalysis={radius:number;mode:typeof profileAnalysisModes[number];angle:number}
 export type Profile = {id:string; name:string; steps:string[]; layers:string[];analysis?:ProfileAnalysis}
 export type Config = {
-  version:1; catalogRevision?:1|2|3; name:string; organization:string; logo:string; primary:string; secondary:string;
+  version:1; catalogRevision?:1|2|3|4; name:string; organization:string; logo:string; primary:string; secondary:string;
   mapProfiles?:Profile[];
   center:Coordinate; zoom:number; baseline:string; theme:'light'|'dark'|'system'; units:'metric'|'imperial';
   distances:number[]; layers:Layer[]; incidentTypes:Profile[]; complaintTypes:Profile[]; reportTitle:string; reportMap:boolean; weather:boolean;
@@ -69,7 +70,7 @@ const asbestosRoofs=layer(asbestosLayerId,'Asbestverdachte daken · Utrecht (ODU
   opacity:.8,sourcePage:asbestosMetadata,sourceNote:asbestosNote+' Zoom in op gebouwen en tik op een dakcontour voor de gegevens.',
 })
 export const defaults:Config = {
-  version:1,catalogRevision:3,name:'OvD-OD',organization:'Omgevingsdienst',logo:'',primary:'#087f70',secondary:'#12283a',
+  version:1,catalogRevision:4,name:'OvD-OD',organization:'Omgevingsdienst',logo:'',primary:'#087f70',secondary:'#12283a',
   center:[5.20,52.09],zoom:10,baseline:'brt',theme:'system',units:'metric',distances:[100,250,500,1000,2000,5000,10000],
   weather:true,reportTitle:'Incidentrapport',reportMap:true,
   layers:[
@@ -91,7 +92,7 @@ export const defaults:Config = {
     layer('groundwater','Grondwaterbeschermings- en waterwingebieden','Water','WMS',service+'provincies/grondwaterbeschermingsgebieden/wms/v1_0','AM.DrinkingWaterProtectionArea','Provincies · PDOK',pdok),
     layer('rail','Hoofdspoorwegen (Richtlijn Omgevingslawaai)','Infrastructuur','WMS',service+'ienw/hoofdspoorwegen-omgevingslawaai-geharmoniseerd/wms/v1_0','TN.RailTransportNetwork.RailwayLink','IenW · PDOK',pdok),
     layer('rev','Risicovolle activiteiten (REV)','Externe veiligheid','WFS','https://rev-portaal.nl/geoserver/wfs','rev_public:ev_locatie_activiteiten','Register Externe Veiligheidsrisico’s',{analysisType:'REV-locatie activiteit',license:'Zie REV-bronvoorwaarden'}),
-    layer('vulnerable','Kwetsbare gebouwen en locaties (REV)','Externe veiligheid','WFS','https://rev-portaal.nl/geoserver/wfs','rev_public:kgl_public','Register Externe Veiligheidsrisico’s',{analysisType:'REV-registratie kwetsbare locatie',license:'Zie REV-bronvoorwaarden'}),
+    layer('vulnerable','Kwetsbare gebouwen en locaties (REV)',populationCategory,'WFS','https://rev-portaal.nl/geoserver/wfs','rev_public:kgl_public','Register Externe Veiligheidsrisico’s',{analysisType:'REV-registratie kwetsbare locatie',license:'Zie REV-bronvoorwaarden'}),
     layer('rws','Meetlocaties oppervlaktewater','Water','WMS','https://geo.rijkswaterstaat.nl/services/ogc/hws/DDAPI20/ows','locaties','Rijkswaterstaat',{license:'Zie metadata Rijkswaterstaat'}),
     layer('water','Waterdelen','Water','OGC API Features','https://api.pdok.nl/lv/bgt/ogc/v1/collections/waterdeel/items','','Landelijke Voorziening BGT · PDOK',{...pdok,analysisType:'Waterdeel'}),
     layer('buildings','BAG-panden (vector)','Gebouwen','OGC API Features','https://api.pdok.nl/kadaster/bag/ogc/v2/collections/pand/items','','Kadaster · PDOK',{license:'Public Domain Mark 1.0',analysisType:'BAG-pand'}),
@@ -99,6 +100,7 @@ export const defaults:Config = {
     ...provincialLayers,
     ...operationalLayers,
     asbestosRoofs,
+    ...populationLayers,
   ],
   incidentTypes:['Bedrijfsbrand','Natuurbrand','Bodemverontreiniging','Oppervlaktewaterverontreiniging','Drugsdumping','Asbestincident','Ongeval met gevaarlijke stoffen','Lekkage','Emissie naar de lucht','Geurincident','Illegale afvaldumping','Milieucriminaliteit','Overige incidenten'].map((name,i)=>({
     id:'incident-'+i,name,steps:['Bevestig locatie en aanvangstijd','Leg zichtbare waarnemingen vast','Noteer afspraken en vervolgacties'],
@@ -114,10 +116,14 @@ export const defaults:Config = {
   ].map(([name,step,id],i)=>({id:'complaint-'+i,name,steps:['Leg de klachtlocatie vast',step],layers:[id]})),
 }
 export function updateCatalog(config:Config):Config{
-  if(config.catalogRevision===3)return config
-  const additions=[...(config.catalogRevision===undefined?provincialLayers:[]),...(config.catalogRevision!==2?operationalLayers:[]),asbestosRoofs]
+  if(config.catalogRevision===4)return config
+  const additions=[...(config.catalogRevision===undefined?provincialLayers:[]),
+    ...(config.catalogRevision===undefined||config.catalogRevision===1?operationalLayers:[]),
+    ...(config.catalogRevision===3?[]:[asbestosRoofs]),...populationLayers]
   const extras=additions.filter(layer=>!config.layers.some(existing=>existing.id===layer.id))
-  return {...config,catalogRevision:3,layers:[...config.layers,...extras.slice(0,100-config.layers.length)]}
+  const layers=config.layers.map(layer=>layer.id==='vulnerable'&&layer.category==='Externe veiligheid'&&layer.url==='https://rev-portaal.nl/geoserver/wfs'
+    ?{...layer,category:populationCategory}:layer)
+  return {...config,catalogRevision:4,layers:[...layers,...extras.slice(0,100-layers.length)]}
 }
 const obj = (x:unknown): x is Record<string,unknown> => !!x && typeof x==='object' && !Array.isArray(x)
 const str = (x:unknown,max=200):x is string => typeof x==='string' && x.length<=max
@@ -129,7 +135,7 @@ export function safeUrl(s:unknown) {
   try { const u=new URL(s); return u.protocol==='https:' && !u.username && !u.password && !u.hash } catch { return false }
 }
 export function validateConfig(x:unknown):Config {
-  if(!obj(x) || x.version!==1 || (x.catalogRevision!==undefined&&x.catalogRevision!==1&&x.catalogRevision!==2&&x.catalogRevision!==3) || !str(x.name) || !x.name.trim() || !str(x.organization) || !str(x.reportTitle)
+  if(!obj(x) || x.version!==1 || (x.catalogRevision!==undefined&&x.catalogRevision!==1&&x.catalogRevision!==2&&x.catalogRevision!==3&&x.catalogRevision!==4) || !str(x.name) || !x.name.trim() || !str(x.organization) || !str(x.reportTitle)
     || !str(x.logo,1_400_000) || (x.logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x.logo))
     || ![x.primary,x.secondary].every(v=>str(v,7) && /^#[\da-f]{6}$/i.test(v))
     || !Array.isArray(x.center) || x.center.length!==2 || !num(x.center[0],-180,180) || !num(x.center[1],-85,85)
@@ -142,6 +148,7 @@ export function validateConfig(x:unknown):Config {
       || !str(l.category) || !str(l.layer) || !str(l.credit) || !safeUrl(l.url) || !protocols.some(p=>p===l.protocol)
       || !num(l.opacity,0,1) || !flag(l.active) || !flag(l.favorite) || (l.base!==undefined && !flag(l.base))
       || (l.dark!==undefined && !flag(l.dark)) || (l.maxZoom!==undefined && !num(l.maxZoom,0,24))
+      || (l.minZoom!==undefined && !num(l.minZoom,0,21)) || (l.wmsStyle!==undefined&&(l.protocol!=='WMS'||!str(l.wmsStyle,150)))
       || (l.license!==undefined && !str(l.license)) || (l.analysisType!==undefined && !str(l.analysisType))
       || (l.sourcePage!==undefined&&!safeUrl(l.sourcePage)) || (l.sourceNote!==undefined&&!str(l.sourceNote,500))
       || (l.wfsAxis!==undefined && (l.protocol!=='WFS'||l.wfsAxis!=='latlon'))) throw Error('Ongeldige of dubbele kaartlaag.')

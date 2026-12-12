@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.25
+
+- Bevolkingsanalyse met CBS-vierkanten van 100 en 500 meter. Vanuit de kaart en een incident zijn oppervlakte- of BAG-weging, REV-registraties, kaartgebieden, afstandszones en lokale momentopnamen beschikbaar. [Bronnen en beperkingen](docs/POPULATION-ANALYSIS-DATASOURCES.md).
+
 ## 3.0.0-dev.24
 
 - Teken een lijn en bekijk het maaiveldprofiel in meters ten opzichte van NAP op basis van het Actueel Hoogtebestand Nederland. De grafiek onderbreekt de lijn waar waarden ontbreken. Het profiel is downloadbaar als CSV met bron en de status per punt.

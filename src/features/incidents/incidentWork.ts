@@ -1,4 +1,5 @@
 import type {Incident} from '../../storage'
+import {populationText} from '../population/report'
 
 export const actionStatuses=['Open','In uitvoering','Afgerond'] as const
 export const actionPriorities=['Hoog','Normaal','Laag'] as const
@@ -60,6 +61,9 @@ export function sitrepText(incident:Incident,context:{seenAt:string;position:str
     ['Betrokken organisaties',incident.organizations],['Besluiten',incident.decisions],['Openstaande acties',pending.length?pending.map(line=>'– '+line).join('\n'):'Geen open acties vastgelegd.'],
     ['Verwachte ontwikkelingen',bob?.expected],['Advies',bob?.advice],['Meteorologie',context.weather],['Omgevingsanalyse',context.analysis],
   ]
+  const population=incident.population?.[0]
+  if(population)sections.push(['Bevolkingsanalyse · laatst lokaal vastgelegd',
+    population.result.summaries.map(summary=>populationText(population.result,summary)).join('\n')])
   return [
     'SITRAP · '+incident.number,`Opgesteld ${context.seenAt}`,`Status ${incident.status}`,`Locatie ${[incident.address,context.position].filter(Boolean).join(' · ')}`,
     ...(context.source?[context.source]:[]),
