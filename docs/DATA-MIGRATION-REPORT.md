@@ -25,3 +25,7 @@ De bestaande IndexedDB-structuur blijft leesbaar. Oudere momentopnamen houden hu
 ## Vastgelegde kaartobjecten in DEV.18
 
 De databaseversie blijft 1. Nieuwe optionele kaartobjecten worden samen met hun logboekregel in het bestaande dossier opgeslagen. Bestaande dossiers hebben geen omzetting nodig. De back-up controleert het bewaartijdstip, het bevraagde kaartpunt, veldlimieten en logboekverwijzingen. Rollbackcompatibiliteit is verhoogd naar 8 omdat eerdere versies de objectselectie en relatie met het logboek niet kunnen tonen of rapporteren.
+
+## Analysevoorstellen per incidenttype in DEV.21
+
+De databaseversie blijft 1. De profielconfiguratie krijgt een optioneel analysevoorstel. Bestaande profielen zonder voorstel volgen hun eerdere standaardkeuzes. Configuratie-import en back-up valideren afstand, vorm en openingshoek. Rollbackcompatibiliteit is verhoogd naar 9 omdat oudere versies deze ingestelde keuzes bij uitvoering niet toepassen.

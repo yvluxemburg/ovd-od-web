@@ -8,7 +8,9 @@ export type Layer = {
   active:boolean; opacity:number; favorite:boolean; analysisType?:string; maxZoom?:number; wfsAxis?:'latlon';
   sourcePage?:string; sourceNote?:string
 }
-export type Profile = {id:string; name:string; steps:string[]; layers:string[]}
+export const profileAnalysisModes=['circle','upwind','downwind'] as const
+export type ProfileAnalysis={radius:number;mode:typeof profileAnalysisModes[number];angle:number}
+export type Profile = {id:string; name:string; steps:string[]; layers:string[];analysis?:ProfileAnalysis}
 export type Config = {
   version:1; catalogRevision?:1|2|3; name:string; organization:string; logo:string; primary:string; secondary:string;
   mapProfiles?:Profile[];
@@ -153,6 +155,11 @@ export function validateConfig(x:unknown):Config {
       if(!obj(p) || !str(p.id,80) || !idPattern.test(p.id) || keys.has(p.id) || !str(p.name) || !p.name.trim()
         || !Array.isArray(p.steps) || p.steps.length>40 || !p.steps.every(s=>str(s,300))
         || !Array.isArray(p.layers) || p.layers.length>20 || !p.layers.every(id=>str(id) && ids.has(id))) throw Error('Ongeldig profiel of kaartlaagkoppeling.')
+      const analysis=p.analysis
+      if(analysis!==undefined&&(!obj(analysis)||!num(analysis.radius,10,20_000)||!Number.isInteger(analysis.radius)||
+        !profileAnalysisModes.some(mode=>mode===analysis.mode)||!num(analysis.angle,1,180)||!Number.isInteger(analysis.angle))){
+        throw Error('Ongeldig analysevoorstel bij '+p.name+'. Kies een afstand van 10 t/m 20.000 m en een openingshoek van 1 t/m 180 graden.')
+      }
       keys.add(p.id)
     }
   }

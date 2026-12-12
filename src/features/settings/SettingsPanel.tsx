@@ -1,9 +1,10 @@
 import {Download,Upload} from 'lucide-react'
 import {useRef,useState} from 'react'
 import {ActionRow,Field,Notice} from '../../components/common'
-import {validateConfig,type Config} from '../../config'
+import {validateConfig,type Config,type ProfileAnalysis} from '../../config'
 import type {MapApi} from '../map/MapPanel'
 import {asJson} from '../reports'
+import {analysisModeLabels,defaultAnalysisRadius} from '../incidents/profileAnalysis'
 export function SettingsPanel({config,save,map,erase,offlineReady,writable}:{config:Config;save:(c:Config,replaced?:boolean)=>void;map:MapApi|null;erase:()=>Promise<void>;offlineReady:boolean;writable:boolean}){
   const [draft,setDraft]=useState(config)
   const [distances,setDistances]=useState(config.distances.join(', '))
@@ -11,6 +12,9 @@ export function SettingsPanel({config,save,map,erase,offlineReady,writable}:{con
   const [confirm,setConfirm]=useState(false)
   const importRef=useRef<HTMLInputElement>(null)
   const update=(patch:Partial<Config>)=>setDraft({...draft,...patch})
+  const setAnalysis=(id:string,analysis:ProfileAnalysis|undefined)=>{
+    setDraft(current=>({...current,incidentTypes:current.incidentTypes.map(profile=>profile.id===id?{...profile,analysis}:profile)}))
+  }
   const commit=(next:unknown,replaced=false)=>{
     const valid=validateConfig(next)
     save(valid,replaced);setDraft(valid);setDistances(valid.distances.join(', '));setNotice('Configuratie opgeslagen.')
@@ -53,6 +57,21 @@ export function SettingsPanel({config,save,map,erase,offlineReady,writable}:{con
           <Field label="Gekoppelde informatielagen"><select multiple value={p.layers} onChange={e=>update({[key]:draft[key].map(x=>x.id===p.id?{...x,layers:Array.from(e.target.selectedOptions).map(o=>o.value)}:x)})}>
             {draft.layers.filter(l=>!l.base).map(l=><option key={l.id} value={l.id}>{l.name}</option>)}
           </select></Field>
+          {key==='incidentTypes'&&<>
+            <label className="check-line"><input type="checkbox" checked={!!p.analysis} onChange={e=>setAnalysis(p.id,e.target.checked?
+              {radius:Math.round(defaultAnalysisRadius(draft.distances)),mode:'circle',angle:60}:undefined)}/>Eigen analysevoorstel gebruiken</label>
+            {p.analysis&&<div className="form-stack">
+              <Field label="Voorgestelde afstand in meter"><input required type="number" min="10" max="20000" step="1" value={p.analysis.radius}
+                onChange={e=>setAnalysis(p.id,{...p.analysis!,radius:Number(e.target.value)})}/></Field>
+              <Field label="Voorgestelde analysevorm"><select value={p.analysis.mode}
+                onChange={e=>setAnalysis(p.id,{...p.analysis!,mode:e.target.value as ProfileAnalysis['mode']})}>
+                {Object.entries(analysisModeLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+              </select></Field>
+              {p.analysis.mode!=='circle'&&<Field label="Voorgestelde openingshoek"><input required type="number" min="1" max="180" step="1" value={p.analysis.angle}
+                onChange={e=>setAnalysis(p.id,{...p.analysis!,angle:Number(e.target.value)})}/></Field>}
+              <p className="help">Dit voorstel dient voor eerste beeldvorming. De gebruiker kan afstand en vorm per analyse wijzigen.</p>
+            </div>}
+          </>}
           <button type="button" className="danger-text" disabled={draft[key].length<=1} onClick={()=>update({[key]:draft[key].filter(x=>x.id!==p.id)})}>Profiel verwijderen</button>
         </details>)}
         <button type="button" onClick={()=>update({[key]:[...draft[key],{id:crypto.randomUUID(),name:'Nieuw profiel',steps:[],layers:[]}]})}>Profiel toevoegen</button>
