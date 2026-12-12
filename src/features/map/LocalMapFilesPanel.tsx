@@ -1,11 +1,38 @@
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {Download,FolderOpen,ScanLine,Trash2} from 'lucide-react'
 import {ActionRow,Field,Notice} from '../../components/common'
 import {asJson} from '../reports'
+import type {Coordinate} from '../../config'
+import {message as describeError} from '../../services/network'
+import {fileSearchAreas} from './fileSearchAreas'
 import {localFileLimit,localFileSlots,parseLocalMapFile,type LocalMapFile} from './localFiles'
 
-export function LocalMapFilesPanel({files,add,toggle,remove,zoom}:{files:LocalMapFile[];
+type ResearchAction=(outline:Coordinate[],label:string)=>void
+
+function FileResearchControl({file,useArea}:{file:LocalMapFile;useArea?:ResearchAction}){
+  const [picked,setPicked]=useState(0)
+  const [error,setError]=useState('')
+  const {areas,hasComplexAreas}=useMemo(()=>fileSearchAreas(file.data),[file.data])
+  const area=areas[picked]
+  return <>
+    {hasComplexAreas&&<p className="help">Samengestelde vormen en vlakken met gaten zijn hier beschikbaar als kaartlaag.</p>}
+    {area&&<>
+      {areas.length>1&&<Field label="Vlak voor omgevingsanalyse"><select value={picked} onChange={event=>{setPicked(Number(event.target.value));setError('')}}>
+        {areas.map((item,index)=><option key={item.index} value={index}>{item.name} · object {item.index+1}</option>)}
+      </select></Field>}
+      {!useArea&&<p className="help">Zet eerst de incidentlocatie vast op de kaart.</p>}
+      <button disabled={!useArea} onClick={()=>{
+        setError('')
+        try{useArea?.(area.ring.map(([x,y])=>[x,y]),file.name+' · '+area.name)}catch(error){setError(describeError(error))}
+      }}><ScanLine size={16}/> Gebruik als zoekgebied</button>
+      {error&&<Notice><span role="alert">{error}</span></Notice>}
+    </>}
+  </>
+}
+
+export function LocalMapFilesPanel({files,add,toggle,remove,zoom,useArea}:{files:LocalMapFile[];
   add:(file:LocalMapFile)=>void;toggle:(id:string)=>void;remove:(id:string)=>void;zoom:(file:LocalMapFile)=>void;
+  useArea?:ResearchAction;
 }){
   const [busy,setBusy]=useState(false)
   const [message,setMessage]=useState('')
@@ -56,6 +83,7 @@ export function LocalMapFilesPanel({files,add,toggle,remove,zoom}:{files:LocalMa
           <button onClick={()=>asJson(file.name.replace(/\.[^.]+$/,'')+'.geojson',file.data)}><Download size={16}/> Exporteer als GeoJSON</button>
           <button onClick={()=>{remove(file.id);setMessage(file.name+' van de kaart verwijderd')}}><Trash2 size={16}/> Verwijder bestand</button>
         </ActionRow>
+        <FileResearchControl file={file} useArea={useArea}/>
       </section>)}
     </div>
   </details>

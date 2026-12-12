@@ -1,5 +1,6 @@
 import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe2,Layers3,MapPin,MapPinPlus,Pause,Play,Radio,ScanLine,Settings2,ShieldCheck,Wind,X} from 'lucide-react'
 import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
+import {boundingExtent} from 'ol/extent'
 import {buildInfo} from './environment'
 import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type Profile} from './config'
 import {Field,Empty,Notice,ActionRow} from './components/common'
@@ -328,14 +329,16 @@ export default function App(){
     catch(e){if(!request.signal.aborted)setAnalysisError(message(e))}
     finally{if(!request.signal.aborted)setAnalysisBusy(false)}
   }
+  const setResearchOutline=(outline:number[][],label?:string)=>{
+    if(!incidentPosition)throw Error('Zet eerst de incidentlocatie vast op de kaart.')
+    const area=readResearchArea(outline,incidentPosition)
+    analysisJob.current?.abort()
+    setAnalysisBusy(false);setAnalysisError('');setAnalysis(null);setResearchArea(label?{...area,label}:area)
+    openTab('environment')
+  }
   const chooseResearchArea=(outline:number[][])=>{
     if(!incidentPosition)return
-    try{
-      const area=readResearchArea(outline,incidentPosition)
-      analysisJob.current?.abort()
-      setAnalysisBusy(false);setAnalysisError('');setAnalysis(null);setResearchArea(area)
-    }catch(error){setAnalysisError(message(error))}
-    openTab('environment')
+    try{setResearchOutline(outline)}catch(error){setAnalysisError(message(error));openTab('environment')}
   }
   async function refreshIncident(incident:Incident,radius:number){
     if(!equal(selected,incident.location))go(incident.location,incident.address)
@@ -561,7 +564,11 @@ export default function App(){
             <LocalMapFilesPanel files={localFiles} add={file=>{
               setLocalFiles(previous=>[...previous,file]);setTool(null);setPlacingIncident(false);mapApi?.fitLocalFile(file.extent)
             }} toggle={id=>setLocalFiles(previous=>previous.map(file=>file.id===id?{...file,visible:!file.visible}:file))}
-              remove={id=>setLocalFiles(previous=>previous.filter(file=>file.id!==id))} zoom={file=>mapApi?.fitLocalFile(file.extent)}/>
+              remove={id=>setLocalFiles(previous=>previous.filter(file=>file.id!==id))} zoom={file=>mapApi?.fitLocalFile(file.extent)}
+              useArea={incidentPosition?(outline,label)=>{
+                setResearchOutline(outline,label)
+                mapApi?.fitLocalFile(boundingExtent([...outline,incidentPosition]))
+              }:undefined}/>
           </ToolsPanel>}
           {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={locationWeatherRequested&&weatherLoading} error={locationWeatherRequested?weatherError:''} units={cfg.units}
             wind={{enabled:windOn,available:cfg.weather&&!offline,active:windFrame,times:windGrid?.times??[],status:windStatus,

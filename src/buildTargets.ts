@@ -17,7 +17,7 @@ export function resolveBuild(env:Record<string,string|undefined>){
   const environment=env.OVD_ENVIRONMENT??'development'
   if(environment!=='development'&&environment!=='test'&&environment!=='production')throw Error('Onbekende OvD-OD-omgeving.')
   const target=buildTargets[environment]
-  const version=env.OVD_VERSION??'3.0.0-dev.12'
+  const version=env.OVD_VERSION??'3.0.0-dev.13'
   const commit=env.OVD_COMMIT??'local'
   const buildId=env.OVD_BUILD_ID??'local'
   const builtAt=env.OVD_BUILT_AT??new Date().toISOString()

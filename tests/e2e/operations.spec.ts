@@ -302,6 +302,56 @@ test('een kaarttekening is verplaatsbaar en herstelbaar met behoud van de incide
   expect(await exportMap()).toEqual(shifted)
   await expect.poll(async()=> (await localData(page))?.mapIncident).toMatchObject({location:[5.121,52.092]})
 })
+test('geïmporteerd zoekgebied bepaalt de resultaten en exportgrens rond de vaste incidentlocatie',async({page})=>{
+  test.setTimeout(60_000)
+  const config={...defaults,layers:defaults.layers.map(layer=>({...layer,active:false,
+    analysisType:layer.id==='vulnerable'?layer.analysisType:undefined,
+  }))}
+  await restoreLocalData(page,{config,incidents:[],complaints:[]},true)
+  await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
+  await page.route('https://ovp.dresel.systems/**',route=>route.fulfill({status:404}))
+  let queries=0
+  await page.route('https://rev-portaal.nl/geoserver/wfs?**',route=>{
+    ++queries
+    const feature=(naam:string,coordinates:number[])=>({type:'Feature',properties:{naam},geometry:{type:'Point',coordinates}})
+    return route.fulfill({json:{type:'FeatureCollection',features:[
+      feature('Oefenpunt binnen begrenzing',[5.121,52.092]),feature('Oefenpunt buiten begrenzing',[5.129,52.098]),
+    ]}})
+  })
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.092, 5.121')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
+  await page.getByRole('button',{name:'Kaarttools',exact:true}).click()
+  const details=page.locator('details.local-map-files')
+  await details.locator('summary').click()
+  const outline=[[5.12,52.09],[5.13,52.09],[5.12,52.10],[5.12,52.09]]
+  const polygon=(name:string,coordinates:number[][])=>({type:'Feature',properties:{name},geometry:{type:'Polygon',coordinates:[coordinates]}})
+  const data={type:'FeatureCollection',features:[
+    polygon('Te ver weg',[[6,53],[6.01,53],[6,53.01],[6,53]]),polygon('Onderzoeksvak',outline),
+  ]}
+  await details.getByLabel('Kies GeoJSON, KML of GPX').evaluate((element,content)=>{
+    const field=element as HTMLInputElement
+    const transfer=new DataTransfer()
+    transfer.items.add(new File([content],'Oefenvlakken.geojson',{type:'application/json'}))
+    field.files=transfer.files
+    field.dispatchEvent(new Event('change',{bubbles:true}))
+  },JSON.stringify(data))
+  const use=details.getByRole('button',{name:'Gebruik als zoekgebied'})
+  await use.click()
+  await expect(details.getByRole('alert')).toContainText('binnen 20 km van de incidentlocatie')
+  await details.getByLabel('Vlak voor omgevingsanalyse').selectOption({label:'Onderzoeksvak · object 2'})
+  await use.click()
+  await expect(page.getByText('Zoekgebied uit kaartbestand · Oefenvlakken.geojson · Onderzoeksvak')).toBeVisible()
+  expect(queries).toBe(0)
+  await page.getByRole('button',{name:'Omgeving analyseren',exact:true}).click()
+  await expect(page.getByText('Oefenpunt binnen begrenzing',{exact:true})).toBeVisible({timeout:20000})
+  const event=page.waitForEvent('download')
+  await page.getByRole('button',{name:'GeoJSON',exact:true}).click()
+  const result=JSON.parse(await downloadedText(await event))
+  expect(result.features[0]).toMatchObject({geometry:{type:'Polygon',coordinates:[outline]},properties:{distanceFrom:[5.121,52.092]}})
+  expect(result.features.map((feature:{properties:{name?:string}})=>feature.properties.name)).not.toContain('Oefenpunt buiten begrenzing')
+  await expect(page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})).toHaveAttribute('title',/52\.09200, 5\.12100/)
+})
 test('getekend zoekgebied selecteert binnen de grens en bewaart de grens in een bronmomentopname',async({page},testInfo)=>{
   test.setTimeout(65_000)
   const config={...defaults,

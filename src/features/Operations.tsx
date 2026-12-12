@@ -74,9 +74,11 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
       {mode!=='polygon'&&preset==='other'&&<Field label="Afstand in meter"><input type="number" min="10" max="20000" required value={custom} onChange={e=>setCustom(e.target.value)}/></Field>}
       <Field label="Analysevorm"><select value={mode} onChange={e=>setMode(e.target.value)}>
         <option value="circle">Rondom de locatie</option><option value="upwind">Herkomstsector · bovenwinds</option>
-        <option value="downwind">Verspreidingssector · benedenwinds</option><option value="polygon">Zelfgetekend zoekgebied</option>
+        <option value="downwind">Verspreidingssector · benedenwinds</option>
+        <option value="polygon">{researchArea?.label?'Geïmporteerd zoekgebied':'Zelfgetekend zoekgebied'}</option>
       </select></Field>
       {mode==='polygon'&&<>
+        {researchArea?.label&&<p className="notice">Zoekgebied uit kaartbestand · {researchArea.label}</p>}
         <p className="help">{researchArea?describeAnalysisArea({radius:researchArea.radius,polygon:researchArea.outline},config.units):
           'Teken een zoekgebied binnen 20 km van de incidentlocatie. Tik achtereenvolgens op de hoekpunten en dubbeltik om af te ronden.'}</p>
         <button type="button" disabled={busy} onClick={drawResearchArea}>{researchArea?'Teken een ander zoekgebied':'Teken zoekgebied op kaart'}</button>
