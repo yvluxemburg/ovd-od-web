@@ -21,3 +21,7 @@ DEV.7 voegt een optionele getekende grens toe aan een bewaarde omgevingsanalyse.
 ## Samengestelde zoekgebieden in DEV.15
 
 De bestaande IndexedDB-structuur blijft leesbaar. Oudere momentopnamen houden hun bestaande rij hoekpunten. Samengestelde grenzen worden als Polygon of MultiPolygon in momentopnamen en back-ups opgeslagen. De markering voor rollbackcompatibiliteit is daarom verhoogd naar 7, zodat een oudere release die deze geometrieën niet kan lezen niet automatisch wordt teruggezet.
+
+## Vastgelegde kaartobjecten in DEV.18
+
+De databaseversie blijft 1. Nieuwe optionele kaartobjecten worden samen met hun logboekregel in het bestaande dossier opgeslagen. Bestaande dossiers hebben geen omzetting nodig. De back-up controleert het bewaartijdstip, het bevraagde kaartpunt, veldlimieten en logboekverwijzingen. Rollbackcompatibiliteit is verhoogd naar 8 omdat eerdere versies de objectselectie en relatie met het logboek niet kunnen tonen of rapporteren.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.18
+
+- Bewaar openbare bronkenmerken van een gekozen kaartobject direct bij een actief testincident. De app voegt een logboekregel toe en neemt de selectie op in rapportages, GeoJSON en lokale back-ups.
+
 ## 3.0.0-dev.17
 
 - Tik op de kaart voor kenmerken uit actieve informatielagen. BAG-panden tonen onder meer bouwjaar en gebruiksfunctie. Kadastrale percelen tonen hun geregistreerde oppervlakte, sectie en perceelnummer. Geladen vectorobjecten, lokale kaartbestanden en punten uit de waterincidentanalyse zijn ook aanklikbaar.

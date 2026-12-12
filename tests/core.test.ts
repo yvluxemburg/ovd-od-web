@@ -18,6 +18,7 @@ import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../sr
 import {analysisOutline,boundaryGeometry,boundarySize,pointInResearchArea,polygonGeometry,readResearchArea,readSearchBoundary} from '../src/features/researchArea'
 import {createLayer,geojson} from '../src/features/map/layers'
 import {describeMapObject} from '../src/features/map/objectInfo'
+import {recordMapObject,type MapObjectSelection} from '../src/features/incidents/incidentMapObjects'
 import {DrawingHistory,exportDrawing,validDrawing} from '../src/features/map/drawings'
 import {parseLocalMapFile} from '../src/features/map/localFiles'
 import {fileSearchAreas} from '../src/features/map/fileSearchAreas'
@@ -31,6 +32,27 @@ import type {Analysis, Result} from '../src/features/environment'
 import {forgetChangedLayers,forgetSource,getSourceStatus,observeSource,recordSource,subscribeSourceStatus} from '../src/services/sourceStatus'
 
 describe('kenmerken in de kaartpop-up',()=>{
+  it('bewaart de selectie en logregel samen, voorkomt dubbelen en exporteert het kaartpunt',()=>{
+    const at='2026-01-03T10:00:00.000Z'
+    const savedAt='2026-01-03T10:02:00.000Z'
+    const draft=newIncidentDraft(defaults.incidentTypes,new Date(at))
+    const incident=createIncidentRecord({...draft,location:[5.20,52.09]},defaults.incidentTypes,'test-incident')!
+    const selected:MapObjectSelection={source:{id:'parcel',name:'Kadastrale percelen',credit:'Kadaster · PDOK'},
+      object:{title:'Oefenperceel',fields:[{label:'Geregistreerde perceeloppervlakte',value:'824 m²'}]},position:[5.21,52.10],observedAt:at}
+    const saved=recordMapObject(incident,selected,'kaartobject-1',savedAt,'logkaart-1')
+    expect(saved.location).toEqual(incident.location)
+    expect(saved.log.at(-1)).toMatchObject({mapObjectId:'kaartobject-1',at:savedAt})
+    expect(recordMapObject(saved,selected,'kaartobject-2',savedAt,'logkaart-2')).toBe(saved)
+    selected.object.fields[0].value='800 m²'
+    expect(saved.mapObjects?.[0]?.object.fields[0]?.value).toBe('824 m²')
+    const local={config:defaults,incidents:[saved],complaints:[]}
+    expect(parseBackup(makeBackup(local)).incidents[0]).toEqual(saved)
+    expect(()=>parseBackup(makeBackup({...local,incidents:[{...saved,mapObjects:[]}]}))).toThrow(/ongeldige testregistraties/)
+    expect(reportRows(defaults,saved,null,null)).toContainEqual(['Vastgelegde kaartobjecten'])
+    expect(reportGeo(saved,null).features.at(-1)).toMatchObject({
+      geometry:{type:'Point',coordinates:[5.21,52.10]},properties:{locationMeaning:'Bevraagd kaartpunt'},
+    })
+  })
   const source=(id:string)=>({id,name:'Kaartlaag',credit:'Testbron'})
   it('gebruikt de officiële BAG- en BRK-attributen met verschillende oppervlaktebetekenissen',()=>{
     const pand=describeMapObject(source('bag'),{bouwjaar:'1982',identificatie:'0344100000039864',oppervlakte_min:'75',status:'Pand in gebruik'})

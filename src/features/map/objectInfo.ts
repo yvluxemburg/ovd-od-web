@@ -4,7 +4,7 @@ import {observeSource} from '../../services/sourceStatus'
 import {waterFreshness} from '../../services/water'
 import type {WaterOverlay} from '../../services/waterIncident'
 
-export type ObjectSource=Pick<Layer,'id'|'name'|'credit'|'sourceNote'>
+export type ObjectSource=Pick<Layer,'id'|'name'|'credit'|'sourceNote'>&Partial<Pick<Layer,'url'|'layer'|'protocol'>>
 export type ObjectField={label:string;value:string}
 export type ObjectDetails={title:string;fields:ObjectField[]}
 export type ObjectGroup={source:ObjectSource;objects:ObjectDetails[];state:'success'|'empty'|'partial'|'failure'}

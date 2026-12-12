@@ -5,14 +5,15 @@ import {storageSchema} from './buildTargets'
 import type {ActionItem,Bob,Sitrep} from './features/incidents/incidentWork'
 import type {IncidentSnapshot} from './features/incidents/incidentSnapshots'
 import type {IncidentSample} from './features/incidents/incidentSamples'
+import type {IncidentMapObject} from './features/incidents/incidentMapObjects'
 import type {Handover} from './features/incidents/incidentHandover'
 import type {MapProfileRestore} from './features/map/mapProfiles'
 export const logCategories=['Melding','Alarmering','Waarneming','Telefonisch contact','Overleg','Actie','Besluit','Opschaling','Overdracht','Monsterneming','Aankomst','Vertrek','Afronding','Correctie']
-export type Entry={id:string; at:string; category:string; text:string; correctionOf?:string; actionItemId?:string;snapshotId?:string;sampleId?:string}
+export type Entry={id:string; at:string; category:string; text:string; correctionOf?:string; actionItemId?:string;snapshotId?:string;sampleId?:string;mapObjectId?:string}
 export type Incident={id:string; number:string; date:string; start:string; type:string; location:Coordinate; address:string; description:string;
   status:string; escalation:string; organizations:string; actions:string; observations:string; decisions:string; concerns:string; p2000?:P2000Attachment[];
   closed:string; archivedAt?:string; log:Entry[]; checklist:string[]; actionItems?:ActionItem[]; bob?:Bob; sitrep?:Sitrep;snapshots?:IncidentSnapshot[];
-  samples?:IncidentSample[];handover?:Handover}
+  samples?:IncidentSample[];handover?:Handover;mapObjects?:IncidentMapObject[]}
 export type Complaint={id:string; type:string; location:Coordinate; address:string; at:string; observations:string; checklist:string[]}
 export type IncidentLocation={location:Coordinate;address:string}
 export type LocalData={config:Config; incidents:Incident[]; complaints:Complaint[]; mapIncident?:IncidentLocation|{id:string};mapProfileRestore?:MapProfileRestore}
