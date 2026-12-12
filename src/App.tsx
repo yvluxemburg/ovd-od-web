@@ -13,7 +13,7 @@ import {SearchBox} from './features/map/SearchBox'
 import {LayerPanel} from './features/map/LayerPanel'
 import {IncidentPanel} from './features/incidents/IncidentPanel'
 import type {IncidentChange} from './features/incidents/incidentWork'
-import {moveIncident} from './features/incidents/incidentArchive'
+import {moveIncident,removeIncident} from './features/incidents/incidentArchive'
 import {newIncidentDraft,type IncidentDraft} from './features/incidents/incidentDraft'
 import type {IncidentSample} from './features/incidents/incidentSamples'
 import {IncidentOverview} from './features/incidents/IncidentOverview'
@@ -229,6 +229,15 @@ export default function App(){
       changeAnalysisOrigin(i.location)
       setData(prev=>({...prev,mapIncident:{id:i.id}}));go(i.location,i.address)
     }
+  }
+  const deleteIncident=(id:string)=>{
+    if(!ready||storageReadFailed||!data.incidents.some(incident=>incident.id===id))return
+    if(p2000Job.current?.incidentId===id)p2000Job.current.request.abort()
+    if(pinnedIncident?.id===id)changeAnalysisOrigin(null)
+    setPlacingIncident(false)
+    setFocused(current=>current===id?'':current)
+    setData(previous=>removeIncident(previous,id))
+    setStatus('Incident verwijderd')
   }
   const archiveIncident=(item:Incident,archive:boolean)=>{
     if(!ready||storageReadFailed||Boolean(item.archivedAt)===archive)return
@@ -602,7 +611,7 @@ export default function App(){
                 const profile=cfg.incidentTypes.find(type=>type.id===incident.type)
                 if(profile)applyProfile(profile)
               }
-            }} onArchive={archiveIncident} onProfile={applyProfile}
+            }} onArchive={archiveIncident} onRemove={deleteIncident} onProfile={applyProfile}
             onWeather={()=>{if(editableIncident){go(editableIncident.location,editableIncident.address);showWeather(editableIncident.location)}}} onReport={()=>openTab('reports')}
             overview={openLog=><>{editableIncident?<IncidentOverview key={editableIncident.id+':'+editableIncident.location.join(',')} incident={editableIncident} config={cfg} clock={clock}
               profile={cfg.incidentTypes.find(type=>type.id===editableIncident.type)} weather={incidentWeather}

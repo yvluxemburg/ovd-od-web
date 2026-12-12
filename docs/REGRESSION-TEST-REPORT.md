@@ -67,3 +67,7 @@ De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie va
 
 - De unitproef selecteert enkelvoudige vlakken uit een lokaal bestand en behoudt geometrieën met gaten of meerdere delen voor weergave.
 - De browsertest verwerpt een ver weg gelegen vlak, kiest een ander vlak uit hetzelfde bestand en controleert treffers, uitsluitingen en de precieze grens en incidentlocatie in de GeoJSON-uitvoer.
+
+## 3.0.0-dev.14
+
+- De browserproef controleert bevestigen en annuleren, verwijderen vanuit archief en werkvoorraad, behoud van andere dossiers en de kaartmarkering, en opslag na offline herladen.

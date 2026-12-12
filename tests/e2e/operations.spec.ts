@@ -525,6 +525,56 @@ test('incidentsjabloon gebruikt het huidige profiel en begint offline met een le
   await page.getByRole('button',{name:'Gegevens',exact:true}).click()
   await expect(description).toHaveValue('Nieuwe oefenregistratie')
 })
+test('incident verwijderen bevestigt het dossier en bewaart de overige dossiers na offline herladen',async({page,context})=>{
+  test.setTimeout(60_000)
+  const active:Incident={id:'test-wis',number:'TEST-WIS',date:'2026-03-01',start:'10:00',type:'incident-0',
+    location:[5.12,52.09],address:'Testkade',description:'Oefendossier',status:'Open',closed:'',
+    escalation:'',organizations:'',actions:'',observations:'',decisions:'',concerns:'',checklist:[],
+    log:[{id:'melding',at:'2026-03-01T10:00:00.000Z',category:'Melding',text:'Synthetische melding'}]}
+  const archived={...active,id:'test-archief-wis',number:'TEST-ARCHIEFWIS',archivedAt:'2026-03-01T11:00:00.000Z'}
+  const other={...active,id:'test-bewaar',number:'TEST-BEWAAR'}
+  await restoreLocalData(page,{config:defaults,incidents:[active,archived,other],complaints:[],mapIncident:{id:active.id}})
+  await expect.poll(async()=>(await localData(page))?.mapIncident).toEqual({id:active.id})
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true)
+  await context.setOffline(true)
+  await page.reload({waitUntil:'domcontentloaded'})
+  const incidents=page.getByRole('button',{name:'Incidenten',exact:true})
+  const remove=page.getByRole('button',{name:'Incident verwijderen',exact:true})
+  const confirm=async(number:string,accept:boolean)=>{
+    await page.getByText('Dossierbeheer',{exact:true}).click()
+    const seen=page.waitForEvent('dialog')
+    const clicking=remove.click()
+    const dialog=await seen
+    const prompt=dialog.message()
+    if(accept)await dialog.accept()
+    else await dialog.dismiss()
+    await clicking
+    expect(prompt).toContainText('Incident '+number+' verwijderen?')
+    expect(prompt).toContainText('Testkade')
+  }
+  await incidents.click()
+  await page.getByRole('button',{name:'Alle incidenten',exact:true}).click()
+  await page.getByRole('button',{name:'Archief (1)',exact:true}).click()
+  await page.getByRole('button',{name:/TEST-ARCHIEFWIS/}).click()
+  await confirm(archived.number,true)
+  await expect(page.getByRole('button',{name:'Archief (0)',exact:true})).toBeVisible()
+  await expect.poll(async()=>(await localData(page))?.mapIncident).toEqual({id:active.id})
+  await page.getByRole('button',{name:'Werkvoorraad (2)',exact:true}).click()
+  await page.getByRole('button',{name:/TEST-WIS/}).click()
+  await confirm(active.number,false)
+  await expect(remove).toBeVisible()
+  page.once('dialog',dialog=>dialog.accept())
+  await remove.click()
+  await expect.poll(async()=>{
+    const data=await localData(page)
+    return [data?.incidents.map(item=>item.id),data?.mapIncident]
+  }).toEqual([[other.id],undefined])
+  await page.reload({waitUntil:'domcontentloaded'})
+  await incidents.click()
+  await expect(page.getByRole('button',{name:/TEST-BEWAAR/})).toBeVisible()
+  await expect(page.getByRole('button',{name:/TEST-WIS|TEST-ARCHIEFWIS/})).toHaveCount(0)
+  await expect(page.getByRole('button',{name:'Incidentlocatie plaatsen',exact:true})).toHaveCount(1)
+})
 test('incidentarchief houdt het volledige dossier offline leesbaar en herstelt de incidentlocatie',async({page,context})=>{
   const at='2026-03-01T10:00:00.000Z'
   const legacy:Incident={id:'test-archief',number:'TEST-ARCHIEF',date:'2026-03-01',start:'10:00',type:'incident-0',

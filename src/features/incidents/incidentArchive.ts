@@ -1,4 +1,11 @@
-import type {Incident} from '../../storage'
+import type {Incident,LocalData} from '../../storage'
+
+export function removeIncident(data:LocalData,id:string):LocalData{
+  const incidents=data.incidents.filter(incident=>incident.id!==id)
+  if(incidents.length===data.incidents.length)return data
+  const mark=data.mapIncident
+  return {...data,incidents,mapIncident:mark&&'id' in mark&&mark.id===id?undefined:mark}
+}
 
 export function archiveTimestamp(value:unknown):value is string{
   return typeof value==='string'&&value.length===24&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value

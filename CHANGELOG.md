@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.14
+
+- Verwijder een afzonderlijk lokaal testincident vanuit de werkvoorraad of het archief, na bevestiging met incidentnummer en locatie.
+
 ## 3.0.0-dev.13
 
 - Kies een enkelvoudig vlak uit een lokaal GeoJSON- of KML-bestand als grens voor de omgevingsanalyse. De analyse gebruikt de bestaande vaste incidentlocatie en neemt de gekozen grens mee in de GeoJSON-uitvoer.
