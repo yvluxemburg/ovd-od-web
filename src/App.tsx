@@ -9,6 +9,7 @@ import {initialDrawingControls} from './features/map/drawings'
 import {activateMapProfile,finishMapProfile,readMapProfileRestore} from './features/map/mapProfiles'
 import {LocalMapFilesPanel} from './features/map/LocalMapFilesPanel'
 import {AerialComparisonPanel} from './features/map/AerialComparisonPanel'
+import {ElevationProfilePanel,useElevationProfile} from './features/map/ElevationProfilePanel'
 import type {AerialComparison} from './features/map/aerialComparison'
 import type {LocalMapFile} from './features/map/localFiles'
 import {SearchBox} from './features/map/SearchBox'
@@ -54,7 +55,7 @@ const nav=[
   ['areas','Aandachtsgebieden',Radio],['air','Luchtkwaliteit',Wind],['water','Watermetingen',Activity],['p2000','P2000',Radio],
   ['reports','Rapportage',FileText],['sources','Informatiebronnen',Globe2],['settings','Beheer',Settings2],
 ] as const
-type Tab=typeof nav[number][0]|'legal'|'aerial'
+type Tab=typeof nav[number][0]|'legal'|'aerial'|'elevation'
 const initial:LocalData={config:defaults,incidents:[],complaints:[]}
 const LegalKnowledgePanel=lazy(()=>import('./features/legal/LegalKnowledgePanel'))
 const equal=(a:Coordinate|null|undefined,b:Coordinate|null|undefined)=>!!a&&!!b&&a[0]===b[0]&&a[1]===b[1]
@@ -90,6 +91,7 @@ export default function App(){
   const [tool,setTool]=useState<Tool>(null)
   const [aerial,setAerial]=useState<AerialComparison|null>(null)
   const [aerialRevision,setAerialRevision]=useState(0)
+  const elevation=useElevationProfile()
   const [drawingControls,setDrawingControls]=useState(initialDrawingControls)
   const [localFiles,setLocalFiles]=useState<LocalMapFile[]>([])
   const [placingIncident,setPlacingIncident]=useState(false)
@@ -474,7 +476,8 @@ export default function App(){
   const baseLayer=cfg.layers.find(l=>l.id===cfg.baseline)
   const baseStatus=health[cfg.baseline]
   const [,panelTitle,PanelIcon]=tab==='legal'?['legal','Juridische kennisbank',BookOpen] as const:
-    tab==='aerial'?['aerial','Luchtfoto’s vergelijken',Layers3] as const:nav.find(([id])=>id===tab)!
+    tab==='aerial'?['aerial','Luchtfoto’s vergelijken',Layers3] as const:
+    tab==='elevation'?['elevation','Hoogteprofiel',Activity] as const:nav.find(([id])=>id===tab)!
   const clearLocal=async()=>{
     p2000Job.current?.request.abort()
     try{await unregisterPush()}catch{forgetPushToken()}
@@ -482,6 +485,7 @@ export default function App(){
     await storeLocal(undefined)
     setLocalFiles([])
     setAerial(null)
+    elevation.change(null)
     analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');resetWeatherRequest()
     forgetChangedLayers(cfg.layers,initial.config.layers)
     setData(initial);setFocused('');cancelIncidentDraft();setAreas([]);setAnalysis(null);setResearchArea(null);setTool(null);setMeasurement('');setSelected(null);setAddress('');setWeather(null);mapApi?.resetDrawings();mapApi?.go(defaults.center,defaults.zoom)
@@ -545,6 +549,7 @@ export default function App(){
           incidentLocation={displayedLocation??undefined} incidentPreview={draftingIncident} onPlaceIncident={placingIncident?placeIncident:undefined}
           samples={draftingIncident?undefined:pinnedIncident?.samples} onSamplePopup={revealEnvironmentMap}
           onDraw={v=>{setMeasurement(v);setTool(null);setStatus(v)}} onDrawingControls={setDrawingControls} localFiles={localFiles}
+          elevationLine={elevation.line} onElevationLine={line=>{elevation.change(line);openTab('elevation')}}
           areas={areas} researchOutline={analysisOverlay.outline} onResearchOutline={chooseResearchArea}
           analysisAt={draftingIncident?undefined:incidentAnalysis?.at} results={analysisOverlay.results} onEnvironmentPopup={revealEnvironmentMap}
           p2000Alerts={p2000Alerts} onP2000Popup={revealEnvironmentMap} attachP2000={alert=>void attachP2000(alert)}
@@ -590,6 +595,10 @@ export default function App(){
           <span>{drawingControls.selected?'Versleep een punt. Bij een cirkel versleep je het midden of de rand.':'Tik op een tekening om die te bewerken.'}</span>
           {drawingControls.selected&&<button onClick={()=>{mapApi?.removeDrawing();setStatus('Tekening verwijderd')}}>Verwijder tekening</button>}
           <button onClick={()=>setTool(null)}>Klaar</button>
+        </div>:tool==='elevation-line'?<div className="drawing-banner drawing-edit">
+          <span>Tik op de punten van de lijn.</span>
+          <button onClick={()=>mapApi?.finishElevationLine()}>Lijn afronden</button>
+          <button onClick={()=>openTab('elevation')}>Stoppen</button>
         </div>:tool&&<div className="drawing-banner"><span>{['line','polygon','distance','area','effect-polygon','research-polygon'].includes(tool)?'Tik op ieder punt en dubbeltik om af te ronden.':'Tik op de kaart om te tekenen.'}</span><button onClick={()=>setTool(null)}>Stoppen</button></div>}
         {displayedSelection&&!open&&!tool&&!placingIncident&&<button className="selection-quick" onClick={()=>openTab('tools')}><MapPin size={16}/> Locatiegegevens</button>}
       </main>
@@ -609,6 +618,7 @@ export default function App(){
             drawingControls={drawingControls} onDrawingChange={message=>{setMeasurement('');setStatus(message)}}
             map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}>
             <button className="outline-wide" onClick={()=>openTab('aerial')}>Luchtfoto’s vergelijken</button>
+            <button className="outline-wide" onClick={()=>openTab('elevation')}>Hoogteprofiel</button>
             <LocalMapFilesPanel files={localFiles} add={file=>{
               setLocalFiles(previous=>[...previous,file]);setTool(null);setPlacingIncident(false);mapApi?.fitLocalFile(file.extent)
             }} toggle={id=>setLocalFiles(previous=>previous.map(file=>file.id===id?{...file,visible:!file.visible}:file))}
@@ -623,6 +633,9 @@ export default function App(){
             setAerialRevision(revision=>revision+1)
             setOpen(false)
           }} stop={()=>setAerial(null)}/>}
+          {tab==='elevation'&&<ElevationProfilePanel profile={elevation} offline={offline} draw={()=>{
+            elevation.stop();drawing('elevation-line');setOpen(false)
+          }} locate={point=>{mapApi?.go(point);setOpen(false)}}/>}
           {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={locationWeatherRequested&&weatherLoading} error={locationWeatherRequested?weatherError:''} units={cfg.units}
             wind={{enabled:windOn,available:cfg.weather&&!offline,active:windFrame,times:windGrid?.times??[],status:windStatus,
               toggle:()=>{setWindOn(v=>!v);setWindIndex(0);if(!windOn&&matchMedia('(max-width: 929px)').matches)setOpen(false)},

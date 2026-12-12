@@ -7,6 +7,7 @@ import type {Extent} from 'ol/extent'
 import type Geometry from 'ol/geom/Geometry'
 import Collection from 'ol/Collection'
 import Point from 'ol/geom/Point'
+import LineString from 'ol/geom/LineString'
 import Polygon from 'ol/geom/Polygon'
 import MultiPolygon from 'ol/geom/MultiPolygon'
 import Circle from 'ol/geom/Circle'
@@ -45,17 +46,19 @@ import {MapObjectCard} from './MapObjectCard'
 import {describeMapObject,describeWaterObject,inspectWms,objectGroupText,wmsFeatureCount,type ObjectGroup,type WaterMapObject} from './objectInfo'
 import type {MapObjectTarget} from './MapObjectCard'
 import {addAerialLayer,aerialCredit,aerialPhotos,type AerialComparison,type AerialPair,type AerialTileStatus} from './aerialComparison'
-export type Tool=DrawTool|'edit'|null
+export type Tool=DrawTool|'edit'|'elevation-line'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number;rotation:number}; gps:(onLocated?:()=>void)=>void;
   windPoints:()=>Coordinate[];
   showEnvironmentObject:(item:EnvironmentMarker)=>void; showEnvironmentArea:()=>void; showP2000:(alert:P2000Alert)=>void;
   showSample:(sample:IncidentSample)=>void;
+  finishElevationLine:()=>void;
   clear:()=>void; resetDrawings:()=>void; removeDrawing:()=>void; undoDrawing:()=>void; redoDrawing:()=>void;
   fitLocalFile:(extent:Extent)=>void;
   exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
   onDrawingControls:(value:DrawingControls)=>void;
+  elevationLine:Coordinate[]|null;onElevationLine:(line:Coordinate[])=>void;
   localFiles:LocalMapFile[];
   incidentLocation?:Coordinate; incidentPreview:boolean; onPlaceIncident?:(position:Coordinate)=>void;
   samples?:IncidentSample[]; onSamplePopup:()=>void;
@@ -73,6 +76,10 @@ type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>vo
   aerial:AerialComparison|null;aerialRevision:number;setAerialSplit:(split:number)=>void;stopAerial:()=>void}
 const style=(color:string,fill:string)=>new Style({stroke:new Stroke({color,width:2}),fill:new Fill({color:fill}),image:new Dot({radius:6,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:2})})})
 const userStyle=style('#087f70','#087f7038')
+const elevationLineStyle=[
+  new Style({stroke:new Stroke({color:'#fff',width:7})}),
+  new Style({stroke:new Stroke({color:'#8a4d10',width:4,lineDash:[9,5]})}),
+]
 function projectResearchGeometry(area:AreaGeometry){
   return (area.type==='Polygon'?new Polygon(area.coordinates):new MultiPolygon(area.coordinates)).transform('EPSG:4326','EPSG:3857')
 }
@@ -149,6 +156,7 @@ function exportImage(map:Map, credits:string,aerial:AerialComparison|null){
   })
 }
 export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
+  const elevationDraw=useRef<Draw|null>(null)
   const node=useRef<HTMLDivElement>(null)
   const mapRef=useRef<Map|null>(null)
   const values=useRef(props)
@@ -320,6 +328,10 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     }catch{status('De browser kon de locatieopvraag niet starten. Open OvD-OD rechtstreeks en probeer opnieuw.')}
   }
   useImperativeHandle(ref,()=>({
+    finishElevationLine:()=>{
+      const feature=elevationDraw.current?.finishDrawing()
+      if(!feature)values.current.status('Tik op minimaal twee verschillende punten op de kaart.')
+    },
     go,center:()=>{
       const view=mapRef.current?.getView()
       return {position:toLonLat(view?.getCenter()??fromLonLat(props.config.center)) as Coordinate,
@@ -678,8 +690,9 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       }
     }
     const type=({point:'Point',line:'LineString',polygon:'Polygon',circle:'Circle',distance:'LineString',area:'Polygon',
-      'effect-polygon':'Polygon','research-polygon':'Polygon'} as const)[tool]
-    const draw=new Draw({type,stopClick:true})
+      'effect-polygon':'Polygon','research-polygon':'Polygon','elevation-line':'LineString'} as const)[tool]
+    const draw=new Draw({type,stopClick:true,maxPoints:tool==='elevation-line'?80:undefined})
+    if(tool==='elevation-line')elevationDraw.current=draw
     draw.on('drawend',e=>{
       const g=e.feature.getGeometry()
       if(tool==='research-polygon'&&g instanceof Polygon){
@@ -688,6 +701,10 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       }
       if(!g||!validDrawing(g)){
         values.current.status('Ongeldige vorm. Teken opnieuw.')
+        return
+      }
+      if(tool==='elevation-line'){
+        if(g instanceof LineString)values.current.onElevationLine(g.getCoordinates().map(point=>toLonLat(point) as Coordinate))
         return
       }
       const feature=e.feature
@@ -702,7 +719,10 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       values.current.onDraw(label)
     })
     map.addInteraction(draw)
-    return ()=>{map.removeInteraction(draw)}
+    return ()=>{
+      if(elevationDraw.current===draw)elevationDraw.current=null
+      map.removeInteraction(draw)
+    }
   },[props.tool])
   useEffect(()=>{
     selectedRef.current=props.selected
@@ -730,6 +750,10 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     if(props.researchOutline){
       const feature=new Feature(projectResearchGeometry(props.researchOutline))
       feature.setStyle(resultStyle);source.addFeature(feature)
+    }
+    if(props.elevationLine){
+      const feature=new Feature(new LineString(props.elevationLine.map(position=>fromLonLat(position))))
+      feature.setStyle(elevationLineStyle);source.addFeature(feature)
     }
     const activeMarker=environmentObject?.item
     const markers=activeMarker&&!props.results.some(item=>item.markerId===activeMarker.markerId)?[...props.results,activeMarker]:props.results
@@ -777,7 +801,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       ])
       source.addFeature(f)
     })
-  },[props.selected,props.incidentLocation,props.incidentPreview,props.samples,props.areas,props.researchOutline,props.results,props.weather,props.stationMarker,props.waterOverlay,environmentObject])
+  },[props.selected,props.incidentLocation,props.incidentPreview,props.samples,props.areas,props.researchOutline,props.elevationLine,props.results,props.weather,props.stationMarker,props.waterOverlay,environmentObject])
   useEffect(()=>{
     if(mapRef.current)return updateTransitMarkers(mapRef.current,transitSource.current,props.vehicles)
   },[props.vehicles])

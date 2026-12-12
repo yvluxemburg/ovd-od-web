@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.24
+
+- Teken een lijn en bekijk het maaiveldprofiel in meters ten opzichte van NAP op basis van het Actueel Hoogtebestand Nederland. De grafiek onderbreekt de lijn waar waarden ontbreken. Het profiel is downloadbaar als CSV met bron en de status per punt.
+
 ## 3.0.0-dev.23
 
 - Vergelijk twee PDOK-luchtfotojaargangen op één kaart met een verschuifbare scheidslijn. Sla de vergelijking desgewenst op als kaartbeeld met beide jaargangen en bronvermelding.
