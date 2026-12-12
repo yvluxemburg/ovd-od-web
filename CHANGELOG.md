@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.21
+
+- Stel per incidenttype een analysevoorstel in met afstand, vorm en sectorhoek. Incidentbeeld en Omgevingsanalyse vullen dit voorstel in. De gebruiker kan de keuzes per analyse aanpassen.
+
 ## 3.0.0-dev.20
 
 - Toon P2000-meldingen tot 48 uur terug. De provinciekeuze haalt op aanvraag openbare, geolokaliseerde meldingen op, met ruimte voor 120 per provincie. De landelijke live-laag vult geladen provincies aan.

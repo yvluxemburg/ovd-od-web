@@ -1,5 +1,5 @@
 import {useState} from 'react'
-import type {Config,Profile} from '../../config'
+import type {Config,Profile,ProfileAnalysis} from '../../config'
 import {Field,Notice} from '../../components/common'
 import {isStale,type Weather} from '../../services/sources'
 import type {Incident} from '../../storage'
@@ -10,12 +10,16 @@ import {LocationContext} from '../LocationContext'
 import {dateTime} from '../reports'
 import {environmentObjectType,summarizeEnvironment,type EnvironmentMarker} from '../summarizeEnvironment'
 import {windSpeed} from '../weather/WeatherPanel'
+import {analysisModeLabels,defaultAnalysisRadius,incidentAnalysisMode,withAnalysisRadius} from './profileAnalysis'
 
 export function IncidentOverview({incident,profile,config,weather,analysis,clock,busy,offline,weatherError,analysisError,refresh,focus,openAnalysis,openWater,openLog}:{
   incident:Incident;profile?:Profile;config:Config;weather:Weather|null;analysis:Analysis|null;clock:number;busy:boolean;offline:boolean;
-  weatherError:string;analysisError:string;refresh:(radius:number)=>Promise<void>;focus:(item:EnvironmentMarker)=>void;openAnalysis:()=>void;openWater:()=>void;openLog:()=>void;
+  weatherError:string;analysisError:string;refresh:(settings:ProfileAnalysis)=>Promise<void>;focus:(item:EnvironmentMarker)=>void;openAnalysis:()=>void;openWater:()=>void;openLog:()=>void;
 }){
-  const [radius,setRadius]=useState(config.distances.includes(500)?500:config.distances[0])
+  const suggestion=profile?.analysis
+  const [radius,setRadius]=useState(suggestion?.radius??defaultAnalysisRadius(config.distances))
+  const [mode,setMode]=useState<ProfileAnalysis['mode']>(suggestion?.mode??incidentAnalysisMode(incident.type))
+  const [angle,setAngle]=useState(suggestion?.angle??60)
   const [revision,setRevision]=useState(0)
   const weatherPoint=weather?.current
   const old=weatherPoint&&isStale(weatherPoint,clock)
@@ -25,9 +29,21 @@ export function IncidentOverview({incident,profile,config,weather,analysis,clock
     <section className="card form-stack">
       <h3>Incidentbeeld</h3>
       <Field label="Onderzoeksafstand incident"><select value={radius} onChange={event=>setRadius(Number(event.target.value))}>
-        {config.distances.map(value=><option key={value} value={value}>{displayDistance(value,config.units)}</option>)}
+        {withAnalysisRadius(config.distances,suggestion?.radius).map((value,index)=><option key={index} value={value}>{displayDistance(value,config.units)}</option>)}
       </select></Field>
-      <button className="primary" disabled={busy||offline} onClick={()=>{setRevision(n=>n+1);void refresh(radius)}}>
+      <details>
+        <summary>Analysevorm · {analysisModeLabels[mode]}{mode!=='circle'?' · '+angle+'°':''}</summary>
+        <Field label="Analysevorm incident"><select value={mode} onChange={event=>setMode(event.target.value as ProfileAnalysis['mode'])}>
+          {Object.entries(analysisModeLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+        </select></Field>
+        {mode!=='circle'&&<>
+          <Field label="Openingshoek incident"><input type="number" min="1" max="180" step="1" value={angle}
+            onChange={event=>setAngle(Number(event.target.value))}/></Field>
+          <p className="help">Indicatief zoekgebied voor eerste beeldvorming. Bij onvoldoende recente modelwind wordt rondom gezocht.</p>
+        </>}
+      </details>
+      <button className="primary" disabled={busy||offline||mode!=='circle'&&(!Number.isInteger(angle)||angle<1||angle>180)}
+        onClick={()=>{setRevision(n=>n+1);void refresh({radius,mode,angle})}}>
         {busy?'Incidentbeeld wordt opgehaald…':'Incidentbeeld actualiseren'}
       </button>
       <button onClick={openWater}>Waterincidentanalyse openen</button>

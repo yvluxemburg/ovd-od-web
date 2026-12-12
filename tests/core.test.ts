@@ -21,6 +21,7 @@ import {describeMapObject} from '../src/features/map/objectInfo'
 import {recordMapObject,type MapObjectSelection} from '../src/features/incidents/incidentMapObjects'
 import {findLegalTopics,legalLink,legalReviewStatus,legalSources,legalTopics} from '../src/features/legal/knowledgeCatalog'
 import {mergeP2000,p2000Window,recentP2000,type P2000Alert} from '../src/services/p2000'
+import {incidentAnalysisMode,profileWindSector,withAnalysisRadius} from '../src/features/incidents/profileAnalysis'
 import {DrawingHistory,exportDrawing,validDrawing} from '../src/features/map/drawings'
 import {parseLocalMapFile} from '../src/features/map/localFiles'
 import {fileSearchAreas} from '../src/features/map/fileSearchAreas'
@@ -32,6 +33,30 @@ import {environmentMapCount,summarizeEnvironment} from '../src/features/summariz
 import {normalizeWindGrid} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
 import {forgetChangedLayers,forgetSource,getSourceStatus,observeSource,recordSource,subscribeSourceStatus} from '../src/services/sourceStatus'
+
+describe('analysevoorstel bij een incidentprofiel',()=>{
+  it('valideert de configuratie, accepteert oude profielen en bewaart de nieuwe instelling in een back-up',()=>{
+    const analysis={radius:850,mode:'upwind',angle:42} as const
+    const config={...defaults,incidentTypes:defaults.incidentTypes.map((profile,i)=>i===0?{...profile,analysis}:profile)}
+    expect(validateConfig(defaults).incidentTypes[0].analysis).toBeUndefined()
+    expect(parseBackup(makeBackup({config,incidents:[],complaints:[]})).config.incidentTypes[0].analysis).toEqual(analysis)
+    for(const invalid of [{...analysis,radius:20_001},{...analysis,angle:0},{...analysis,mode:'vrij'},{...analysis,radius:100.5}]){
+      expect(()=>validateConfig({...config,incidentTypes:[{...config.incidentTypes[0],analysis:invalid}]})).toThrow(/Ongeldig analysevoorstel/)
+    }
+    expect(withAnalysisRadius([500,1000],850)).toEqual([500,850,1000])
+  })
+  it('gebruikt de juiste windrichting en laat de bestaande incidenttypes hun standaardvorm houden',()=>{
+    const now=Date.parse('2026-01-03T10:00:00Z')
+    const wind={at:new Date(now).toISOString(),speed:5,direction:270,gust:7,temperature:10,rain:0,humidity:85}
+    const settings={mode:'upwind',radius:850,angle:42} as const
+    expect(profileWindSector(settings,wind,now)).toMatchObject({mode:'upwind',angle:42,direction:270})
+    expect(profileWindSector({...settings,mode:'downwind'},wind,now)).toMatchObject({direction:90})
+    expect(profileWindSector(settings,{...wind,speed:0},now)).toBeUndefined()
+    expect(profileWindSector(settings,wind,now+24*60*60_000)).toBeUndefined()
+    expect(incidentAnalysisMode('incident-0')).toBe('downwind')
+    expect(incidentAnalysisMode('incident-3')).toBe('circle')
+  })
+})
 
 describe('P2000-kaartperiode',()=>{
   it('houdt de exacte 48-uursgrens aan en dedupliceert dezelfde alarmering',()=>{

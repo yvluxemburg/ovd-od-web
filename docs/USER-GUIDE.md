@@ -90,3 +90,7 @@ Open **Informatiebronnen → Juridische kennisbank**. Zoek op een begrip, afkort
 ## P2000 per provincie
 
 Open **P2000**, kies **Toon P2000 op de kaart** en selecteer een provincie. De app laadt maximaal 120 kaartmeldingen tot 48 uur terug, afhankelijk van de brondekking. Het overzicht toont het aantal kaartpunten en meldt wanneer de zoekopdracht onvolledig bleef. Gebruik **Provinciale meldingen bijwerken** voor een nieuwe regionale opvraag. Kies **Heel Nederland** om de landelijke live-laag en de in deze sessie geladen provincies samen te zien. Opgeslagen meldingen in incidentrapporten blijven raadpleegbaar via het dossier.
+
+## Analysevoorstel per incidenttype
+
+Open **Beheer → Incidenttypen**, kies een type en vink **Eigen analysevoorstel gebruiken** aan. Stel een afstand en vorm in. Bij een herkomst- of verspreidingssector stel je ook de openingshoek in. Kies **Instellingen opslaan**. Het incidentbeeld en de omgevingsanalyse vullen het voorstel in voor dat type. Je kunt deze keuzes per analyse aanpassen. De snelle analyse vanuit het incidentbeeld zoekt rondom als er onvoldoende recente modelwind is. Een sector is een indicatief zoekgebied voor eerste beeldvorming.

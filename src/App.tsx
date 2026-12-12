@@ -2,7 +2,7 @@ import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe
 import {lazy,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
 import {boundingExtent} from 'ol/extent'
 import {buildInfo} from './environment'
-import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type Profile} from './config'
+import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type Profile,type ProfileAnalysis} from './config'
 import {Field,Empty,Notice,ActionRow} from './components/common'
 import {MapPanel,type Area,type MapApi,type Tool} from './features/map/MapPanel'
 import {initialDrawingControls} from './features/map/drawings'
@@ -17,6 +17,7 @@ import {moveIncident,removeIncident} from './features/incidents/incidentArchive'
 import {newIncidentDraft,type IncidentDraft} from './features/incidents/incidentDraft'
 import type {IncidentSample} from './features/incidents/incidentSamples'
 import {IncidentOverview} from './features/incidents/IncidentOverview'
+import {profileWindSector} from './features/incidents/profileAnalysis'
 import {ComplaintPanel} from './features/complaints/ComplaintPanel'
 import {SettingsPanel} from './features/settings/SettingsPanel'
 import {BackupPanel} from './features/settings/BackupPanel'
@@ -354,16 +355,12 @@ export default function App(){
     if(!incidentPosition)return
     try{setResearchOutline(outline)}catch(error){setAnalysisError(message(error));openTab('environment')}
   }
-  async function refreshIncident(incident:Incident,radius:number){
+  async function refreshIncident(incident:Incident,settings:ProfileAnalysis){
     if(!equal(selected,incident.location))go(incident.location,incident.address)
     else mapApi?.go(incident.location)
     const breeze=await fetchWeather(incident.location)
     if(breeze===undefined)return
-    const wind=breeze?.current
-    const hasWind=wind&&wind.speed>=1&&!isStale(wind)
-    const affectedByWind=['incident-0','incident-1','incident-5','incident-6','incident-8','incident-9'].includes(incident.type)
-    const sector:WindSector|undefined=hasWind&&affectedByWind?{mode:'downwind',direction:downwind(wind.direction),angle:60,weatherAt:wind.at}:undefined
-    await runAnalysis(incident.location,radius,sector)
+    await runAnalysis(incident.location,settings.radius,profileWindSector(settings,breeze?.current))
   }
   const currentWeather=cfg.weather&&weather&&equal(weather.position,selected??center)?weather:null
   const incidentWeather=cfg.weather&&weather&&equal(weather.position,incidentPosition)?weather:null
@@ -651,7 +648,7 @@ export default function App(){
             overview={openLog=><>{editableIncident?<IncidentOverview key={editableIncident.id+':'+editableIncident.location.join(',')} incident={editableIncident} config={cfg} clock={clock}
               profile={cfg.incidentTypes.find(type=>type.id===editableIncident.type)} weather={incidentWeather}
               analysis={reportAnalysis} busy={(incidentWeatherRequested&&weatherLoading)||analysisBusy} offline={offline} weatherError={incidentWeatherRequested?weatherError:''} analysisError={analysisError}
-              refresh={radius=>refreshIncident(editableIncident,radius)} focus={showEnvironmentObject}
+              refresh={settings=>refreshIncident(editableIncident,settings)} focus={showEnvironmentObject}
               openAnalysis={()=>{mapApi?.go(editableIncident.location,15);openTab('environment')}}
               openWater={()=>{if(!equal(selected,editableIncident.location))go(editableIncident.location,editableIncident.address);setWaterMode('incident');openTab('water')}} openLog={openLog}/>
               :<section className="card form-stack"><h3>Dossier raadplegen</h3>
@@ -663,7 +660,9 @@ export default function App(){
             profile={profile=>{applyProfile(profile);if(selected&&cfg.weather&&!offline&&(!currentWeather||isStale(currentWeather.current,clock)))void fetchWeather(selected)}}
             weather={()=>showWeather(selected??center)} environment={()=>openTab('environment')} weatherData={selected?currentWeather:null}
             weatherStatus={locationWeatherRequested?(weatherLoading?'Weerbron wordt opgehaald…':weatherError):''} analysisCount={incidentAnalysis&&equal(incidentPosition,selected)?incidentAnalysis.results.length:undefined}/>}
-          {tab==='environment'&&<AnalysisPanel location={incidentPosition} address={pinned?.address??''} config={cfg} analysis={incidentAnalysis} busy={analysisBusy} error={analysisError}
+          {tab==='environment'&&<AnalysisPanel key={pinnedIncident?.id??'kaartlocatie'} location={incidentPosition} address={pinned?.address??''}
+            config={cfg} analysis={incidentAnalysis} busy={analysisBusy} error={analysisError}
+            suggestion={cfg.incidentTypes.find(type=>type.id===pinnedIncident?.type)?.analysis}
             incidentSnapshot={analysisIncident?{
               number:analysisIncident.number,saved:analysisSaved,full:!analysisCapacity,writable:ready&&!storageReadFailed&&!storageFailed,
               save:saveAnalysisSnapshot,

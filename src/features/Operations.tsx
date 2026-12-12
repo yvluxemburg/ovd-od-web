@@ -1,7 +1,7 @@
 import {Circle,Download,MapPin,MoveUpRight,PenLine,Redo2,Ruler,ScanLine,SquareDashed,Trash2,Undo2} from 'lucide-react'
 import {useState,type ReactNode} from 'react'
 import {ActionRow,Field,Notice} from '../components/common'
-import type {Config,Coordinate} from '../config'
+import type {Config,Coordinate,ProfileAnalysis} from '../config'
 import type {Area,MapApi,Tool} from './map/MapPanel'
 import type {DrawingControls} from './map/drawings'
 import type {Analysis,WindSector} from './environment'
@@ -12,6 +12,7 @@ import {isStale,type Weather} from '../services/sources'
 import {LocationContext} from './LocationContext'
 import {EnvironmentOverview} from './EnvironmentOverview'
 import type {EnvironmentGroupId,EnvironmentMarker} from './summarizeEnvironment'
+import {analysisModeLabels,defaultAnalysisRadius,withAnalysisRadius} from './incidents/profileAnalysis'
 export function ToolsPanel({location,address,tool,setTool,measurement,drawingControls,onDrawingChange,map,status,areas,openAreas,children}:{location:Coordinate|null;address:string;tool:Tool;
   setTool:(t:Tool)=>void;measurement:string;drawingControls:DrawingControls;onDrawingChange:(message:string)=>void;
   map:MapApi|null;status:(s:string)=>void;areas:Area[];openAreas:()=>void;children?:ReactNode}){
@@ -49,16 +50,17 @@ export function ToolsPanel({location,address,tool,setTool,measurement,drawingCon
     <button className="outline-wide" onClick={openAreas}>Indicatieve aandachtsgebieden ({areas.length})</button>
   </>
 }
-export function AnalysisPanel({location,address,config,analysis,busy,error,run,cancel,focus,showArea,expandedMapGroups,toggleMapGroup,weather,refreshWeather,weatherLoading,weatherError,researchArea,drawResearchArea,incidentSnapshot}:{location:Coordinate|null;address:string;config:Config;analysis:Analysis|null;
+export function AnalysisPanel({location,address,config,analysis,busy,error,run,cancel,focus,showArea,expandedMapGroups,toggleMapGroup,weather,refreshWeather,weatherLoading,weatherError,researchArea,drawResearchArea,incidentSnapshot,suggestion}:{location:Coordinate|null;address:string;config:Config;analysis:Analysis|null;
   busy:boolean;error:string;run:(m:number,sector?:WindSector,polygon?:SearchBoundary)=>void;cancel:()=>void;focus:(item:EnvironmentMarker)=>void;
   showArea:()=>void;expandedMapGroups:EnvironmentGroupId[];toggleMapGroup:(id:EnvironmentGroupId)=>void;
   researchArea:ResearchArea|null;drawResearchArea:()=>void;
+  suggestion?:ProfileAnalysis;
   incidentSnapshot?:{number:string;saved:boolean;full:boolean;writable:boolean;save:()=>void};
   weather:Weather|null;refreshWeather:()=>void;weatherLoading:boolean;weatherError:string}){
-  const [preset,setPreset]=useState(String(config.distances.includes(500)?500:config.distances[0]))
+  const [preset,setPreset]=useState(String(suggestion?.radius??defaultAnalysisRadius(config.distances)))
   const [custom,setCustom]=useState('500')
-  const [mode,setMode]=useState(researchArea?'polygon':'circle')
-  const [angle,setAngle]=useState(60)
+  const [mode,setMode]=useState(researchArea?'polygon':suggestion?.mode??'circle')
+  const [angle,setAngle]=useState(suggestion?.angle??60)
   const wind=weather&&!isStale(weather.current)?weather.current:null
   const usesWind=mode==='upwind'||mode==='downwind'
   if(!location)return <Notice>Plaats eerst een incidentlocatie met de zwevende knop op de kaart.</Notice>
@@ -70,12 +72,11 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
       else if(wind)run(radius,{mode:mode==='upwind'?'upwind':'downwind',direction:mode==='upwind'?wind.direction:downwind(wind.direction),angle,weatherAt:wind.at})
     }}>
       {mode!=='polygon'&&<Field label="Onderzoeksafstand"><select value={preset} onChange={e=>setPreset(e.target.value)}>
-        {config.distances.map((m,i)=><option key={i} value={m}>{displayDistance(m,config.units)}</option>)}<option value="other">Eigen afstand</option>
+        {withAnalysisRadius(config.distances,suggestion?.radius).map((m,i)=><option key={i} value={m}>{displayDistance(m,config.units)}</option>)}<option value="other">Eigen afstand</option>
       </select></Field>}
       {mode!=='polygon'&&preset==='other'&&<Field label="Afstand in meter"><input type="number" min="10" max="20000" required value={custom} onChange={e=>setCustom(e.target.value)}/></Field>}
       <Field label="Analysevorm"><select value={mode} onChange={e=>setMode(e.target.value)}>
-        <option value="circle">Rondom de locatie</option><option value="upwind">Herkomstsector · bovenwinds</option>
-        <option value="downwind">Verspreidingssector · benedenwinds</option>
+        {Object.entries(analysisModeLabels).map(([id,label])=><option key={id} value={id}>{label}</option>)}
         <option value="polygon">{researchArea?.label?'Geïmporteerd zoekgebied':'Zelfgetekend zoekgebied'}</option>
       </select></Field>
       {mode==='polygon'&&<>
