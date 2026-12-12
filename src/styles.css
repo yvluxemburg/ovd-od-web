@@ -69,6 +69,11 @@ h3{font-size:14px}h4{font-size:11px}
 .map-controls{position:absolute;z-index:2;right:16px;top:76px;display:grid;gap:8px}
 .map-controls button{width:44px;height:43px;padding:0;box-shadow:0 2px 6px #19313e20}
 .map-controls .compass{gap:0;flex-direction:column;font-size:10px}
+.aerial-divider{position:absolute;inset-block:0;width:2px;background:#fff;box-shadow:0 0 0 1px #132f43;pointer-events:none;z-index:1}
+.aerial-controls{position:absolute;top:66px;left:15px;z-index:2;width:min(330px,calc(100% - 85px));background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);padding:4px 10px 6px}
+.aerial-controls>div{display:flex;align-items:center;justify-content:space-between;font-size:13px}
+.aerial-controls input{width:100%;margin:0;min-height:36px;display:block}
+.aerial-controls small{display:block;color:var(--sub)}
 .compass svg{color:var(--link)}
 .zoom-group{display:grid;border-radius:8px;overflow:hidden;box-shadow:0 2px 6px #19313e28}
 .zoom-group button{border-radius:0;box-shadow:none}.zoom-group button:first-child{border-bottom:0}

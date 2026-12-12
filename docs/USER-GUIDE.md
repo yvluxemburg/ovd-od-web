@@ -100,3 +100,7 @@ Open **Beheer → Incidenttypen**, kies een type en vink **Eigen analysevoorstel
 Open in **Omgevingsanalyse** het onderdeel **Bronnen voor analyse kiezen** en vink **Zelf bronnen selecteren** aan. Kies bijvoorbeeld alleen de twee REV-bronnen. Je kunt maximaal acht geconfigureerde vectorbronnen en optioneel OpenStreetMap-voorzieningen kiezen. Bij een herkomstsector bovenwinds gebruikt de app de REV-bron voor risicovolle activiteiten.
 
 De keuze bepaalt welke bronnen de analyse bevraagt. Je bestaande kaartlagen blijven zichtbaar. Controleer in **Brondekking en beperkingen** de bevraagde en overgeslagen bronnen voordat je de resultaten gebruikt. De bronstatus gaat mee in CSV, GeoJSON en bronmomentopnamen.
+
+## Historische luchtfoto’s vergelijken
+
+Open **Kaarttools → Luchtfoto’s vergelijken**. Kies links en rechts een jaargang of de actuele luchtfoto en klik **Vergelijken op de kaart**. Verschuif **Scheidslijn luchtfoto’s** om meer van één jaargang te zien. Je kunt ondertussen zoomen, pannen en kaartobjecten raadplegen. Sluit de vergelijking met het kruisje op de kaart. **Kaartbeeld downloaden** onder Kaarttools neemt de geselecteerde jaargangen, scheidslijn en bronvermelding mee als beide beelden beschikbaar zijn.

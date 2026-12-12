@@ -7,6 +7,56 @@ test.beforeEach(async({page})=>{
   await page.goto('./')
   await expect(page.getByLabel('Interactieve kaart')).toBeVisible()
 })
+test('historische luchtfoto’s delen hetzelfde kaartbeeld en volgen de scheidslijn',async({page})=>{
+  test.setTimeout(60_000)
+  const fetched=new Set<string>()
+  await page.route(/luchtfotorgb\/wmts\/v1_0\/.*\.jpeg$/,route=>{
+    const url=new URL(route.request().url())
+    const layer=url.pathname.split('/')[5]
+    fetched.add(layer)
+    const fill=layer==='2016_ortho25'?'red':'blue'
+    return route.fulfill({contentType:'image/svg+xml',headers:{'access-control-allow-origin':'*'},
+      body:`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="${fill}"/></svg>`})
+  })
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.09, 5.20')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
+  await page.getByRole('button',{name:'Kaarttools',exact:true}).click()
+  await page.getByRole('button',{name:'Luchtfoto’s vergelijken',exact:true}).click()
+  await expect(page.getByRole('combobox',{name:'Luchtfoto links'})).toHaveValue('2016')
+  await page.getByRole('combobox',{name:'Luchtfoto rechts'}).selectOption('2024')
+  expect(fetched.size).toBe(0)
+  await page.getByRole('button',{name:'Vergelijken op de kaart',exact:true}).click()
+  await expect(page.getByRole('region',{name:'Luchtfotovergelijking',exact:true})).toContainText('Links 2016 · rechts 2024')
+  const slider=page.getByRole('slider',{name:'Scheidslijn luchtfoto’s'})
+  const pixels=()=>page.getByLabel('Interactieve kaart').evaluate(map=>{
+    const colors=(side:string)=>{
+      const canvas=map.querySelector<HTMLCanvasElement>('.aerial-'+side+' canvas')
+      if(!canvas)return null
+      const ctx=canvas.getContext('2d')
+      if(!ctx)return null
+      const transform=new DOMMatrix(canvas.style.transform).inverse()
+      return [.25,.75].map(fraction=>{
+        const {x,y}=transform.transformPoint(new DOMPoint(map.clientWidth*fraction,map.clientHeight/2))
+        return [...ctx.getImageData(Math.floor(x),Math.floor(y),1,1).data]
+      })
+    }
+    return [colors('left'),colors('right')]
+  })
+  await expect.poll(pixels,{timeout:15000}).toEqual([[[255,0,0,255],[0,0,0,0]],[[0,0,0,0],[0,0,255,255]]])
+  expect([...fetched].sort()).toEqual(['2016_ortho25','2024_ortho25'])
+  await slider.press('End')
+  await expect(slider).toHaveValue('95')
+  await expect.poll(pixels).toEqual([[[255,0,0,255],[255,0,0,255]],[[0,0,0,0],[0,0,0,0]]])
+  await expect(page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})).toHaveAttribute('title',/52\.09000, 5\.20000/)
+  await page.getByRole('button',{name:'Kaarttools',exact:true}).click()
+  const exportEvent=page.waitForEvent('download')
+  await page.getByRole('button',{name:'Kaartbeeld downloaden',exact:true}).click()
+  expect((await exportEvent).suggestedFilename()).toBe('ovd-od-kaart.png')
+  await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
+  await page.getByRole('button',{name:'Luchtfotovergelijking sluiten',exact:true}).click()
+  await expect(page.locator('.aerial-left canvas,.aerial-right canvas')).toHaveCount(0)
+})
 test('omgevingsanalyse vraagt alleen gekozen bronnen op en exporteert overgeslagen bronnen apart',async({page})=>{
   const received:string[]=[]
   const config={...defaults,layers:defaults.layers.map(layer=>({...layer,active:false}))}
