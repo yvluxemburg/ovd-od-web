@@ -7,7 +7,7 @@ import {getArea} from 'ol/sphere'
 import type {Coordinate} from '../config'
 import {displayDistance,distance,ring} from './geometry'
 
-export type ResearchArea={radius:number;outline:Coordinate[]}
+export type ResearchArea={radius:number;outline:Coordinate[];label?:string}
 export const polygonSize=(outline:Coordinate[])=>getArea(new Polygon([outline]),{projection:'EPSG:4326'})
 export const polygonGeometry=(outline:number[][])=>({type:'Polygon' as const,coordinates:[outline]})
 const same=(a:Coordinate,b:Coordinate)=>a[0]===b[0]&&a[1]===b[1]
@@ -21,7 +21,7 @@ export function hasCrossingOutline(outline:number[][]){
 
 export function readResearchArea(input:unknown,center:Coordinate):ResearchArea{
   if(!Array.isArray(input)||input.length<4||input.length>81||!input.every(validPoint)||!same(input[0],input[input.length-1])){
-    throw Error('Teken een gesloten zoekgebied met 3 tot 80 hoekpunten.')
+    throw Error('Gebruik een gesloten zoekgebied met 3 tot 80 hoekpunten.')
   }
   const outline:Coordinate[]=input.map(([lon,lat])=>[lon,lat])
   const vertices=outline.slice(0,-1)
@@ -30,9 +30,9 @@ export function readResearchArea(input:unknown,center:Coordinate):ResearchArea{
   if(!Number.isFinite(radius)||radius>20000||Math.max(...longitudes)-Math.min(...longitudes)>180){
     throw Error('Het zoekgebied moet binnen 20 km van de incidentlocatie liggen.')
   }
-  if(new Set(vertices.map(point=>point.join(','))).size!==vertices.length)throw Error('Teken ieder hoekpunt één keer.')
+  if(new Set(vertices.map(point=>point.join(','))).size!==vertices.length)throw Error('Een hoekpunt mag maar één keer voorkomen.')
   if(hasCrossingOutline(outline)){
-    throw Error('De lijnen van het zoekgebied kruisen elkaar. Teken een nieuw zoekgebied.')
+    throw Error('De lijnen van het zoekgebied kruisen elkaar. Kies of teken een ander zoekgebied.')
   }
   if(polygonSize(outline)<1)throw Error('Het zoekgebied heeft geen bruikbare oppervlakte.')
   return {radius,outline}

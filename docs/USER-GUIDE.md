@@ -65,3 +65,9 @@ Met **Exporteer als GeoJSON** download je de geometrie en eenvoudige attributen 
 Open **Kaartlagen → Operationele kaartprofielen → Vorige kaartinstellingen herstellen**. Daarmee keer je terug naar de achtergrondkaart, laagvolgorde, zichtbaarheid en transparantie van vóór het eerste toegepaste profiel. Opeenvolgende kaart-, incident- en klachtprofielen delen dit herstelpunt. Het blijft na herladen beschikbaar, ook offline.
 
 Kies **Huidige kaartinstellingen behouden** om met de huidige kaart verder te gaan en het herstelpunt af te sluiten. Favorieten, dossiers en laaggegevens zoals namen en bron-URL’s worden apart beheerd. Nieuw toegevoegde lagen blijven in de bibliotheek. Een verwijderde laag komt bij herstel niet terug.
+
+### Geïmporteerd vlak als zoekgebied gebruiken
+
+Zet de incidentlocatie vast en open een GeoJSON- of KML-bestand met een vlak onder **Kaarttools → Lokale kaartbestanden**. Kies bij meerdere vlakken het gewenste object en tik op **Gebruik als zoekgebied**. De app toont het gekozen vlak en de naam in **Omgevingsanalyse**. Start daar de analyse met **Omgeving analyseren**.
+
+Het vlak moet gesloten zijn, mag geen gaten hebben en moet met maximaal tachtig hoekpunten binnen 20 km van het incident liggen. De GeoJSON-uitvoer bevat de gekozen grens en de resultaten. Afstanden worden bepaald vanaf de vaste incidentlocatie.

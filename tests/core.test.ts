@@ -19,6 +19,7 @@ import {analysisOutline,pointInResearchArea,polygonGeometry,readResearchArea} fr
 import {createLayer,geojson} from '../src/features/map/layers'
 import {DrawingHistory,exportDrawing,validDrawing} from '../src/features/map/drawings'
 import {parseLocalMapFile} from '../src/features/map/localFiles'
+import {fileSearchAreas} from '../src/features/map/fileSearchAreas'
 import {activateMapProfile,finishMapProfile,informationLayerLimit,readMapProfileRestore} from '../src/features/map/mapProfiles'
 import {isStale} from '../src/services/sources'
 import {airFreshness,latestAirMeasurement} from '../src/services/air'
@@ -90,6 +91,20 @@ describe('lokale kaartbestanden',()=>{
     const point={type:'Feature',geometry:{type:'Point',coordinates:[5,52]}}
     const collection={type:'FeatureCollection',features:Array.from({length:2001},()=>point)}
     expect(()=>parseLocalMapFile('kaart.geojson',JSON.stringify(collection))).toThrow('meer dan 2.000 objecten')
+  })
+  it('neemt zelfstandige vlakken over en laat gaten of samengestelde vlakken intact in het bestand',()=>{
+    const ring=[[5.12,52.09,2],[5.13,52.09,2],[5.12,52.1,2],[5.12,52.09,2]]
+    const hole=[[5.121,52.092,2],[5.123,52.092,2],[5.121,52.093,2],[5.121,52.092,2]]
+    const shape=(type:string,coordinates:unknown,name:string)=>({type:'Feature',properties:{name},geometry:{type,coordinates}})
+    const file=parseLocalMapFile('Oefengebied.geojson',JSON.stringify({type:'FeatureCollection',features:[
+      shape('Polygon',[ring],'Individueel'),shape('Polygon',[ring,hole],'Met gat'),
+      shape('MultiPolygon',[[ring],[hole]],'Meerdere delen'),shape('MultiPolygon',[[ring]],'Eén deel'),
+    ]}))
+    const choices=fileSearchAreas(file.data)
+    expect(choices.areas.map(area=>area.name)).toEqual(['Individueel','Eén deel'])
+    expect(choices.hasComplexAreas).toBe(true)
+    expect(choices.areas[0].ring).toEqual(ring)
+    expect(file.data.features).toHaveLength(4)
   })
 })
 
