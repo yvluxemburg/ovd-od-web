@@ -316,6 +316,7 @@ test('geïmporteerd zoekgebied bepaalt de resultaten en exportgrens rond de vast
     const feature=(naam:string,coordinates:number[])=>({type:'Feature',properties:{naam},geometry:{type:'Point',coordinates}})
     return route.fulfill({json:{type:'FeatureCollection',features:[
       feature('Oefenpunt binnen begrenzing',[5.121,52.092]),feature('Oefenpunt buiten begrenzing',[5.129,52.098]),
+      feature('Oefenpunt in gat',[5.1225,52.0925]),feature('Oefenpunt in tweede deel',[5.141,52.092]),
     ]}})
   })
   await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.092, 5.121')
@@ -325,9 +326,12 @@ test('geïmporteerd zoekgebied bepaalt de resultaten en exportgrens rond de vast
   const details=page.locator('details.local-map-files')
   await details.locator('summary').click()
   const outline=[[5.12,52.09],[5.13,52.09],[5.12,52.10],[5.12,52.09]]
+  const hole=[[5.122,52.092],[5.124,52.092],[5.122,52.094],[5.122,52.092]]
+  const other=[[5.14,52.09],[5.15,52.09],[5.14,52.10],[5.14,52.09]]
+  const geometry={type:'MultiPolygon',coordinates:[[outline,hole],[other]]}
   const polygon=(name:string,coordinates:number[][])=>({type:'Feature',properties:{name},geometry:{type:'Polygon',coordinates:[coordinates]}})
   const data={type:'FeatureCollection',features:[
-    polygon('Te ver weg',[[6,53],[6.01,53],[6,53.01],[6,53]]),polygon('Onderzoeksvak',outline),
+    polygon('Te ver weg',[[6,53],[6.01,53],[6,53.01],[6,53]]),{type:'Feature',properties:{name:'Onderzoeksvak'},geometry},
   ]}
   await details.getByLabel('Kies GeoJSON, KML of GPX').evaluate((element,content)=>{
     const field=element as HTMLInputElement
@@ -348,8 +352,11 @@ test('geïmporteerd zoekgebied bepaalt de resultaten en exportgrens rond de vast
   const event=page.waitForEvent('download')
   await page.getByRole('button',{name:'GeoJSON',exact:true}).click()
   const result=JSON.parse(await downloadedText(await event))
-  expect(result.features[0]).toMatchObject({geometry:{type:'Polygon',coordinates:[outline]},properties:{distanceFrom:[5.121,52.092]}})
-  expect(result.features.map((feature:{properties:{name?:string}})=>feature.properties.name)).not.toContain('Oefenpunt buiten begrenzing')
+  expect(result.features[0]).toMatchObject({geometry,properties:{distanceFrom:[5.121,52.092]}})
+  const names=result.features.map((feature:{properties:{name?:string}})=>feature.properties.name)
+  expect(names).not.toContain('Oefenpunt in gat')
+  expect(names).not.toContain('Oefenpunt buiten begrenzing')
+  expect(names).toContain('Oefenpunt in tweede deel')
   await expect(page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})).toHaveAttribute('title',/52\.09200, 5\.12100/)
 })
 test('getekend zoekgebied selecteert binnen de grens en bewaart de grens in een bronmomentopname',async({page},testInfo)=>{

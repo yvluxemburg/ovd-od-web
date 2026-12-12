@@ -15,7 +15,7 @@ import {moveIncident,searchIncidents} from '../src/features/incidents/incidentAr
 import {createIncidentRecord,newIncidentDraft} from '../src/features/incidents/incidentDraft'
 import type {Incident,LocalData} from '../src/storage'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
-import {analysisOutline,pointInResearchArea,polygonGeometry,readResearchArea} from '../src/features/researchArea'
+import {analysisOutline,boundaryGeometry,boundarySize,pointInResearchArea,polygonGeometry,readResearchArea,readSearchBoundary} from '../src/features/researchArea'
 import {createLayer,geojson} from '../src/features/map/layers'
 import {DrawingHistory,exportDrawing,validDrawing} from '../src/features/map/drawings'
 import {parseLocalMapFile} from '../src/features/map/localFiles'
@@ -92,7 +92,7 @@ describe('lokale kaartbestanden',()=>{
     const collection={type:'FeatureCollection',features:Array.from({length:2001},()=>point)}
     expect(()=>parseLocalMapFile('kaart.geojson',JSON.stringify(collection))).toThrow('meer dan 2.000 objecten')
   })
-  it('neemt zelfstandige vlakken over en laat gaten of samengestelde vlakken intact in het bestand',()=>{
+  it('behoudt alle vlakken en gaten als mogelijke zoekgrens',()=>{
     const ring=[[5.12,52.09,2],[5.13,52.09,2],[5.12,52.1,2],[5.12,52.09,2]]
     const hole=[[5.121,52.092,2],[5.123,52.092,2],[5.121,52.093,2],[5.121,52.092,2]]
     const shape=(type:string,coordinates:unknown,name:string)=>({type:'Feature',properties:{name},geometry:{type,coordinates}})
@@ -101,10 +101,23 @@ describe('lokale kaartbestanden',()=>{
       shape('MultiPolygon',[[ring],[hole]],'Meerdere delen'),shape('MultiPolygon',[[ring]],'Eén deel'),
     ]}))
     const choices=fileSearchAreas(file.data)
-    expect(choices.areas.map(area=>area.name)).toEqual(['Individueel','Eén deel'])
-    expect(choices.hasComplexAreas).toBe(true)
-    expect(choices.areas[0].ring).toEqual(ring)
+    expect(choices.areas.map(area=>area.name)).toEqual(['Individueel','Met gat','Meerdere delen','Eén deel'])
+    expect(choices.hasComplexAreas).toBe(false)
+    expect(choices.areas[1].shape).toEqual({type:'Polygon',coordinates:[ring,hole]})
     expect(file.data.features).toHaveLength(4)
+  })
+  it('valideert gaten en losse delen en berekent de netto oppervlakte',()=>{
+    const center:[number,number]=[5.12,52.09]
+    const shell=[[5.12,52.09],[5.13,52.09],[5.12,52.10],[5.12,52.09]]
+    const hole=[[5.122,52.092],[5.124,52.092],[5.122,52.094],[5.122,52.092]]
+    const other=[[5.14,52.09],[5.15,52.09],[5.14,52.10],[5.14,52.09]]
+    const shape={type:'MultiPolygon',coordinates:[[shell,hole],[other]]}
+    const area=readSearchBoundary(shape,center)
+    expect(boundaryGeometry(area.outline)).toEqual(shape)
+    const perimeter=readSearchBoundary({type:'MultiPolygon',coordinates:[[shell],[other]]},center)
+    expect(boundarySize(area.outline)).toBeLessThan(boundarySize(perimeter.outline))
+    expect(()=>readSearchBoundary({type:'Polygon',coordinates:[shell,other]},center)).toThrow('Gaten')
+    expect(()=>readSearchBoundary({type:'MultiPolygon',coordinates:[[shell],[hole]]},center)).toThrow('gescheiden')
   })
 })
 
@@ -243,7 +256,7 @@ describe('incidentwerkruimte',()=>{
     const area=readResearchArea([[5.119,52.088],[5.119,52.092],[5.124,52.088],[5.119,52.088]],legacy.location)
     const analysis:Analysis={center:legacy.location,radius:area.radius,polygon:area.outline,at,results:[],coverage:[]}
     const snapshot=createSnapshot(legacy,{id:'polygoon',at,label:'Testvlak',config:defaults,weather:null,analysis})
-    analysis.polygon![1]=[5.2,52.1]
+    area.outline[1]=[5.2,52.1]
     const saved=recordSnapshot(legacy,snapshot,'log-polygoon')
     expect(validSnapshot(snapshot)).toBe(true)
     expect(snapshotGeo(snapshot).features[1].geometry).toEqual({type:'Polygon',coordinates:[[
@@ -255,6 +268,18 @@ describe('incidentwerkruimte',()=>{
     const accurate={...analysis,polygon:snapshot.analysis!.polygon}
     expect(reportRows(defaults,saved,null,accurate)).toContainEqual(['Onderzoeksgebied','Getekend zoekgebied'])
     expect(reportGeo(saved,accurate).features[1]).toMatchObject({properties:{kind:'Onderzoeksgebied',distanceFrom:legacy.location}})
+  })
+  it('bewaart de volledige samengestelde grens in een geëxporteerde momentopname en herstelt die uit een back-up',()=>{
+    const shell=[[5.119,52.088],[5.125,52.088],[5.119,52.094],[5.119,52.088]]
+    const hole=[[5.120,52.089],[5.122,52.089],[5.120,52.091],[5.120,52.089]]
+    const other=[[5.130,52.088],[5.133,52.088],[5.130,52.092],[5.130,52.088]]
+    const area=readSearchBoundary({type:'MultiPolygon',coordinates:[[shell,hole],[other]]},legacy.location)
+    const analysis:Analysis={center:legacy.location,radius:area.radius,polygon:area.outline,at,results:[],coverage:[]}
+    const snapshot=createSnapshot(legacy,{id:'samengesteld',at,label:'Testvlak',config:defaults,weather:null,analysis})
+    const saved=recordSnapshot(legacy,snapshot,'log-samengesteld')
+    const restored=parseBackup(makeBackup({config:defaults,incidents:[saved],complaints:[]}))
+    const restoredSnapshot=restored.incidents[0].snapshots![0]
+    expect(snapshotGeo(restoredSnapshot).features[1].geometry).toEqual({type:'MultiPolygon',coordinates:[[shell,hole],[other]]})
   })
   it('gebruikt bij een sjabloon uitsluitend het beschikbare type en maakt een leeg nieuw dossier',()=>{
     const source:Incident={...legacy,type:'incident-3',status:'Afgesloten',closed:sampleTime,archivedAt:sampleTime,

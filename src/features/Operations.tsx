@@ -5,7 +5,7 @@ import type {Config,Coordinate} from '../config'
 import type {Area,MapApi,Tool} from './map/MapPanel'
 import type {DrawingControls} from './map/drawings'
 import type {Analysis,WindSector} from './environment'
-import {describeAnalysisArea,type ResearchArea} from './researchArea'
+import {describeAnalysisArea,type ResearchArea,type SearchBoundary} from './researchArea'
 import {coordinateLabel,displayDistance,downwind,toRD} from './geometry'
 import {analysisFeatures,asCsv,asJson,clickDownload,dateTime,resultRows} from './reports'
 import {isStale,type Weather} from '../services/sources'
@@ -50,7 +50,7 @@ export function ToolsPanel({location,address,tool,setTool,measurement,drawingCon
   </>
 }
 export function AnalysisPanel({location,address,config,analysis,busy,error,run,cancel,focus,showArea,expandedMapGroups,toggleMapGroup,weather,refreshWeather,weatherLoading,weatherError,researchArea,drawResearchArea}:{location:Coordinate|null;address:string;config:Config;analysis:Analysis|null;
-  busy:boolean;error:string;run:(m:number,sector?:WindSector,polygon?:Coordinate[])=>void;cancel:()=>void;focus:(item:EnvironmentMarker)=>void;
+  busy:boolean;error:string;run:(m:number,sector?:WindSector,polygon?:SearchBoundary)=>void;cancel:()=>void;focus:(item:EnvironmentMarker)=>void;
   showArea:()=>void;expandedMapGroups:EnvironmentGroupId[];toggleMapGroup:(id:EnvironmentGroupId)=>void;
   researchArea:ResearchArea|null;drawResearchArea:()=>void;
   weather:Weather|null;refreshWeather:()=>void;weatherLoading:boolean;weatherError:string}){

@@ -4,6 +4,7 @@ import {json,query} from '../services/network'
 import {recordSource} from '../services/sourceStatus'
 import type {Coverage,Result} from './environment'
 import {distance} from './geometry'
+import type {AreaGeometry} from './researchArea'
 
 const facilityGroups={
   schools:'School',
@@ -23,11 +24,11 @@ function category(tags:Record<string,string>):Facility|undefined{
 }
 const facilityType=new Map(Object.entries({hospital:'Ziekenhuis',clinic:'Kliniek',nursing_home:'Verpleeghuis',assisted_living:'Woonzorglocatie',kindergarten:'Peuter- of kleuteropvang'}))
 
-export async function queryPublicFacilities(center:Coordinate,radius:number,polygon:number[][],signal:AbortSignal,custom=false){
+export async function queryPublicFacilities(center:Coordinate,radius:number,area:AreaGeometry,bounds:number[],signal:AbortSignal,custom=false){
   if(radius>5000)return {results:[],coverage:errorCoverage('OSM-voorzieningen worden bevraagd tot 5 km van de incidentlocatie.')}
-  const xs=polygon.map(p=>p[0]),ys=polygon.map(p=>p[1])
-  const bbox=[Math.floor(Math.min(...ys)*100)/100,Math.floor(Math.min(...xs)*100)/100,
-    Math.ceil(Math.max(...ys)*100)/100,Math.ceil(Math.max(...xs)*100)/100].join(',')
+  const [west,south,east,north]=bounds
+  const bbox=[Math.floor(south*100)/100,Math.floor(west*100)/100,
+    Math.ceil(north*100)/100,Math.ceil(east*100)/100].join(',')
   const data='[out:json][timeout:6];nwr["amenity"~"^(school|childcare|kindergarten|hospital|clinic|nursing_home|social_facility)$"]('+bbox+');out center 401;'
   const startedAt=Date.now()
   try{
@@ -40,7 +41,6 @@ export async function queryPublicFacilities(center:Coordinate,radius:number,poly
     const updated=typeof stamp==='string'&&Number.isFinite(Date.parse(stamp))?stamp:undefined
     const results:Result[]=[]
     const seen=new Set<string>()
-    const area={type:'Polygon' as const,coordinates:[polygon]}
     for(const entry of reply.elements.slice(0,400)){
       const tags=entry.tags??{}
       const layerId=category(tags)

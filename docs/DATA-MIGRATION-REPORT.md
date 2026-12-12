@@ -17,3 +17,7 @@ DEV.5 gebruikt een optionele ISO-tijdstempel om een dossier in het archief te pl
 DEV.6 gebruikt het bestaande incidentformaat en typeprofielregister. Het registratieconcept blijft lokaal in de appsessie. Het nieuwe dossier krijgt eigen identificatie, locatie, status en lege registraties. De databaseversie blijft 1 en de rollbackindicator blijft 5.
 
 DEV.7 voegt een optionele getekende grens toe aan een bewaarde omgevingsanalyse. De import valideert de grens, incidentlocatie en bijbehorende opvraagafstand. Bestaande cirkels en sectoren blijven leesbaar. De databaseversie blijft 1. De rollbackindicator gaat naar 6, zodat een oudere build de getekende grens bij export niet als cirkel weergeeft.
+
+## Samengestelde zoekgebieden in DEV.15
+
+De bestaande IndexedDB-structuur blijft leesbaar. Oudere momentopnamen houden hun bestaande rij hoekpunten. Samengestelde grenzen worden als Polygon of MultiPolygon in momentopnamen en back-ups opgeslagen. De markering voor rollbackcompatibiliteit is daarom verhoogd naar 7, zodat een oudere release die deze geometrieën niet kan lezen niet automatisch wordt teruggezet.
