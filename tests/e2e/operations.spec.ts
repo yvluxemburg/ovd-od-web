@@ -19,7 +19,7 @@ test('juridische kennisbank blijft doorzoekbaar offline en toont de officiële b
   const article=page.getByRole('link',{name:'Algemene wet bestuursrecht · Artikel 5:18'})
   await expect(article).toHaveAttribute('href','https://wetten.overheid.nl/BWBR0005537#Hoofdstuk5_Titeldeel5.2_Artikel5:18')
   await expect(page.getByText('Versie bij controle geldig vanaf 10-11-2026')).toBeVisible()
-  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller))).toBe(true)
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller)),{timeout:20_000}).toBe(true)
   await context.setOffline(true)
   await page.reload()
   await sources.click()

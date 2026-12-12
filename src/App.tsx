@@ -1,5 +1,5 @@
 import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe2,Layers3,MapPin,MapPinPlus,Pause,Play,Radio,ScanLine,Settings2,ShieldCheck,Wind,X} from 'lucide-react'
-import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
+import {lazy,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
 import {boundingExtent} from 'ol/extent'
 import {buildInfo} from './environment'
 import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type Profile} from './config'
@@ -23,7 +23,6 @@ import {BackupPanel} from './features/settings/BackupPanel'
 import {combineBackup} from './features/settings/backup'
 import {WeatherPanel,WindScale,windSpeed} from './features/weather/WeatherPanel'
 import {SourceStatusPanel} from './features/SourceStatusPanel'
-import {LegalKnowledgePanel} from './features/legal/LegalKnowledgePanel'
 import {fetchWindGrid,type WindGrid} from './features/weather/windField'
 import {AirPanel} from './features/AirPanel'
 import {WaterPanel} from './features/WaterPanel'
@@ -54,6 +53,7 @@ const nav=[
 ] as const
 type Tab=typeof nav[number][0]|'legal'
 const initial:LocalData={config:defaults,incidents:[],complaints:[]}
+const LegalKnowledgePanel=lazy(()=>import('./features/legal/LegalKnowledgePanel'))
 const equal=(a:Coordinate|null|undefined,b:Coordinate|null|undefined)=>!!a&&!!b&&a[0]===b[0]&&a[1]===b[1]
 export default function App(){
   const [data,setData]=useState(initial)
@@ -686,7 +686,9 @@ export default function App(){
             {resources.map(([label,url])=><a className="source-row" key={url} href={url} target="_blank" rel="noreferrer"><BookOpen size={16}/>{label}</a>)}
             <button onClick={openP2000}>Open openbare P2000-meldingen</button>
             <p className="help">AIS en ADS-B zijn beschikbaar als externe informatievoorziening voor zover gekoppeld.</p></>}
-          {tab==='legal'&&<LegalKnowledgePanel offline={offline} now={clock} back={()=>openTab('sources')}/>}
+          {tab==='legal'&&<Suspense fallback={<p role="status">Kennisbank laden…</p>}>
+            <LegalKnowledgePanel offline={offline} now={clock} back={()=>openTab('sources')}/>
+          </Suspense>}
           {tab==='settings'&&<>
             {storageReadFailed&&<Notice>De bestaande browseropslag kon niet worden gelezen. Wijzigingen worden niet opgeslagen.</Notice>}
             <SettingsPanel key={settingsRevision} config={cfg} map={mapApi} offlineReady={offlineReady} writable={!storageReadFailed} save={(config,replaced)=>{

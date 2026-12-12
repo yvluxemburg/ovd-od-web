@@ -5,7 +5,7 @@ import {findLegalTopics,legalCategories,legalLink,legalReviewStatus} from './kno
 
 const date=(value:string)=>value.split('-').reverse().join('-')
 
-export function LegalKnowledgePanel({offline,now,back}:{offline:boolean;now:number;back:()=>void}){
+export default function LegalKnowledgePanel({offline,now,back}:{offline:boolean;now:number;back:()=>void}){
   const [query,setQuery]=useState('')
   const [category,setCategory]=useState('')
   const results=findLegalTopics(query,category)
