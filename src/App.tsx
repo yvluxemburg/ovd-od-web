@@ -2,6 +2,7 @@ import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe
 import {lazy,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
 import {boundingExtent} from 'ol/extent'
 import {buildInfo} from './environment'
+import {usePwaStatus} from './features/pwaStatus'
 import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type Profile,type ProfileAnalysis} from './config'
 import {Field,Empty,Notice,ActionRow} from './components/common'
 import {MapPanel,type Area,type MapApi,type Tool} from './features/map/MapPanel'
@@ -73,7 +74,7 @@ export default function App(){
   const [storageFailed,setStorageFailed]=useState(false)
   const [storageReadFailed,setStorageReadFailed]=useState(false)
   const [settingsRevision,setSettingsRevision]=useState(0)
-  const [offlineReady,setOfflineReady]=useState(false)
+  const pwa=usePwaStatus()
   const [offline,setOffline]=useState(!navigator.onLine)
   const transit=useTransit(offline)
   const [p2000Enabled,setP2000Enabled]=useState(false)
@@ -194,10 +195,6 @@ export default function App(){
     const media=matchMedia('(prefers-color-scheme: dark)')
     const theme=()=>setSystemDark(media.matches)
     window.addEventListener('online',check);window.addEventListener('offline',check);media.addEventListener('change',theme)
-    if(import.meta.env.PROD&&'serviceWorker' in navigator){
-      void navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready)
-        .then(()=>{if(mounted)setOfflineReady(true)}).catch(()=>{if(mounted)setStatus('Offline-installatie is mislukt.')})
-    }
     const timer=setInterval(()=>setClock(Date.now()),30_000)
     return ()=>{mounted=false;clearInterval(timer);window.removeEventListener('online',check);window.removeEventListener('offline',check);media.removeEventListener('change',theme);weatherJob.current?.abort();analysisJob.current?.abort();p2000Job.current?.request.abort()}
   },[])
@@ -560,7 +557,7 @@ export default function App(){
     printReport(report,cfg,active,image,reportWeather,reportAnalysis)
   }
   const drawing=(t:Tool)=>{setTool(t);setPlacingIncident(false);setMeasurement('');if(t&&matchMedia('(max-width: 929px)').matches)setOpen(false)}
-  return <div className={'app '+(dark?'dark':'')} style={{'--accent':cfg.primary,'--header':cfg.secondary} as CSSProperties}>
+  return <div className={'app '+(dark?'dark ':'')+(pwa.waiting?'update-waiting':'')} style={{'--accent':cfg.primary,'--header':cfg.secondary} as CSSProperties}>
     <header className="topbar">
       <button className="brand" onClick={()=>{setOpen(false);setPlacingIncident(false);mapApi?.go(cfg.center,cfg.zoom)}} aria-label="Naar de overzichtskaart">
         {cfg.logo?<img src={cfg.logo} alt=""/>:<span className="brandmark"><Compass size={24}/></span>}
@@ -581,6 +578,7 @@ export default function App(){
         <span className={'connection '+(offline?'offline':'')}><i/>{offline?'Offline':'Online'}</span>
       </div>
     </header>
+    {pwa.waiting&&<div className="pwa-update" role="status"><strong>Update staat klaar.</strong> Rond je werk af en sluit alle vensters van {buildInfo.name}. Open de app daarna opnieuw.</div>}
     <div className="workspace">
       <nav className="rail" aria-label="Hoofdnavigatie">
         {nav.map(([id,label,Icon])=><button key={id} title={label} aria-label={label} aria-pressed={open&&id===tab}
@@ -800,7 +798,8 @@ export default function App(){
           </Suspense>}
           {tab==='settings'&&<>
             {storageReadFailed&&<Notice>De bestaande browseropslag kon niet worden gelezen. Wijzigingen worden niet opgeslagen.</Notice>}
-            <SettingsPanel key={settingsRevision} config={cfg} map={mapApi} offlineReady={offlineReady} writable={!storageReadFailed} save={(config,replaced)=>{
+            {pwa.failed&&<Notice>Offline-installatie is mislukt. Open de app opnieuw zodra er verbinding is.</Notice>}
+            <SettingsPanel key={settingsRevision} config={cfg} map={mapApi} offlineReady={pwa.ready} writable={!storageReadFailed} save={(config,replaced)=>{
             if(!equal(config.center,cfg.center)||config.zoom!==cfg.zoom)mapApi?.go(config.center,config.zoom)
             update(updateCatalog(config),replaced)
           }} erase={clearLocal}/>

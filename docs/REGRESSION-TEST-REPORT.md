@@ -76,3 +76,8 @@ De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie va
 
 - De browserproef controleert resultaten in twee losse deelvlakken, uitsluiting van treffers in een gat en buiten de grens, en behoud van de exacte MultiPolygon-geometrie in GeoJSON.
 - Unitproeven controleren vormvalidatie, netto oppervlakte en herstel van de geometrie uit een back-up van een bronmomentopname.
+
+## 3.0.0-dev.26
+
+- De lokale vrijgaveproef met Chromium gebruikt twee afzonderlijk gebouwde productieartifacts en een DEV-build. Een bewust onbereikbaar applicatiebestand houdt de vorige versie actief. Na een geslaagde installatie blijft een uitgesteld paneel in het oude venster offline werken, totdat het laatste productievenster sluit.
+- Na update en lokaal terugzetten blijven het synthetische incident, de omschrijving en de logboekregel beschikbaar. DEV en PROD behouden hun eigen caches. De incompatibele terugzetproef wordt door de releasevalidator geblokkeerd.
