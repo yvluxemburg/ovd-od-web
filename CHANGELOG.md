@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.19
+
+- Voeg een offline doorzoekbare juridische kennisbank toe bij Informatiebronnen. De vindwijzer bevat uitsluitend officiële links naar wetgeving, het Informatiepunt Leefomgeving, het Omgevingsloket en de Rijksoverheid.
+
 ## 3.0.0-dev.18
 
 - Bewaar openbare bronkenmerken van een gekozen kaartobject direct bij een actief testincident. De app voegt een logboekregel toe en neemt de selectie op in rapportages, GeoJSON en lokale back-ups.

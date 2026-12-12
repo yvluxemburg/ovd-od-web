@@ -1,0 +1,565 @@
+{
+  "sources": {
+    "ow": {
+      "label": "Omgevingswet",
+      "publisher": "Wetten.overheid.nl",
+      "url": "https://wetten.overheid.nl/BWBR0037885",
+      "verifiedOn": "2026-12-12",
+      "versionFrom": "2026-07-01"
+    },
+    "bal": {
+      "label": "Besluit activiteiten leefomgeving",
+      "publisher": "Wetten.overheid.nl",
+      "url": "https://wetten.overheid.nl/BWBR0041330",
+      "verifiedOn": "2026-12-12",
+      "versionFrom": "2026-11-20"
+    },
+    "bkl": {
+      "label": "Besluit kwaliteit leefomgeving",
+      "publisher": "Wetten.overheid.nl",
+      "url": "https://wetten.overheid.nl/BWBR0041313",
+      "verifiedOn": "2026-12-12",
+      "versionFrom": "2026-10-01"
+    },
+    "ob": {
+      "label": "Omgevingsbesluit",
+      "publisher": "Wetten.overheid.nl",
+      "url": "https://wetten.overheid.nl/BWBR0041278",
+      "verifiedOn": "2026-12-12",
+      "versionFrom": "2026-10-01"
+    },
+    "awb": {
+      "label": "Algemene wet bestuursrecht",
+      "publisher": "Wetten.overheid.nl",
+      "url": "https://wetten.overheid.nl/BWBR0005537",
+      "verifiedOn": "2026-12-12",
+      "versionFrom": "2026-11-10"
+    },
+    "wed": {
+      "label": "Wet op de economische delicten",
+      "publisher": "Wetten.overheid.nl",
+      "url": "https://wetten.overheid.nl/BWBR0002063",
+      "verifiedOn": "2026-12-12",
+      "versionFrom": "2026-11-10"
+    },
+    "sr": {
+      "label": "Wetboek van Strafrecht",
+      "publisher": "Wetten.overheid.nl",
+      "url": "https://wetten.overheid.nl/BWBR0001854",
+      "verifiedOn": "2026-12-12",
+      "versionFrom": "2026-07-01"
+    },
+    "sv": {
+      "label": "Wetboek van Strafvordering",
+      "publisher": "Wetten.overheid.nl",
+      "url": "https://wetten.overheid.nl/BWBR0001903",
+      "verifiedOn": "2026-12-12",
+      "versionFrom": "2026-07-01"
+    },
+    "wvr": {
+      "label": "Wet veiligheidsregio’s",
+      "publisher": "Wetten.overheid.nl",
+      "url": "https://wetten.overheid.nl/BWBR0027466",
+      "verifiedOn": "2026-12-12",
+      "versionFrom": "2026-06-12"
+    },
+    "event-info": {
+      "label": "Ongewoon voorval",
+      "publisher": "Informatiepunt Leefomgeving",
+      "url": "https://iplo.nl/regelgeving/instrumenten/ongewoon-voorval/",
+      "verifiedOn": "2026-12-12"
+    },
+    "care-info": {
+      "label": "Specifieke zorgplicht bij milieubelastende activiteiten",
+      "publisher": "Informatiepunt Leefomgeving",
+      "url": "https://iplo.nl/regelgeving/regels-voor-activiteiten/toelichting-milieubelastende-activiteiten/rijksregels-mba/specifieke-zorgplicht-milieubelastende-activiteit/inhoud-specifieke-zorgplicht/",
+      "verifiedOn": "2026-12-12"
+    },
+    "enforcement-info": {
+      "label": "Handhaving onder de Omgevingswet",
+      "publisher": "Informatiepunt Leefomgeving",
+      "url": "https://iplo.nl/regelgeving/instrumenten/vergunningverlening-toezicht-handhaving/handhaving-omgevingswet/",
+      "verifiedOn": "2026-12-12"
+    },
+    "lhso": {
+      "label": "Landelijke Handhavingsstrategie Omgevingsrecht",
+      "publisher": "Informatiepunt Leefomgeving",
+      "url": "https://iplo.nl/regelgeving/instrumenten/vergunningverlening-toezicht-handhaving/landelijke-handhavingsstrategie-omgevingsrecht/",
+      "verifiedOn": "2026-12-12"
+    },
+    "pgs": {
+      "label": "Toelichting op PGS 15 voor verpakte gevaarlijke stoffen",
+      "publisher": "Informatiepunt Leefomgeving",
+      "url": "https://iplo.nl/thema/externe-veiligheid/publicatiereeks-gevaarlijke-stoffen-pgs/handleiding-publicatiereeks-gevaarlijke-stoffen/pgs-15-inleiding/",
+      "verifiedOn": "2026-12-12"
+    },
+    "external-info": {
+      "label": "Aandachtsgebieden en voorschriftengebieden",
+      "publisher": "Informatiepunt Leefomgeving",
+      "url": "https://iplo.nl/thema/externe-veiligheid/aandachts-en-voorschriftengebieden/",
+      "verifiedOn": "2026-12-12"
+    },
+    "authority-info": {
+      "label": "Bevoegd gezag in de Omgevingswet",
+      "publisher": "Informatiepunt Leefomgeving",
+      "url": "https://iplo.nl/regelgeving/instrumenten/vergunningverlening-toezicht-handhaving/bevoegd-gezag-omgevingswet",
+      "verifiedOn": "2026-12-12"
+    },
+    "location-info": {
+      "label": "Toelichting op Regels op de kaart",
+      "publisher": "Informatiepunt Leefomgeving",
+      "url": "https://iplo.nl/digitaal-stelsel/omgevingsloket/regels-kaart/",
+      "verifiedOn": "2026-12-12"
+    },
+    "location": {
+      "label": "Regels op de kaart",
+      "publisher": "Omgevingsloket",
+      "url": "https://omgevingswet.overheid.nl/regels-op-de-kaart/",
+      "verifiedOn": "2026-12-12"
+    },
+    "crisis-info": {
+      "label": "Crisisbeheersing",
+      "publisher": "Rijksoverheid",
+      "url": "https://www.rijksoverheid.nl/themas/recht-veiligheid-en-defensie/veiligheidsregios-en-crisisbeheersing/crisisbeheersing",
+      "verifiedOn": "2026-12-12"
+    }
+  },
+  "entries": [
+    {
+      "id": "ongewoon-voorval",
+      "title": "Ongewoon voorval",
+      "category": "Milieu-incidenten",
+      "summary": "Vind de wettelijke regeling en de officiële toelichting over meldingen, maatregelen en afstemming bij een ongewoon voorval.",
+      "attention": "Controleer de activiteit, de gevolgen en eventuele bijzondere regelgeving. De vindwijzer bepaalt geen meldplicht voor een concreet incident.",
+      "tags": [
+        "melding",
+        "lekkage",
+        "brand",
+        "bluswater",
+        "calamiteit",
+        "19.1"
+      ],
+      "references": [
+        {
+          "source": "ow",
+          "anchor": "Hoofdstuk19_Afdeling19.1",
+          "note": "Afdeling 19.1"
+        },
+        {
+          "source": "event-info"
+        }
+      ]
+    },
+    {
+      "id": "zorgplicht",
+      "title": "Algemene en specifieke zorgplicht",
+      "category": "Milieu-incidenten",
+      "summary": "Zoek de algemene zorgplichten in de Omgevingswet en de specifieke zorgplicht voor milieubelastende activiteiten in het Bal.",
+      "attention": "Controleer welke regeling bij de activiteit hoort. Voor lozingen en decentrale regels kunnen andere bepalingen relevant zijn.",
+      "tags": [
+        "bodem",
+        "lozing",
+        "milieubelastende activiteit",
+        "mba",
+        "2.11"
+      ],
+      "references": [
+        {
+          "source": "ow",
+          "anchor": "Hoofdstuk1_Afdeling1.3_Artikel1.6",
+          "note": "Artikel 1.6"
+        },
+        {
+          "source": "ow",
+          "anchor": "Hoofdstuk1_Afdeling1.3_Artikel1.7",
+          "note": "Artikel 1.7"
+        },
+        {
+          "source": "bal",
+          "anchor": "Hoofdstuk2_Afdeling2.4_Artikel2.11",
+          "note": "Artikel 2.11"
+        },
+        {
+          "source": "care-info"
+        }
+      ]
+    },
+    {
+      "id": "toezicht",
+      "title": "Toezichtsbevoegdheden",
+      "category": "Toezicht en handhaving",
+      "summary": "Vind de algemene regels voor toezicht op de naleving en de handhavingsregels onder de Omgevingswet.",
+      "attention": "Controleer de aanwijzing van de toezichthouder en de reikwijdte van de bevoegdheid in de concrete situatie.",
+      "tags": [
+        "toezichthouder",
+        "betreden",
+        "vorderen",
+        "inlichtingen",
+        "legitimatie",
+        "awb",
+        "5.2"
+      ],
+      "references": [
+        {
+          "source": "awb",
+          "anchor": "Hoofdstuk5_Titeldeel5.2",
+          "note": "Titel 5.2"
+        },
+        {
+          "source": "ow",
+          "anchor": "Hoofdstuk18",
+          "note": "Hoofdstuk 18"
+        }
+      ]
+    },
+    {
+      "id": "monsterneming",
+      "title": "Monsterneming bij toezicht",
+      "category": "Toezicht en handhaving",
+      "summary": "Ga rechtstreeks naar de Awb-bepaling over onderzoek, opneming en monsterneming door een toezichthouder.",
+      "attention": "Raadpleeg voor de uitvoering de toepasselijke protocollen en de bepalingen die gelden voor het betreffende onderzoek.",
+      "tags": [
+        "monsters",
+        "tegenmonster",
+        "monstername",
+        "bemonstering",
+        "5:18",
+        "awb"
+      ],
+      "references": [
+        {
+          "source": "awb",
+          "anchor": "Hoofdstuk5_Titeldeel5.2_Artikel5:18",
+          "note": "Artikel 5:18"
+        }
+      ]
+    },
+    {
+      "id": "bestuurlijk",
+      "title": "Bestuursrechtelijke handhaving",
+      "category": "Toezicht en handhaving",
+      "summary": "Vind de regels over bestuursdwang en dwangsom, met de handhavingsregels onder de Omgevingswet.",
+      "attention": "Controleer per geval de bevoegdheidsgrondslag, de toepasselijke procedure en de specifieke omstandigheden.",
+      "tags": [
+        "bestuursdwang",
+        "dwangsom",
+        "spoed",
+        "sanctie",
+        "5:31"
+      ],
+      "references": [
+        {
+          "source": "awb",
+          "anchor": "Hoofdstuk5_Titeldeel5.3",
+          "note": "Titel 5.3"
+        },
+        {
+          "source": "awb",
+          "anchor": "Hoofdstuk5_Titeldeel5.3_Afdeling5.3.1_Artikel5:31",
+          "note": "Artikel 5:31"
+        },
+        {
+          "source": "ow",
+          "anchor": "Hoofdstuk18",
+          "note": "Hoofdstuk 18"
+        },
+        {
+          "source": "enforcement-info"
+        }
+      ]
+    },
+    {
+      "id": "strafrechtelijk",
+      "title": "Strafrechtelijke handhaving en afstemming",
+      "category": "Toezicht en handhaving",
+      "summary": "Vind de WED, het Wetboek van Strafrecht, het Wetboek van Strafvordering en de officiële pagina over de landelijke handhavingsstrategie.",
+      "attention": "De toepasselijke strafbepaling en procesbevoegdheid vragen een afzonderlijke beoordeling. Raadpleeg de toepasselijke lokale afspraken over samenwerking.",
+      "tags": [
+        "boa",
+        "opsporing",
+        "proces-verbaal",
+        "lhso",
+        "economisch delict",
+        "om",
+        "politie"
+      ],
+      "references": [
+        {
+          "source": "wed"
+        },
+        {
+          "source": "sr"
+        },
+        {
+          "source": "sv"
+        },
+        {
+          "source": "lhso"
+        }
+      ]
+    },
+    {
+      "id": "gezag",
+      "title": "Bevoegd gezag en ketenpartners",
+      "category": "Locatie en bevoegdheid",
+      "summary": "Vind de regels voor het bevoegd gezag bij vergunningen en de handhavingstaak onder de Omgevingswet.",
+      "attention": "Controleer de activiteit, het besluit, eventuele samenloop en mandaat. Een geografisch werkgebied geeft op zichzelf geen volledig juridisch antwoord.",
+      "tags": [
+        "gemeente",
+        "provincie",
+        "waterschap",
+        "rijkswaterstaat",
+        "waterbeheerder",
+        "mandaat",
+        "omgevingsdienst"
+      ],
+      "references": [
+        {
+          "source": "ob",
+          "anchor": "Hoofdstuk4_Afdeling4.1",
+          "note": "Afdeling 4.1"
+        },
+        {
+          "source": "ow",
+          "anchor": "Hoofdstuk18_Afdeling18.1_Paragraaf18.1.1_Artikel18.2",
+          "note": "Artikel 18.2"
+        },
+        {
+          "source": "authority-info"
+        }
+      ]
+    },
+    {
+      "id": "locatie",
+      "title": "Plaatselijke regels en werkingsgebieden",
+      "category": "Locatie en bevoegdheid",
+      "summary": "Gebruik Regels op de kaart voor omgevingsplannen, omgevingsverordeningen en waterschapsverordeningen.",
+      "attention": "Controleer de peildatum, het werkingsgebied en de tekst van het officiële besluit. Voer de locatie zelf in op het Omgevingsloket.",
+      "tags": [
+        "omgevingsplan",
+        "omgevingsverordening",
+        "waterschapsverordening",
+        "omgevingsloket",
+        "dso",
+        "bestemmingsplan"
+      ],
+      "references": [
+        {
+          "source": "ow"
+        },
+        {
+          "source": "location"
+        },
+        {
+          "source": "location-info"
+        }
+      ]
+    },
+    {
+      "id": "extern",
+      "title": "Externe veiligheid en aandachtsgebieden",
+      "category": "Externe veiligheid",
+      "summary": "Vind de regels over omgevingsveiligheid en de officiële uitleg over aandachts- en voorschriftengebieden.",
+      "attention": "Gebruik informatie over geregistreerde gebieden voor het raadplegen van de regelgeving. Voor een lopend incident is het actuele situatiebeeld afzonderlijk nodig.",
+      "tags": [
+        "rev",
+        "brand",
+        "explosie",
+        "gifwolk",
+        "risicocontour",
+        "aandachtsgebied",
+        "bkl"
+      ],
+      "references": [
+        {
+          "source": "bkl"
+        },
+        {
+          "source": "external-info"
+        }
+      ]
+    },
+    {
+      "id": "stoffen",
+      "title": "Opslag van verpakte gevaarlijke stoffen",
+      "category": "Externe veiligheid",
+      "summary": "Vind het Bal en de officiële IPLO-toelichting op PGS 15 als startpunt bij vragen over opslag.",
+      "attention": "Controleer de concrete activiteit, stof, hoeveelheid, vergunning en de aangewezen versie van de voorschriften.",
+      "tags": [
+        "pgs 15",
+        "opslag",
+        "gevaarlijke stoffen",
+        "seveso",
+        "chemicaliën"
+      ],
+      "references": [
+        {
+          "source": "bal"
+        },
+        {
+          "source": "pgs"
+        }
+      ]
+    },
+    {
+      "id": "crisis",
+      "title": "Crisisbeheersing en operationele samenwerking",
+      "category": "Crisisbeheersing",
+      "summary": "Vind de Wet veiligheidsregio’s en de officiële uitleg over samenwerking bij rampen en crises.",
+      "attention": "Raadpleeg voor operationele rollen en opschaling ook de geldende afspraken van de betrokken veiligheidsregio.",
+      "tags": [
+        "grip",
+        "opschaling",
+        "ramp",
+        "veiligheidsregio",
+        "ghor",
+        "ketenpartners"
+      ],
+      "references": [
+        {
+          "source": "wvr"
+        },
+        {
+          "source": "crisis-info"
+        }
+      ]
+    },
+    {
+      "id": "ow",
+      "title": "Omgevingswet",
+      "category": "Wetgeving",
+      "summary": "Wettelijk kader voor de fysieke leefomgeving.",
+      "attention": "Controleer bij de bron welke versie op de relevante datum geldt.",
+      "tags": [
+        "ow"
+      ],
+      "references": [
+        {
+          "source": "ow"
+        }
+      ]
+    },
+    {
+      "id": "bal",
+      "title": "Besluit activiteiten leefomgeving",
+      "category": "Wetgeving",
+      "summary": "Rijksregels voor activiteiten in de leefomgeving.",
+      "attention": "Controleer bij de bron welke versie op de relevante datum geldt.",
+      "tags": [
+        "bal"
+      ],
+      "references": [
+        {
+          "source": "bal"
+        }
+      ]
+    },
+    {
+      "id": "bkl",
+      "title": "Besluit kwaliteit leefomgeving",
+      "category": "Wetgeving",
+      "summary": "Kwaliteitseisen en instructieregels voor de leefomgeving.",
+      "attention": "Controleer bij de bron welke versie op de relevante datum geldt.",
+      "tags": [
+        "bkl"
+      ],
+      "references": [
+        {
+          "source": "bkl"
+        }
+      ]
+    },
+    {
+      "id": "ob",
+      "title": "Omgevingsbesluit",
+      "category": "Wetgeving",
+      "summary": "Aanvullende regels over bevoegd gezag, procedures en uitvoering.",
+      "attention": "Controleer bij de bron welke versie op de relevante datum geldt.",
+      "tags": [
+        "ob"
+      ],
+      "references": [
+        {
+          "source": "ob"
+        }
+      ]
+    },
+    {
+      "id": "awb",
+      "title": "Algemene wet bestuursrecht",
+      "category": "Wetgeving",
+      "summary": "Algemene regels over bestuursrecht, waaronder besluiten, toezicht en handhaving.",
+      "attention": "Controleer bij de bron welke versie op de relevante datum geldt.",
+      "tags": [
+        "awb"
+      ],
+      "references": [
+        {
+          "source": "awb"
+        }
+      ]
+    },
+    {
+      "id": "wed",
+      "title": "Wet op de economische delicten",
+      "category": "Wetgeving",
+      "summary": "Vindplaats voor de aanwijzing en behandeling van economische delicten.",
+      "attention": "Controleer bij de bron welke versie op de relevante datum geldt.",
+      "tags": [
+        "wed"
+      ],
+      "references": [
+        {
+          "source": "wed"
+        }
+      ]
+    },
+    {
+      "id": "sr",
+      "title": "Wetboek van Strafrecht",
+      "category": "Wetgeving",
+      "summary": "Algemene strafrechtelijke bepalingen en strafbare feiten.",
+      "attention": "Controleer bij de bron welke versie op de relevante datum geldt.",
+      "tags": [
+        "sr",
+        "wvsr"
+      ],
+      "references": [
+        {
+          "source": "sr"
+        }
+      ]
+    },
+    {
+      "id": "sv",
+      "title": "Wetboek van Strafvordering",
+      "category": "Wetgeving",
+      "summary": "Regels over opsporing, vervolging en de strafprocedure.",
+      "attention": "Controleer bij de bron welke versie op de relevante datum geldt.",
+      "tags": [
+        "sv",
+        "wvsv"
+      ],
+      "references": [
+        {
+          "source": "sv"
+        }
+      ]
+    },
+    {
+      "id": "wvr",
+      "title": "Wet veiligheidsregio’s",
+      "category": "Wetgeving",
+      "summary": "Regels over veiligheidsregio’s, brandweerzorg, rampenbestrijding en crisisbeheersing.",
+      "attention": "Controleer bij de bron welke versie op de relevante datum geldt.",
+      "tags": [
+        "wvr"
+      ],
+      "references": [
+        {
+          "source": "wvr"
+        }
+      ]
+    }
+  ]
+}

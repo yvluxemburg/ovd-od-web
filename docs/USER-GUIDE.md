@@ -82,3 +82,7 @@ Kies één kaartobject met een vlak of meerdere losse deelvlakken. Het zoekgebie
 Zet de gewenste informatielaag aan onder **Kaartlagen**, zoom in en tik op het object. **Kaartobjecten op dit punt** groepeert treffers per kaartlaag. Met **BAG-panden** zie je bijvoorbeeld het oorspronkelijke bouwjaar, de pandstatus en het geregistreerde gebruik. Zet **Kadastrale percelen** aan voor de geregistreerde perceeloppervlakte in vierkante meters, sectie en perceelnummer. Bij een overlap kun je gegevens uit meerdere lagen in dezelfde kaart bekijken. Een melding per laag geeft aan wanneer die bron niet reageert.
 
 Bij een actief testincident heeft een object uit de ingebouwde openbare kaartlagen de knop **Bewaar bij incident**. Controleer het incidentnummer op de knop. Onder **Werkruimte → Kaartobjecten** staat de selectie ook offline. Je kunt maximaal 30 objectselecties per dossier bewaren. De app legt de getoonde kenmerken, bron, tijd en het bevraagde kaartpunt vast. GeoJSON bevat dat punt. De brongeometrie wordt niet gekopieerd.
+
+## Juridische kennisbank
+
+Open **Informatiebronnen → Juridische kennisbank**. Zoek op een begrip, afkorting of artikelnummer, bijvoorbeeld **monsterneming**, **Awb 5:18** of **bevoegd gezag**. Filter desgewenst op onderwerp. Bij elke link staat de bron en de datum waarop de verwijzing is gecontroleerd. Bij wetgeving zie je ook de ingangsdatum van de versie die toen is geraadpleegd. Controleer bij de officiële bron de versie voor je peildatum. De vindwijzer is offline leesbaar, de officiële pagina’s vereisen internet.
