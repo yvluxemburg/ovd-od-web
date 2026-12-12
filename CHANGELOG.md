@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.16
+
+- Bewaar de omgevingsanalyse rechtstreeks bij het geselecteerde incident. De bestaande bronmomentopname en logboekregel worden samen toegevoegd en blijven lokaal beschikbaar.
+
 ## 3.0.0-dev.15
 
 - Analyseer geïmporteerde vlakken met gaten of meerdere losse delen. De kaart, analyse-export en bronmomentopname gebruiken dezelfde grens.
