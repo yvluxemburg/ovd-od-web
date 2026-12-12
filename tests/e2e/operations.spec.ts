@@ -1179,6 +1179,39 @@ test('adresresultaat, klacht, meteorologie en incidentrapport',async({page})=>{
   await expect(report.getByText('Testlocatie Utrecht',{exact:true})).toBeVisible()
   await expect(report.getByText('14 km/u uit 270°',{exact:true})).toBeVisible()
 })
+test('P2000 haalt meer dan 100 kaartmeldingen per gekozen provincie op binnen 48 uur',async({page})=>{
+  const now=Date.now(),hour=3_600_000
+  const make=(i:number,ageHours:number,longitude=5.12)=>({id:'demo-region-'+i,type:'alert',observed_at:new Date(now-ageHours*hour).toISOString(),
+    service:{id:'brandweer'},location:{city:'Oefenlocatie '+i,latitude:52.09,longitude},incident_type:{name:'Brand'},
+    _links:{html:'/utrecht/melding/demo-region-'+i}})
+  await page.route(/brk-bestuurlijke-gebieden\/ogc\/v1\/collections\/provinciegebied\/items\?/,route=>{
+    expect(new URL(route.request().url()).searchParams.get('identificatie')).toBe('PV26')
+    return route.fulfill({json:{features:[{type:'Feature',properties:{identificatie:'PV26'},
+      geometry:{type:'Polygon',coordinates:[[[5,52],[5.3,52],[5.3,52.2],[5,52.2],[5,52]]]}}]}})
+  })
+  let pages=0
+  await page.route('https://zwaailicht.nl/api/v1/**',route=>{
+    const url=new URL(route.request().url())
+    if(url.pathname.endsWith('/alerts'))return route.fulfill({json:{results:[make(500,49)]}})
+    expect(url.pathname).toBe('/api/v1/search')
+    expect(Math.abs(Date.parse(url.searchParams.get('from')??'')-(now-48*hour))).toBeLessThan(30_000)
+    pages++
+    if(url.searchParams.has('cursor'))return route.fulfill({json:{results:[
+      ...Array.from({length:24},(_,i)=>make(i+98,46)),make(2,2),make(500,49),make(501,2,5.6),
+    ]}})
+    url.searchParams.set('cursor','voorbeeld')
+    return route.fulfill({json:{results:Array.from({length:98},(_,i)=>make(i,2)),pagination:{next:url.pathname+url.search}}})
+  })
+  await page.getByRole('button',{name:'P2000',exact:true}).click()
+  await page.getByRole('button',{name:'Toon P2000 op de kaart'}).click()
+  await page.getByRole('combobox',{name:'Provincie',exact:true}).selectOption('PV26')
+  await expect(page.getByText('120 meldingen in de afgelopen 48 uur · 120 op de kaart',{exact:false})).toBeVisible({timeout:20000})
+  expect(pages).toBe(2)
+  await expect(page.getByRole('button',{name:'Meer meldingen tonen'})).toBeVisible()
+  await page.getByRole('button',{name:'Toon op kaart',exact:true}).first().click()
+  const popup=page.getByRole('region',{name:'P2000-melding',exact:true})
+  await expect(popup.getByRole('link',{name:'Melding op Zwaailicht.nl'})).toHaveAttribute('href',/demo-region-/)
+})
 test('P2000 plot een melding en koppelt de bronmeldingen en eenheden aan het incidentrapport',async({page},testInfo)=>{
   const at=new Date().toISOString()
   const alert={id:'demo-a',observed_at:at,title:'Ruwe testtekst 42',service:{id:'brandweer'},priority:'P1',

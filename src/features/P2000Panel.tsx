@@ -4,8 +4,8 @@ import {Notice} from '../components/common'
 import type {Coordinate} from '../config'
 import {message} from '../services/network'
 import {recordSource} from '../services/sourceStatus'
-import {fetchP2000,p2000ContextLabel,p2000Notice,p2000Refresh,p2000Services,p2000Source,p2000Title,
-  type P2000Alert,type P2000Attachment,type P2000Service} from '../services/p2000'
+import {fetchP2000,fetchProvinceP2000,p2000ContextLabel,p2000Notice,p2000Provinces,p2000ProvinceTarget,p2000Refresh,p2000Services,p2000Source,p2000Title,mergeP2000,
+  type P2000Alert,type P2000Attachment,type P2000Province,type P2000ProvinceResult,type P2000Service} from '../services/p2000'
 import type {Incident} from '../storage'
 import {coordinateLabel,displayDistance,distance} from './geometry'
 import {dateTime} from './reports'
@@ -27,7 +27,7 @@ export function useP2000(enabled:boolean,offline:boolean){
       request=current
       setStatus('P2000-meldingen ophalen…')
       void fetchP2000(current.signal).then(result=>{
-        if(!current.signal.aborted){recordSource('p2000','success',{startedAt});setAlerts(result);setUpdated(Date.now());setStatus('')}
+        if(!current.signal.aborted){recordSource('p2000','success',{startedAt});setAlerts(previous=>mergeP2000([previous,result],Date.now(),300));setUpdated(Date.now());setStatus('')}
       }).catch(error=>{
         if(!current.signal.aborted){recordSource('p2000','failure',{startedAt});setStatus('Zwaailicht.nl tijdelijk onbeschikbaar. '+message(error))}
       })
@@ -40,11 +40,57 @@ export function useP2000(enabled:boolean,offline:boolean){
   return {alerts,status,updated}
 }
 
-export function P2000Panel({enabled,toggle,offline,alerts,status,updated,clock,filter,setFilter,origin,show,attach,active,attaching}:{
+export function useP2000Province(enabled:boolean,offline:boolean){
+  const [results,setResults]=useState<Partial<Record<P2000Province,P2000ProvinceResult>>>({})
+  const [pending,setPending]=useState<P2000Province|''>('')
+  const [error,setError]=useState('')
+  const [attempted,setAttempted]=useState<Partial<Record<P2000Province,number>>>({})
+  const request=useRef<AbortController|null>(null)
+  useEffect(()=>{
+    if(!enabled||offline)request.current?.abort()
+    return ()=>request.current?.abort()
+  },[enabled,offline])
+  const cancel=()=>{
+    request.current?.abort()
+    request.current=null
+    setPending('')
+    setError('')
+  }
+  const load=(code:P2000Province)=>{
+    if(!enabled||offline||Date.now()-(attempted[code]??0)<p2000Refresh)return
+    cancel()
+    const control=new AbortController()
+    request.current=control
+    setPending(code)
+    const startedAt=Date.now()
+    setAttempted(previous=>({...previous,[code]:startedAt}))
+    void fetchProvinceP2000(code,control.signal).then(result=>{
+      if(control.signal.aborted)return
+      recordSource('p2000-province',result.coverage==='limit'||result.coverage==='partial'?'partial':result.alerts.length?'success':'empty',{startedAt})
+      setResults(previous=>({...previous,[code]:{...result,alerts:mergeP2000([previous[code]?.alerts??[],result.alerts],Date.now(),p2000ProvinceTarget)}}))
+    }).catch(error=>{
+      if(control.signal.aborted)return
+      recordSource('p2000-province','failure',{startedAt})
+      setError(message(error))
+    }).finally(()=>{
+      if(request.current!==control)return
+      request.current=null
+      setPending('')
+    })
+  }
+  return {results,pending,error,attempted,load,cancel}
+}
+
+export function P2000Panel({enabled,toggle,offline,alerts,status,updated,clock,filter,setFilter,origin,show,attach,active,attaching,province,setProvince,regional,zoomProvince}:{
   enabled:boolean;toggle:()=>void;offline:boolean;alerts:P2000Alert[];status:string;updated:number;clock:number;
   filter:P2000Service|'';setFilter:(filter:P2000Service|'')=>void;origin:Coordinate|null;show:(item:P2000Alert)=>void;
   attach:(item:P2000Alert)=>void;active:Incident|null;attaching:boolean;
+  province:P2000Province|'';setProvince:(province:P2000Province|'')=>void;regional:ReturnType<typeof useP2000Province>;
+  zoomProvince:()=>void;
 }){
+  const [visibleRows,setVisibleRows]=useState(25)
+  const current=province?regional.results[province]:undefined
+  const regionalBusy=!!province&&regional.pending===province
   const rows=alerts.map(alert=>({alert,meters:origin&&alert.position?distance(origin,alert.position):Infinity}))
     .sort((a,b)=>a.meters-b.meters || Date.parse(b.alert.at)-Date.parse(a.alert.at))
   return <div className="form-stack">
@@ -52,15 +98,40 @@ export function P2000Panel({enabled,toggle,offline,alerts,status,updated,clock,f
     <button className="primary" aria-pressed={enabled} onClick={toggle}>{enabled?'P2000-kaartlaag uitzetten':'Toon P2000 op de kaart'}</button>
     <a target="_blank" rel="noreferrer" href={p2000Source}>Zwaailicht.nl · openbare meldingen</a>
     {enabled&&<>
-      <label className="field"><span>Hulpdienst</span><select value={filter} onChange={event=>setFilter(event.target.value as P2000Service|'')}>
+      <label className="field"><span>Provincie</span><select value={province} onChange={event=>{
+        setVisibleRows(25)
+        const code=event.target.value as P2000Province|''
+        regional.cancel()
+        setProvince(code)
+        if(code&&!regional.results[code])regional.load(code)
+      }}>
+        <option value="">Heel Nederland</option>
+        {Object.entries(p2000Provinces).map(([code,name])=><option key={code} value={code}>{name}</option>)}
+      </select></label>
+      {province&&<>
+        <button disabled={offline||regionalBusy||clock-(regional.attempted[province]??0)<p2000Refresh} onClick={()=>regional.load(province)}>
+          {regionalBusy?'Provinciale meldingen ophalen…':'Provinciale meldingen bijwerken'}
+        </button>
+        {regional.error&&<Notice>Provinciale meldingen konden niet worden bijgewerkt. {regional.error}</Notice>}
+        {current&&<p className="help">Provincie opgehaald {dateTime(new Date(current.updated).toISOString())}{clock-current.updated>2*p2000Refresh?' · verouderd':''}.
+          {current.coverage==='target'?' De selectie is begrensd op 120 meldingen.':
+            current.coverage==='limit'||current.coverage==='partial'?' De bronselectie is onvolledig.':
+              ' De bron gaf geen verdere resultaten voor deze regionale zoekopdracht.'}</p>}
+        {current&&<button onClick={zoomProvince}>Zoom naar {p2000Provinces[province]}</button>}
+        <p className="help">Provinciegrenzen · Kadaster / PDOK</p>
+      </>}
+      <label className="field"><span>Hulpdienst</span><select value={filter} onChange={event=>{
+        setVisibleRows(25)
+        setFilter(event.target.value as P2000Service|'')
+      }}>
         <option value="">Alle hulpdiensten</option>
         {Object.entries(p2000Services).map(([id,item])=><option key={id} value={id}>{item.name}</option>)}
       </select></label>
-      <p className="help">{rows.length} recente meldingen · {origin?'gesorteerd op afstand tot het incident':'nieuwste eerst'}</p>
-      {updated>0&&<p className="help">Opgehaald {dateTime(new Date(updated).toISOString())}{clock-updated>2*p2000Refresh?' · verouderd':''}</p>}
+      <p className="help">{rows.length} meldingen in de afgelopen 48 uur · {rows.filter(({alert})=>alert.position).length} op de kaart · {origin?'gesorteerd op afstand tot het incident':'nieuwste eerst'}</p>
+      {!province&&updated>0&&<p className="help">Landelijk opgehaald {dateTime(new Date(updated).toISOString())}{clock-updated>2*p2000Refresh?' · verouderd':''}</p>}
       {offline?<Notice>Offline. De kaartlaag wordt bijgewerkt zodra er weer verbinding is.</Notice>:status&&<p className="help" aria-live="polite">{status}</p>}
       <p className="help">{active?'Koppelen aan incident '+active.number:'Open een incident om een melding aan het rapport te koppelen.'}</p>
-      {rows.map(({alert,meters})=><article className="card form-stack" key={alert.id}>
+      {rows.slice(0,visibleRows).map(({alert,meters})=><article className="card form-stack" key={alert.id}>
         <strong className="p2000-heading"><P2000Dot alert={alert}/>{p2000Title(alert)}</strong>
         <small>{dateTime(alert.at)}{alert.priority?' · '+alert.priority:''}{Number.isFinite(meters)?' · circa '+displayDistance(meters,'metric'):''}</small>
         <a href={alert.url} target="_blank" rel="noreferrer">Melding op Zwaailicht.nl</a>
@@ -69,6 +140,7 @@ export function P2000Panel({enabled,toggle,offline,alerts,status,updated,clock,f
           {active&&<button disabled={attaching||offline} onClick={()=>attach(alert)}>Koppel aan incident</button>}
         </div>
       </article>)}
+      {rows.length>visibleRows&&<button onClick={()=>setVisibleRows(count=>count+25)}>Meer meldingen tonen</button>}
     </>}
   </div>
 }

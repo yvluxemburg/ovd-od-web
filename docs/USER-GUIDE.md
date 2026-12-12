@@ -86,3 +86,7 @@ Bij een actief testincident heeft een object uit de ingebouwde openbare kaartlag
 ## Juridische kennisbank
 
 Open **Informatiebronnen → Juridische kennisbank**. Zoek op een begrip, afkorting of artikelnummer, bijvoorbeeld **monsterneming**, **Awb 5:18** of **bevoegd gezag**. Filter desgewenst op onderwerp. Bij elke link staat de bron en de datum waarop de verwijzing is gecontroleerd. Bij wetgeving zie je ook de ingangsdatum van de versie die toen is geraadpleegd. Controleer bij de officiële bron de versie voor je peildatum. De vindwijzer is offline leesbaar, de officiële pagina’s vereisen internet.
+
+## P2000 per provincie
+
+Open **P2000**, kies **Toon P2000 op de kaart** en selecteer een provincie. De app laadt maximaal 120 kaartmeldingen tot 48 uur terug, afhankelijk van de brondekking. Het overzicht toont het aantal kaartpunten en meldt wanneer de zoekopdracht onvolledig bleef. Gebruik **Provinciale meldingen bijwerken** voor een nieuwe regionale opvraag. Kies **Heel Nederland** om de landelijke live-laag en de in deze sessie geladen provincies samen te zien. Opgeslagen meldingen in incidentrapporten blijven raadpleegbaar via het dossier.

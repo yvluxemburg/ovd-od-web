@@ -20,6 +20,7 @@ import {createLayer,geojson} from '../src/features/map/layers'
 import {describeMapObject} from '../src/features/map/objectInfo'
 import {recordMapObject,type MapObjectSelection} from '../src/features/incidents/incidentMapObjects'
 import {findLegalTopics,legalLink,legalReviewStatus,legalSources,legalTopics} from '../src/features/legal/knowledgeCatalog'
+import {mergeP2000,p2000Window,recentP2000,type P2000Alert} from '../src/services/p2000'
 import {DrawingHistory,exportDrawing,validDrawing} from '../src/features/map/drawings'
 import {parseLocalMapFile} from '../src/features/map/localFiles'
 import {fileSearchAreas} from '../src/features/map/fileSearchAreas'
@@ -31,6 +32,20 @@ import {environmentMapCount,summarizeEnvironment} from '../src/features/summariz
 import {normalizeWindGrid} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
 import {forgetChangedLayers,forgetSource,getSourceStatus,observeSource,recordSource,subscribeSourceStatus} from '../src/services/sourceStatus'
+
+describe('P2000-kaartperiode',()=>{
+  it('houdt de exacte 48-uursgrens aan en dedupliceert dezelfde alarmering',()=>{
+    const now=Date.parse('2026-01-03T10:00:00Z')
+    const at=(age:number)=>new Date(now-age).toISOString()
+    expect(recentP2000(at(p2000Window),now)).toBe(true)
+    expect(recentP2000(at(p2000Window+1),now)).toBe(false)
+    expect(recentP2000('onbekend',now)).toBe(false)
+    const base:P2000Alert={id:'a',at:at(3000),url:'https://zwaailicht.nl/utrecht/demo-a',city:'Utrecht',
+      service:'brandweer',priority:'',category:'',position:[5.12,52.09],units:[]}
+    expect(mergeP2000([[base,{...base,id:'c',at:at(p2000Window+1)}],[base,{...base,id:'b',at:at(1000)}]],now)
+      .map(alert=>alert.id)).toEqual(['b','a'])
+  })
+})
 
 describe('juridische kennisbank',()=>{
   it('heeft unieke onderwerpen met geldige verwijzingen naar officiële bronnen',()=>{

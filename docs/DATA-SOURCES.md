@@ -6,6 +6,10 @@ Nieuw bronwerk begint met controle van daadwerkelijke URL, laagnaam of collectie
 
 De juridische kennisbank gebruikt uitsluitend [Wetten.overheid.nl](https://wetten.overheid.nl/), het [Informatiepunt Leefomgeving](https://iplo.nl/), het [Omgevingsloket](https://omgevingswet.overheid.nl/regels-op-de-kaart/) en de [Rijksoverheid](https://www.rijksoverheid.nl/). Het zijn verwijzingen voor de gebruiker. De app voert geen juridische API-opvraag uit. Zie [onderhoud en broncontrole](LEGAL-KNOWLEDGE.md).
 
+## P2000 per provincie
+
+De landelijke kaart begint met de recentste openbare alarmeringen uit `/api/v1/alerts`. Voor een gekozen provincie haalt de app één provinciegrens op bij PDOK en zoekt maximaal acht pagina’s via de openbare `/api/v1/search` binnen de afgelopen 48 uur. De app beperkt elk zoekgebied tot maximaal 50 km rond een afgeleid middelpunt en volgt alleen passende paginering van de aanbieder. Voor de provincie-indeling vergelijkt de app de broncoördinaten met de provinciegrens. Een gefilterde provincie krijgt nieuwere kaartpunten uit de landelijke live-feed voor zover die binnen dezelfde grens vallen. De selectie is begrensd en telt hoogstens 120 kaartmeldingen per geladen provincie. Meldingen zonder bruikbare coördinaten tellen in de provincie niet mee. De bronwaarden voor locaties zijn indicatief. [Zwaailicht.nl API en limieten](https://zwaailicht.nl/api), [Voorwaarden voor hergebruik](https://zwaailicht.nl/voorwaarden), [PDOK bestuurlijke gebieden](https://www.pdok.nl/ogc-apis/-/article/bestuurlijke-gebieden)
+
 ## Objectinformatie op de kaart
 
 - **BAG en BRK.** Openbare Utrechtse proefpunten retourneerden voor de BAG-WMS onder meer `bouwjaar`, `gebruiksdoel` en `status`, en voor de BRK-WMS `kadastraleGrootteWaarde`, `soortGrootteWaarde`, `sectie` en `perceelnummer`. De geregistreerde perceeloppervlakte komt rechtstreeks uit de BRK. De BAG toont de geleverde gebruiksoppervlakten van verblijfsobjecten. [BAG-webdiensten bij PDOK](https://www.pdok.nl/ogc-webservices/-/article/basisregistratie-adressen-en-gebouwen-ba-1), [Kadastrale kaart bij het Kadaster](https://www.kadaster.nl/zakelijk/producten/eigendom/kadastrale-kaart)
