@@ -35,7 +35,7 @@ import {forgetPushToken,unregisterPush} from './services/push'
 import type {WaterOverlay} from './services/waterIncident'
 import {TransitPanel,useTransit} from './features/transit'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
-import {analyze,type Analysis,type WindSector} from './features/environment'
+import {analyze,type Analysis,type AnalysisSourceSelection,type WindSector} from './features/environment'
 import {analysisBoundary,analysisOutline,areaVertices,boundaryGeometry,readSearchBoundary,type ResearchArea,type SearchBoundary} from './features/researchArea'
 import {createSnapshot,recordSnapshot,snapshotLimit} from './features/incidents/incidentSnapshots'
 import {mapObjectLimit,recordMapObject} from './features/incidents/incidentMapObjects'
@@ -332,13 +332,13 @@ export default function App(){
   function showWeather(position:Coordinate){
     openTab('weather');void fetchWeather(position)
   }
-  async function runAnalysis(position:Coordinate|null,radius:number,sector?:WindSector,polygon?:SearchBoundary){
+  async function runAnalysis(position:Coordinate|null,radius:number,sector?:WindSector,polygon?:SearchBoundary,selection?:AnalysisSourceSelection){
     if(!position||!Number.isFinite(radius)||radius<10||radius>20000)return
     analysisJob.current?.abort();setAnalysisError('')
     if(offline){setAnalysisBusy(false);setAnalysisError('Externe analysebronnen vereisen verbinding.');return}
     const request=new AbortController();analysisJob.current=request;setAnalysisBusy(true)
     try{
-      const results=await analyze(position,radius,cfg.layers,request.signal,sector,polygon)
+      const results=await analyze(position,radius,cfg.layers,request.signal,sector,polygon,selection)
       if(!request.signal.aborted){setExpandedMapGroups([]);setAnalysis(results)}
     }
     catch(e){if(!request.signal.aborted)setAnalysisError(message(e))}
@@ -667,7 +667,7 @@ export default function App(){
               number:analysisIncident.number,saved:analysisSaved,full:!analysisCapacity,writable:ready&&!storageReadFailed&&!storageFailed,
               save:saveAnalysisSnapshot,
             }:undefined}
-            run={(radius,sector,polygon)=>void runAnalysis(incidentPosition,radius,sector,polygon)}
+            run={(radius,sector,polygon,selection)=>void runAnalysis(incidentPosition,radius,sector,polygon,selection)}
             researchArea={researchArea} drawResearchArea={()=>drawing('research-polygon')}
             weather={incidentWeather} refreshWeather={()=>{if(incidentPosition)void fetchWeather(incidentPosition)}}
             weatherLoading={incidentWeatherRequested&&weatherLoading} weatherError={incidentWeatherRequested?weatherError:''}

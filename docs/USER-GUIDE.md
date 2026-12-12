@@ -94,3 +94,9 @@ Open **P2000**, kies **Toon P2000 op de kaart** en selecteer een provincie. De a
 ## Analysevoorstel per incidenttype
 
 Open **Beheer → Incidenttypen**, kies een type en vink **Eigen analysevoorstel gebruiken** aan. Stel een afstand en vorm in. Bij een herkomst- of verspreidingssector stel je ook de openingshoek in. Kies **Instellingen opslaan**. Het incidentbeeld en de omgevingsanalyse vullen het voorstel in voor dat type. Je kunt deze keuzes per analyse aanpassen. De snelle analyse vanuit het incidentbeeld zoekt rondom als er onvoldoende recente modelwind is. Een sector is een indicatief zoekgebied voor eerste beeldvorming.
+
+## Bronnen kiezen voor een omgevingsanalyse
+
+Open in **Omgevingsanalyse** het onderdeel **Bronnen voor analyse kiezen** en vink **Zelf bronnen selecteren** aan. Kies bijvoorbeeld alleen de twee REV-bronnen. Je kunt maximaal acht geconfigureerde vectorbronnen en optioneel OpenStreetMap-voorzieningen kiezen. Bij een herkomstsector bovenwinds gebruikt de app de REV-bron voor risicovolle activiteiten.
+
+De keuze bepaalt welke bronnen de analyse bevraagt. Je bestaande kaartlagen blijven zichtbaar. Controleer in **Brondekking en beperkingen** de bevraagde en overgeslagen bronnen voordat je de resultaten gebruikt. De bronstatus gaat mee in CSV, GeoJSON en bronmomentopnamen.

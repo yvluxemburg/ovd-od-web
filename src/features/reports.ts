@@ -104,7 +104,7 @@ export function reportGeo(incident:Incident,analysis:Analysis|null){
       attachmentId:attachment.alert.id,obtainedAt:attachment.at,contextStatus:attachment.contextStatus,
       clusterUrl:attachment.cluster?.url,linkedUnits:attachment.units},
   })))
-  return {type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Point',coordinates:incident.location},
+  return {type:'FeatureCollection',...(analysis?{analysisCoverage:analysis.coverage}:{}),features:[{type:'Feature',geometry:{type:'Point',coordinates:incident.location},
     properties:{number:incident.number,type:incident.type,address:incident.address,...(incident.archivedAt?{archivedAt:incident.archivedAt}:{})}},...(analysis?analysisFeatures(analysis):[]),...alerts,
     ...(incident.snapshots??[]).flatMap(snapshot=>snapshotGeo(snapshot).features),...sampleFeatures(incident.samples??[]),
     ...incidentMapFeatures(incident.mapObjects??[])]}

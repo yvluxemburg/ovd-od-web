@@ -86,7 +86,8 @@ function SitrepPanel({incident,change,weather,analysis,writable}:{
     const analysisText=analysis?[
       'Omgevingsanalyse van '+dateTime(analysis.at),describeAnalysisArea(analysis),
       ...(analysis.sector?['Indicatieve zoeksector '+compass(analysis.sector.direction)+' · '+analysis.sector.angle+'°']:[]),
-      ...(analysis.coverage.some(source=>source.coverage!=='returned')?['Bronnen deels beschikbaar of onbereikbaar.']:[]),
+      ...(analysis.coverage.some(source=>source.coverage==='partial'||source.coverage==='unavailable')?['Bronnen deels beschikbaar of onbereikbaar.']:[]),
+      ...(analysis.coverage.some(source=>source.coverage==='skipped')?['Een deel van de bronnen is bewust overgeslagen.']:[]),
       'Zie de volledige analyse voor bronstatus, resultaten en beperkingen.',
     ].join(' · '):''
     const historicalWeather=snapshot?.weather

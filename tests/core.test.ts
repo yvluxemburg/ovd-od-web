@@ -559,6 +559,19 @@ describe('incidentwerkruimte',()=>{
     expect(elsewhere.analysis).toBeUndefined()
     expect(recordSnapshot(legacy,elsewhere,'log-b')).toBe(legacy)
   })
+  it('bewaart de keuze om bronnen over te slaan in een momentopname, rapport en back-up',()=>{
+    const analysis:Analysis={center:legacy.location,radius:500,at,results:[],coverage:[
+      {layerId:'schools',source:'OpenStreetMap',status:'Niet bevraagd',coverage:'skipped'},
+      {layerId:'rev',source:'REV',status:'Bevraagde selectie ontvangen.',coverage:'returned'},
+    ]}
+    expect(summarizeEnvironment(analysis).attention.some(section=>section.id==='schools')).toBe(false)
+    const snapshot=createSnapshot(legacy,{id:'moment-selectie',at,label:'Bronselectie',config:defaults,weather:null,analysis})
+    const saved=recordSnapshot(legacy,snapshot,'log-selectie')
+    const roundtrip=parseBackup(makeBackup({config:defaults,incidents:[saved],complaints:[]})).incidents[0]
+    expect(roundtrip.snapshots?.[0]?.analysis?.coverage).toEqual(analysis.coverage)
+    expect(snapshotAnalysisSummary(snapshot.analysis!)).toContain('bronselectie beperkt door gebruiker')
+    expect(reportGeo(saved,analysis).analysisCoverage).toEqual(analysis.coverage)
+  })
 })
 describe('coördinaten en indicatieve gebieden',()=>{
   it('verwerpt een kruisend, open of te ver weg gelegen zoekgebied',()=>{

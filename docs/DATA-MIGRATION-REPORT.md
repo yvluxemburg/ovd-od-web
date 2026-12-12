@@ -29,3 +29,7 @@ De databaseversie blijft 1. Nieuwe optionele kaartobjecten worden samen met hun 
 ## Analysevoorstellen per incidenttype in DEV.21
 
 De databaseversie blijft 1. De profielconfiguratie krijgt een optioneel analysevoorstel. Bestaande profielen zonder voorstel volgen hun eerdere standaardkeuzes. Configuratie-import en back-up valideren afstand, vorm en openingshoek. Rollbackcompatibiliteit is verhoogd naar 9 omdat oudere versies deze ingestelde keuzes bij uitvoering niet toepassen.
+
+## Handmatige bronselectie in DEV.22
+
+De databaseversie blijft 1. Bronmomentopnamen kunnen de status `skipped` bewaren voor bronnen die de gebruiker bewust overslaat. Bestaande momentopnamen worden zonder omzetting gelezen. Rollbackcompatibiliteit is verhoogd naar 10 omdat oudere versies deze status niet kunnen valideren bij back-upimport.

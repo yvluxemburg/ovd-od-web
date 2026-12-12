@@ -4,7 +4,7 @@ import {ActionRow,Field,Notice} from '../components/common'
 import type {Config,Coordinate,ProfileAnalysis} from '../config'
 import type {Area,MapApi,Tool} from './map/MapPanel'
 import type {DrawingControls} from './map/drawings'
-import type {Analysis,WindSector} from './environment'
+import {analysisLayerLimit,analysisLayers,type Analysis,type AnalysisSourceSelection,type WindSector} from './environment'
 import {describeAnalysisArea,type ResearchArea,type SearchBoundary} from './researchArea'
 import {coordinateLabel,displayDistance,downwind,toRD} from './geometry'
 import {analysisFeatures,asCsv,asJson,clickDownload,dateTime,resultRows} from './reports'
@@ -51,7 +51,7 @@ export function ToolsPanel({location,address,tool,setTool,measurement,drawingCon
   </>
 }
 export function AnalysisPanel({location,address,config,analysis,busy,error,run,cancel,focus,showArea,expandedMapGroups,toggleMapGroup,weather,refreshWeather,weatherLoading,weatherError,researchArea,drawResearchArea,incidentSnapshot,suggestion}:{location:Coordinate|null;address:string;config:Config;analysis:Analysis|null;
-  busy:boolean;error:string;run:(m:number,sector?:WindSector,polygon?:SearchBoundary)=>void;cancel:()=>void;focus:(item:EnvironmentMarker)=>void;
+  busy:boolean;error:string;run:(m:number,sector?:WindSector,polygon?:SearchBoundary,selection?:AnalysisSourceSelection)=>void;cancel:()=>void;focus:(item:EnvironmentMarker)=>void;
   showArea:()=>void;expandedMapGroups:EnvironmentGroupId[];toggleMapGroup:(id:EnvironmentGroupId)=>void;
   researchArea:ResearchArea|null;drawResearchArea:()=>void;
   suggestion?:ProfileAnalysis;
@@ -61,15 +61,20 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
   const [custom,setCustom]=useState('500')
   const [mode,setMode]=useState(researchArea?'polygon':suggestion?.mode??'circle')
   const [angle,setAngle]=useState(suggestion?.angle??60)
+  const [selection,setSelection]=useState<AnalysisSourceSelection>()
+  const available=analysisLayers(config.layers)
+  const chosen=mode==='upwind'?undefined:selection
+  const emptySelection=chosen&&!chosen.facilities&&!chosen.layerIds.some(id=>available.some(layer=>layer.id===id))
   const wind=weather&&!isStale(weather.current)?weather.current:null
   const usesWind=mode==='upwind'||mode==='downwind'
   if(!location)return <Notice>Plaats eerst een incidentlocatie met de zwevende knop op de kaart.</Notice>
   const form=<form className="card form-stack" onSubmit={e=>{
       e.preventDefault()
+      if(emptySelection)return
       const radius=Number(preset==='other'?custom:preset)
-      if(mode==='circle')run(radius)
-      else if(mode==='polygon'){if(researchArea)run(researchArea.radius,undefined,researchArea.outline)}
-      else if(wind)run(radius,{mode:mode==='upwind'?'upwind':'downwind',direction:mode==='upwind'?wind.direction:downwind(wind.direction),angle,weatherAt:wind.at})
+      if(mode==='circle')run(radius,undefined,undefined,chosen)
+      else if(mode==='polygon'){if(researchArea)run(researchArea.radius,undefined,researchArea.outline,chosen)}
+      else if(wind)run(radius,{mode:mode==='upwind'?'upwind':'downwind',direction:mode==='upwind'?wind.direction:downwind(wind.direction),angle,weatherAt:wind.at},undefined,chosen)
     }}>
       {mode!=='polygon'&&<Field label="Onderzoeksafstand"><select value={preset} onChange={e=>setPreset(e.target.value)}>
         {withAnalysisRadius(config.distances,suggestion?.radius).map((m,i)=><option key={i} value={m}>{displayDistance(m,config.units)}</option>)}<option value="other">Eigen afstand</option>
@@ -92,7 +97,26 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
         {weatherError&&<Notice>{weatherError}</Notice>}
         {wind&&<p className="help">Open-Meteo · {dateTime(wind.at)} · uit {wind.direction}° · naar {downwind(wind.direction)}°</p>}
       </>}
-      <button className="primary" disabled={busy||usesWind&&!wind||mode==='polygon'&&!researchArea}>{busy?'Bronnen onderzoeken…':'Omgeving analyseren'}</button>
+      {mode!=='upwind'&&<details className="form-stack">
+        <summary>{selection?'Eigen bronselectie':'Bronnen voor analyse kiezen'}</summary>
+        <label className="check-line"><input type="checkbox" checked={!!selection} disabled={busy} onChange={event=>setSelection(event.target.checked?
+          {layerIds:available.slice(0,analysisLayerLimit).map(layer=>layer.id),facilities:true}:undefined)}/>Zelf bronnen selecteren</label>
+        <p className="help">Je kiest welke bronnen worden bevraagd. Deze keuze geldt voor deze omgevingsanalyse. Op de kaart blijven je informatielagen zichtbaar.</p>
+        {selection&&<>
+          <button type="button" disabled={busy} onClick={()=>setSelection({layerIds:[],facilities:false})}>Bronselectie wissen</button>
+          {available.map(layer=>{
+            const checked=selection.layerIds.includes(layer.id)
+            return <label className="check-line" key={layer.id}><input type="checkbox" checked={checked}
+              disabled={busy||!checked&&selection.layerIds.length>=analysisLayerLimit}
+              onChange={()=>setSelection({...selection,layerIds:checked?selection.layerIds.filter(id=>id!==layer.id):[...selection.layerIds,layer.id]})}/>
+              {layer.name}</label>
+          })}
+          <label className="check-line"><input type="checkbox" checked={selection.facilities} disabled={busy}
+            onChange={event=>setSelection({...selection,facilities:event.target.checked})}/>Scholen, kinderopvang en zorglocaties (OpenStreetMap)</label>
+          {emptySelection&&<p className="help">Kies minstens één bron om de analyse te starten.</p>}
+        </>}
+      </details>}
+      <button className="primary" disabled={busy||usesWind&&!wind||mode==='polygon'&&!researchArea||emptySelection}>{busy?'Bronnen onderzoeken…':'Omgeving analyseren'}</button>
       {busy&&<button type="button" onClick={cancel}>Analyse annuleren</button>}
     </form>
   return <>
@@ -113,7 +137,7 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
         expandedMapGroups={expandedMapGroups} toggleMapGroup={toggleMapGroup}/>
       <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage,sector:analysis.sector})}>GeoJSON</button></ActionRow>
       <details className="card"><summary>Brondekking en beperkingen</summary>
-        {analysis.coverage.map(c=><p key={c.layerId}>{c.source} <small>{c.status}</small></p>)}
+        {analysis.coverage.map((c,index)=><p key={c.layerId+'-'+index}>{c.source} <small>{c.status}</small></p>)}
         <p className="help">Scholen, kinderopvang, zorglocaties, woningen per gebruiksfunctie, kwetsbare gebouwen, bedrijven en milieuregisters worden alleen meegenomen als hiervoor een geconfigureerde analysetypebron beschikbaar is.</p>
       </details>
       <details className="card" open={busy||undefined}><summary>Nieuwe analyse instellen</summary>{form}</details>
