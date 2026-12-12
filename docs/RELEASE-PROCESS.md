@@ -1,7 +1,7 @@
 # Releaseproces
 
 1. Ontwikkel via een gecontroleerde branch in **ovd-od-web**. Voeg voor een complete stabiele release `docs/releases/VERSIE.md` toe met wijzigingen, bekende beperkingen, tests, privacy, migraties en herstel.
-2. Start **Prepare stable release candidate** handmatig op **main**. De workflow maakt de productieconfiguratie en gebouwde PWA, draait de controles en bewaart de geattesteerde build met SHA-256 in een GitHub-prerelease van de bronrepo.
+2. Start **Prepare stable release candidate** handmatig op **main**. De workflow test de gebouwde PWA op het productiepad en bewaart het geattesteerde artifact met SHA-256 bij de workflowrun. Laat **retain** uit voor een technische vrijgaveproef. Schakel **retain** in wanneer het artifact ook als vrijgeefbare GitHub-prerelease in de bronrepo moet worden bewaard.
 3. Na expliciete vrijgave start een bevoegd beheerder **Deploy stable release to production** in **ovd-od-production**. Kies de stabiele versie. Vink **first_release** alleen aan als de productiesite leeg is.
 4. Controleer het GitHub-rapport en keur de wachtende **github-pages**-deployment als aangewezen eigenaar goed. De job publiceert het gecontroleerde artifact en controleert de live site. Bij succes ontstaat de unieke productierelease met checksum, schema, worker en broncommit.
 

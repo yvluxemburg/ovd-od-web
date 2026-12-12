@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.26
+
+- De PWA toont wanneer een update klaarstaat en houdt lopende sessies beschikbaar. De vrijgaveproef controleert een onderbroken installatie, een update over meerdere open vensters, offline dossiers en het veilig terugzetten van een compatibele versie.
+
 ## 3.0.0-dev.25
 
 - Bevolkingsanalyse met CBS-vierkanten van 100 en 500 meter. Vanuit de kaart en een incident zijn oppervlakte- of BAG-weging, REV-registraties, kaartgebieden, afstandszones en lokale momentopnamen beschikbaar. [Bronnen en beperkingen](docs/POPULATION-ANALYSIS-DATASOURCES.md).

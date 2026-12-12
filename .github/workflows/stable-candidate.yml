@@ -6,6 +6,10 @@ on:
         description: Stabiele SemVer voor het te testen artifact
         required: true
         type: string
+      retain:
+        description: Bewaar als vrijgeefbaar GitHub-prereleaseartifact
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency: ovd-stable-candidate
@@ -51,6 +55,12 @@ jobs:
           env -u OVD_VERSION OVD_ENVIRONMENT=development pnpm build --outDir "$RUNNER_TEMP/ovd-dev"
           OVD_TEST_PATH=/ovd-od-web/ OVD_TEST_DIST="$RUNNER_TEMP/ovd-dev" OVD_TEST_OTHER_DIST=dist \
             pnpm test:e2e --project=desktop tests/e2e/environments.spec.ts
+      - name: Verify installation failure, update and rollback on the exact artifact
+        shell: bash
+        run: |
+          previous_version="$(node --input-type=module -e 'const [major,minor,patch]=process.env.OVD_VERSION.split(".").map(Number); if(major+minor+patch===0)process.exit(1); console.log(patch>0 ? [major,minor,patch-1].join(".") : minor>0 ? [major,minor-1,999].join(".") : [major-1,999,999].join("."))')"
+          OVD_VERSION="$previous_version" OVD_BUILD_ID="fixture.$GITHUB_RUN_ID" pnpm build --outDir "$RUNNER_TEMP/ovd-prior"
+          node scripts/test-release-update.mjs dist "$RUNNER_TEMP/ovd-prior" "$RUNNER_TEMP/ovd-dev" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Archive the tested site
         run: |
           tar -czf ovd-site.tgz -C dist .
@@ -67,6 +77,7 @@ jobs:
             dist/release-notes.md
           if-no-files-found: error
   retain:
+    if: inputs.retain
     needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 5
