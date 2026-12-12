@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import {version} from './package.json'
 import {resolveBuild} from './src/buildTargets'
 const runtime=globalThis as typeof globalThis & {process?:{env:Record<string,string|undefined>}}
-const {target,info}=resolveBuild(runtime.process?.env??{})
+const {target,info}=resolveBuild(runtime.process?.env??{},version)
 const icons=[192,512].map(size=>({src:'icons/'+target.icon+'-'+size+'.png',sizes:size+'x'+size,type:'image/png',purpose:size===512?'any maskable':'any'}))
 const manifest=JSON.stringify({
   id:target.manifestId,name:target.name,short_name:target.shortName,description:'Operationele omgevingskaart en incidentregistratie',
