@@ -5,7 +5,7 @@ import type {Analysis} from './environment'
 import {environmentMapCount,environmentObjectType,summarizeEnvironment,type EnvironmentGroupId,type EnvironmentMarker,type EnvironmentSection} from './summarizeEnvironment'
 import {displayDistance} from './geometry'
 
-const coverageLabels={returned:'Bron geraadpleegd',partial:'Onvolledig overzicht',unavailable:'Bron niet beschikbaar','outside-scope':'Buiten zoekopdracht'}
+const coverageLabels={returned:'Bron geraadpleegd',partial:'Onvolledig overzicht',unavailable:'Bron niet beschikbaar',skipped:'Bron overgeslagen','outside-scope':'Buiten zoekopdracht'}
 
 export function EnvironmentOverview({analysis,units,focus,showArea,expandedMapGroups,toggleMapGroup}:{analysis:Analysis;units:Config['units'];
   focus:(item:EnvironmentMarker)=>void;showArea:()=>void;expandedMapGroups:EnvironmentGroupId[];toggleMapGroup:(id:EnvironmentGroupId)=>void}){
@@ -13,7 +13,7 @@ export function EnvironmentOverview({analysis,units,focus,showArea,expandedMapGr
   const [showAll,setShowAll]=useState(false)
   const summary=useRef<HTMLElement>(null)
   useEffect(()=>{summary.current?.scrollIntoView({block:'nearest'})},[])
-  const {attention,context,hasAttention,hasCoverage,limited}=summarizeEnvironment(analysis)
+  const {attention,context,hasAttention,hasCoverage,limited,skipped}=summarizeEnvironment(analysis)
   const headline=hasAttention?'Aandachtspunten gevonden':hasCoverage?'Geen aandachtspunten gevonden in de bronselectie':'Onvoldoende broninformatie voor een overzicht'
   const section=(group:EnvironmentSection)=>{
     const distance=group.objects[0]?.meters
@@ -53,6 +53,7 @@ export function EnvironmentOverview({analysis,units,focus,showArea,expandedMapGr
     <section ref={summary} className={'card environment-summary'+(hasAttention?' environment-found':'')}>
       <div className="card-heading"><AlertTriangle size={18}/><h3>{headline}</h3></div>
       <p>{limited?'Voor sommige categorieën ontbreken gegevens of zijn er maar gedeeltelijke resultaten.':'De getoonde bronnen zijn binnen de zoekopdracht bevraagd.'}</p>
+      {skipped&&<p className="help">Een deel van de bronnen is bewust overgeslagen. Bekijk Brondekking en beperkingen voor de volledige selectie.</p>}
       <p className="help">Tik op een gekleurd kaartpunt of kies een locatie uit de lijst. {analysis.polygon?
         'Bij een gebied, weg of watergang markeert het punt een plek in het onderzochte vlak. De afstand loopt van het incident tot dat kaartpunt.':
         'Bij een gebied, weg of watergang geeft het punt de dichtstbijzijnde plek van het kaartobject weer.'}</p>

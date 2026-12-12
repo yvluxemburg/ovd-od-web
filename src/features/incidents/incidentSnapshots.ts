@@ -71,11 +71,14 @@ export const savedPointCount=(analysis:SnapshotAnalysis)=>analysis.categories.re
 export const snapshotRange=(analysis:SnapshotAnalysis)=>analysis.polygon?describeAnalysisArea(analysis):
   analysis.radius+' m'+(analysis.sector?' · '+(analysis.sector.mode==='upwind'?'indicatieve herkomst':'indicatieve benedenwindse richting')+' '+compass(analysis.sector.direction)+' · '+analysis.sector.angle+'°':' · cirkel')
 export function snapshotAnalysisSummary(analysis:SnapshotAnalysis){
-  if(!analysis.total&&!analysis.coverage.some(source=>source.coverage!=='unavailable'))return 'Geen bruikbare bronselectie vastgelegd.'
+  const searched=analysis.coverage.some(source=>source.coverage==='returned'||source.coverage==='partial')
+  const skipped=analysis.coverage.some(source=>source.coverage==='skipped')?' · bronselectie beperkt door gebruiker':''
+  if(!analysis.total&&!searched)return 'Geen bruikbare bronselectie vastgelegd.'+skipped
   const count=savedPointCount(analysis)
   const result=analysis.total?`${analysis.total} ${analysis.total===1?'resultaat':'resultaten'} in de bronselectie · ${count} ${count===1?'kaartpunt':'kaartpunten'} bewaard`
     :'Geen resultaten ontvangen uit de bevraagde bronnen'
-  return analysis.coverage.some(source=>source.coverage!=='returned')?result+' · beperkte brondekking':result
+  const limited=analysis.coverage.some(source=>source.coverage==='partial'||source.coverage==='unavailable')?' · beperkte brondekking':''
+  return result+limited+skipped
 }
 
 export function snapshotGeo(snapshot:IncidentSnapshot){
@@ -128,6 +131,6 @@ export function validSnapshot(value:unknown):value is IncidentSnapshot{
   })
   const {sector}=analysis
   return validCategories&&[...counts.values()].reduce((sum,count)=>sum+count,0)===analysis.total&&
-    rows(analysis.coverage,110,s=>id(s.layerId)&&text(s.source)&&text(s.status)&&optionalText(s.updated)&&['returned','partial','unavailable'].some(status=>status===s.coverage))&&
+    rows(analysis.coverage,110,s=>id(s.layerId)&&text(s.source)&&text(s.status)&&optionalText(s.updated)&&['returned','partial','unavailable','skipped'].some(status=>status===s.coverage))&&
     (sector===undefined||object(sector)&&(sector.mode==='upwind'||sector.mode==='downwind')&&number(sector.direction,0,360)&&number(sector.angle,1,360)&&timestamp(sector.weatherAt))
 }

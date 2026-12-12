@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.22
+
+- Kies welke bronnen de omgevingsanalyse bevraagt. De analyse maakt onderscheid tussen bewust overgeslagen bronnen, uitval en zoekopdrachten zonder treffers. Het onderscheid gaat mee in exports en bronmomentopnamen.
+
 ## 3.0.0-dev.21
 
 - Stel per incidenttype een analysevoorstel in met afstand, vorm en sectorhoek. Incidentbeeld en Omgevingsanalyse vullen dit voorstel in. De gebruiker kan de keuzes per analyse aanpassen.

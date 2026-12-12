@@ -7,6 +7,47 @@ test.beforeEach(async({page})=>{
   await page.goto('./')
   await expect(page.getByLabel('Interactieve kaart')).toBeVisible()
 })
+test('omgevingsanalyse vraagt alleen gekozen bronnen op en exporteert overgeslagen bronnen apart',async({page})=>{
+  const received:string[]=[]
+  const config={...defaults,layers:defaults.layers.map(layer=>({...layer,active:false}))}
+  const fixture={type:'FeatureCollection',features:[{
+    type:'Feature',properties:{naam:'Synthetische kwetsbare locatie'},geometry:{type:'Point',coordinates:[5.20,52.09]},
+  }]}
+  await page.route(/rev-portaal\.nl\/geoserver\/wfs\?/,route=>{
+    const type=new URL(route.request().url()).searchParams.get('typeNames')??''
+    received.push(type)
+    return type==='rev_public:kgl_public'?route.fulfill({json:fixture}):route.fulfill({status:403})
+  })
+  await page.route(/api\.pdok\.nl\/.*\/items\?/,route=>{received.push('PDOK');return route.abort()})
+  await page.route('https://ovp.dresel.systems/**',route=>{received.push('OSM');return route.abort()})
+  await restoreLocalData(page,{config,incidents:[],complaints:[]},true)
+  await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.09, 5.20')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
+  await page.getByRole('button',{name:'Omgevingsanalyse',exact:true}).click()
+  await page.getByText('Bronnen voor analyse kiezen',{exact:true}).click()
+  await page.getByRole('checkbox',{name:'Zelf bronnen selecteren'}).check()
+  await page.getByRole('button',{name:'Bronselectie wissen'}).click()
+  const run=page.getByRole('button',{name:'Omgeving analyseren',exact:true})
+  await expect(run).toBeDisabled()
+  await page.getByRole('checkbox',{name:'Kwetsbare gebouwen en locaties (REV)',exact:true}).check()
+  await page.getByRole('checkbox',{name:'Risicovolle activiteiten (REV)',exact:true}).check()
+  await run.click()
+  await expect(page.getByText('Synthetische kwetsbare locatie',{exact:true})).toBeVisible({timeout:15000})
+  expect(received).toEqual(['rev_public:kgl_public','rev_public:ev_locatie_activiteiten'])
+  await expect(page.getByText(/Een deel van de bronnen is bewust overgeslagen/)).toBeVisible()
+  await expect(page.getByText('Bron niet beschikbaar',{exact:true})).toHaveCount(1)
+  const download=page.waitForEvent('download')
+  await page.getByRole('button',{name:'GeoJSON',exact:true}).click()
+  const result=JSON.parse(await downloadedText(await download))
+  expect(result.coverage).toEqual(expect.arrayContaining([
+    expect.objectContaining({layerId:'vulnerable',coverage:'returned'}),
+    expect.objectContaining({layerId:'rev',coverage:'unavailable'}),
+    expect.objectContaining({layerId:'buildings',coverage:'skipped'}),
+    expect.objectContaining({layerId:'schools',coverage:'skipped'}),
+  ]))
+})
 test('configureert een analysevoorstel per incidenttype en wijzigt de keuze voor één analyse',async({page})=>{
   test.setTimeout(60_000)
   const at=new Date().toISOString().slice(0,16)

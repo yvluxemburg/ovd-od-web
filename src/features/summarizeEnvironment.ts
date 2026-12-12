@@ -38,14 +38,15 @@ export function summarizeEnvironment(analysis:Analysis){
     const queried=group.layer?analysis.coverage.find(coverage=>coverage.layerId===group.layer):undefined
     const relevant=!analysis.sector||analysis.sector.mode!=='upwind'||group.id==='risk'
     return {...group,objects,source:queried?.source,updated:queried?.updated,coverage:queried?.coverage??(relevant?'unavailable':'outside-scope'),status:queried?.status??(relevant?'Geen aangesloten bron bevraagd.':'Buiten deze zoekopdracht.')}
-  }).filter(group=>group.coverage!=='outside-scope'&&(group.id!=='other'||group.objects.length))
+  }).filter(group=>group.coverage!=='outside-scope'&&group.coverage!=='skipped'&&(group.id!=='other'||group.objects.length))
   const attention=sections.filter(section=>section.priority)
   return {
     attention,
     context:sections.filter(section=>!section.priority),
     hasAttention:attention.some(section=>section.objects.length>0),
     hasCoverage:attention.some(section=>section.coverage==='returned'||section.coverage==='partial'),
-    limited:analysis.coverage.length===0||analysis.coverage.some(c=>c.coverage!=='returned')||attention.some(section=>section.coverage!=='returned'),
+    skipped:analysis.coverage.some(source=>source.coverage==='skipped'),
+    limited:analysis.coverage.length===0||analysis.coverage.some(c=>c.coverage==='partial'||c.coverage==='unavailable')||attention.some(section=>section.coverage!=='returned'),
   }
 }
 

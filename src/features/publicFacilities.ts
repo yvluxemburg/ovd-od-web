@@ -6,14 +6,15 @@ import type {Coverage,Result} from './environment'
 import {distance} from './geometry'
 import type {AreaGeometry} from './researchArea'
 
-const facilityGroups={
+export const facilityGroups={
   schools:'School',
   childcare:'Kinderopvang',
   care:'Zorglocatie',
 } as const
 type Facility=keyof typeof facilityGroups
 type SourcePoint={lat?:number;lon?:number;center?:{lat:number;lon:number};tags?:Record<string,string>}
-const source='© OpenStreetMap-bijdragers · ODbL'
+export const publicFacilitiesSource='© OpenStreetMap-bijdragers · ODbL'
+const source=publicFacilitiesSource
 const errorCoverage=(status:string):Coverage[]=>Object.keys(facilityGroups).map(layerId=>({layerId,source,status,coverage:'unavailable'}))
 
 function category(tags:Record<string,string>):Facility|undefined{

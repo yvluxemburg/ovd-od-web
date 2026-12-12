@@ -63,6 +63,7 @@ export function IncidentOverview({incident,profile,config,weather,analysis,clock
           (analysis.sector?'Indicatieve zoeksector '+compass(analysis.sector.direction)+' · '+analysis.sector.angle+'°':'Cirkel rond de incidentlocatie')
           +' · '+displayDistance(analysis.radius,config.units)} · {dateTime(analysis.at)}</p>
         {analysis.sector&&<p className="help">Gebaseerd op modelwind van {dateTime(analysis.sector.weatherAt)}. De sector dient voor eerste beeldvorming.</p>}
+        {summary.skipped&&<p className="help">Een deel van de bronnen is bewust overgeslagen.</p>}
         <dl className="incident-partners">{summary.attention.map(group=>{
           const nearest=group.objects[0]
           return <div key={group.id}><dt>{group.label}</dt><dd>
