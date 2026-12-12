@@ -34,6 +34,10 @@ Open een incident uit de werkvoorraad of het archief en kies **Dossierbeheer →
 
 Kies **Kies locatie op de kaart**. Tik een kaartpunt aan, of bevestig een opnieuw geselecteerd adres, coördinaat of GPS-punt. De app toont dit als conceptlocatie. Vul de nieuwe dossiergegevens in en kies **Incident registreren**. Met **Concept annuleren** keer je terug naar het bronincident. Het concept blijft binnen de appsessie beschikbaar als je het paneel sluit of tussen functies wisselt.
 
+### Een testincident verwijderen
+
+Open het dossier vanuit de werkvoorraad of het archief. Kies **Dossierbeheer → Incident verwijderen** en controleer nummer en locatie in de bevestiging. Daarmee verwijder je het lokale dossier met zijn logboek, acties, monsters en momentopnamen. Gebruik **Incident archiveren** als je het dossier later nog wilt raadplegen. Eerder gedownloade bestanden beheer je afzonderlijk op je apparaat.
+
 ### Omgevingsanalyse binnen een getekend zoekgebied
 
 Zet eerst de incidentlocatie vast. Open **Omgevingsanalyse** en kies bij **Analysevorm** voor **Zelfgetekend zoekgebied**. Kies **Teken zoekgebied op kaart**, tik de hoekpunten aan en rond af met een dubbeltik. Kies daarna **Omgeving analyseren**. Voor een bestaande cirkel of sector kun je onder **Gebieden** ook **Gebruik als zoekgebied** kiezen.

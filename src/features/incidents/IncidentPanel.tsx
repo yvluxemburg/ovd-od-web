@@ -1,4 +1,4 @@
-import {Archive,ArrowLeft,ClipboardList,Copy,MapPin,Plus,Search} from 'lucide-react'
+import {Archive,ArrowLeft,ClipboardList,Copy,MapPin,Plus,Search,Trash2} from 'lucide-react'
 import {lazy,Suspense,useState,type ReactNode} from 'react'
 import {ActionRow,Checklist,Empty,Field,Notice} from '../../components/common'
 import type {Config,Coordinate,Profile} from '../../config'
@@ -18,11 +18,12 @@ const fields=[
   ['actions','Uitgevoerde handelingen'],['observations','Waarnemingen'],['decisions','Besluiten'],['concerns','Aandachtspunten'],
 ] as const
 const states=['Open','In behandeling','Overgedragen','Afgesloten']
-export function IncidentPanel({config,incidents,active,draft,onStart,onDraftChange,onChooseLocation,onCancel,onCreate,onFocus,onArchive,onProfile,onWeather,onReport,overview,change,weather,snapshotWeather,analysis,view,writable,selected,showSample}:{
+export function IncidentPanel({config,incidents,active,draft,onStart,onDraftChange,onChooseLocation,onCancel,onCreate,onFocus,onArchive,onRemove,onProfile,onWeather,onReport,overview,change,weather,snapshotWeather,analysis,view,writable,selected,showSample}:{
   config:Config;incidents:Incident[];active:Incident|null;draft:IncidentDraft|null;onCreate:(i:Incident)=>void;
   onStart:(template?:Pick<Incident,'type'>)=>void;onDraftChange:(patch:Partial<IncidentDraft>)=>void;onChooseLocation:()=>void;onCancel:()=>void;
   onFocus:(i:Incident|null)=>void;onProfile:(p:Profile)=>void;onWeather:()=>void;onReport:()=>void;overview:(openLog:()=>void)=>ReactNode;
   onArchive:(incident:Incident,archive:boolean)=>void;
+  onRemove:(id:string)=>void;
   change:(id:string,update:IncidentChange)=>void;weather:Weather|null;snapshotWeather:Weather|null;analysis:Analysis|null;view:()=>MapSnapshotView|undefined;writable:boolean;
   selected:Coordinate|null;showSample:(sample:IncidentSample)=>void;
 }){
@@ -106,6 +107,12 @@ export function IncidentPanel({config,incidents,active,draft,onStart,onDraftChan
       <p className="help">Gebruik het incidenttype als basis voor een nieuw dossier met de bijbehorende checklist en kaartlagen.</p>
       <ActionRow><button disabled={!writable} onClick={()=>onStart({type:active.type})}><Copy size={16}/> Gebruik als sjabloon</button>
         {!active.archivedAt&&<button disabled={!writable} onClick={()=>{setQuery('');setArchive(true);onArchive(active,true)}}><Archive size={16}/> Incident archiveren</button>}
+        <button className="danger-text" disabled={!writable} onClick={()=>{
+          const location=active.address||coordinateLabel(active.location)
+          if(!window.confirm('Incident '+active.number+' verwijderen?\n'+typeName(active.type)+' · '+location+
+            '\n\nDit verwijdert het lokale dossier met het logboek, acties, monsters en momentopnamen. Deze handeling kan niet ongedaan worden gemaakt.'))return
+          setQuery('');setArchive(Boolean(active.archivedAt));onRemove(active.id)
+        }}><Trash2 size={16}/> Incident verwijderen</button>
       </ActionRow>
     </details>
     <div className="segmented incident-tabs" aria-label="Incidentonderdelen">{['Overzicht','Gegevens','Logboek','Werkruimte'].map(s=><button key={s} onClick={()=>setSubtab(s)} aria-pressed={subtab===s}>{s}{s==='Logboek'?' ('+active.log.length+')':''}</button>)}</div>
