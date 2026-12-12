@@ -55,7 +55,7 @@ export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:str
   if(spec.protocol==='XYZ'||spec.protocol==='WMS'||spec.protocol==='WMTS'){
     let source
     if(spec.protocol==='XYZ') source=new XYZ({...options,url:spec.url,maxZoom:spec.maxZoom})
-    else if(spec.protocol==='WMS') source=new TileWMS({...options,url:spec.url,params:{LAYERS:spec.layer,TILED:true}})
+    else if(spec.protocol==='WMS') source=new TileWMS({...options,url:spec.url,params:{LAYERS:spec.layer,TILED:true,...(spec.wmsStyle?{STYLES:spec.wmsStyle}:{})}})
     else{
       const data=await fetchBounded(query(spec.url,{SERVICE:'WMTS',REQUEST:'GetCapabilities'}),signal,4_000_000)
       const capabilities=new WMTSCapabilities().read(data)
@@ -68,7 +68,7 @@ export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:str
       if(event.tile.getState()===TileState.LOADED)report('Beschikbaar','success')
       else if(!signal.aborted)health('Beschikbaar')
     })
-    return new TileLayer({source,cacheSize:128,preload:0})
+    return new TileLayer({source,cacheSize:128,preload:0,minZoom:spec.minZoom})
   }
   if(spec.protocol==='Vector tiles'){
     const source=new VectorTileSource({...options,format:new MVT(),url:spec.url,maxZoom:spec.maxZoom})

@@ -11,7 +11,7 @@ import LineString from 'ol/geom/LineString'
 import Polygon from 'ol/geom/Polygon'
 import MultiPolygon from 'ol/geom/MultiPolygon'
 import Circle from 'ol/geom/Circle'
-import Draw from 'ol/interaction/Draw'
+import Draw,{createBox} from 'ol/interaction/Draw'
 import Modify from 'ol/interaction/Modify'
 import BaseLayer from 'ol/layer/Base'
 import TileLayer from 'ol/layer/Tile'
@@ -46,19 +46,25 @@ import {MapObjectCard} from './MapObjectCard'
 import {describeMapObject,describeWaterObject,inspectWms,objectGroupText,wmsFeatureCount,type ObjectGroup,type WaterMapObject} from './objectInfo'
 import type {MapObjectTarget} from './MapObjectCard'
 import {addAerialLayer,aerialCredit,aerialPhotos,type AerialComparison,type AerialPair,type AerialTileStatus} from './aerialComparison'
-export type Tool=DrawTool|'edit'|'elevation-line'|null
+import {populationDisplay,type PopulationMapMode} from '../population/mapDisplay'
+import type {GridCell} from '../population/profile.worker'
+import type {ScenarioChange} from '../population/scenarios'
+import {cbsSource,reportYear} from '../population/catalog'
+export type Tool=DrawTool|'edit'|'elevation-line'|'population-polygon'|'population-rectangle'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number;rotation:number}; gps:(onLocated?:()=>void)=>void;
   windPoints:()=>Coordinate[];
   showEnvironmentObject:(item:EnvironmentMarker)=>void; showEnvironmentArea:()=>void; showP2000:(alert:P2000Alert)=>void;
   showSample:(sample:IncidentSample)=>void;
-  finishElevationLine:()=>void;
+  finishSketch:()=>void;
   clear:()=>void; resetDrawings:()=>void; removeDrawing:()=>void; undoDrawing:()=>void; redoDrawing:()=>void;
   fitLocalFile:(extent:Extent)=>void;
   exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
   onDrawingControls:(value:DrawingControls)=>void;
   elevationLine:Coordinate[]|null;onElevationLine:(line:Coordinate[])=>void;
+  populationOutline:AreaGeometry|null;onPopulationOutline:(outline:Coordinate[])=>void;
+  populationGrid?:GridCell[];populationMode:PopulationMapMode;populationChange:ScenarioChange|null;
   localFiles:LocalMapFile[];
   incidentLocation?:Coordinate; incidentPreview:boolean; onPlaceIncident?:(position:Coordinate)=>void;
   samples?:IncidentSample[]; onSamplePopup:()=>void;
@@ -156,7 +162,7 @@ function exportImage(map:Map, credits:string,aerial:AerialComparison|null){
   })
 }
 export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
-  const elevationDraw=useRef<Draw|null>(null)
+  const finishableDraw=useRef<Draw|null>(null)
   const node=useRef<HTMLDivElement>(null)
   const mapRef=useRef<Map|null>(null)
   const values=useRef(props)
@@ -328,9 +334,9 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     }catch{status('De browser kon de locatieopvraag niet starten. Open OvD-OD rechtstreeks en probeer opnieuw.')}
   }
   useImperativeHandle(ref,()=>({
-    finishElevationLine:()=>{
-      const feature=elevationDraw.current?.finishDrawing()
-      if(!feature)values.current.status('Tik op minimaal twee verschillende punten op de kaart.')
+    finishSketch:()=>{
+      const feature=finishableDraw.current?.finishDrawing()
+      if(!feature)values.current.status('Tik eerst op de kaart om de vorm te tekenen.')
     },
     go,center:()=>{
       const view=mapRef.current?.getView()
@@ -437,6 +443,10 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       }
       const credits=displayed.filter(l=>l.id!==asbestosLayerId||l.url!==asbestosService).map(l=>[l.credit,l.license].filter(Boolean).join(' · '))
       const {aerial}=values.current
+      if(values.current.populationOutline||values.current.populationMode!=='off'){
+        const mode=values.current.populationMode
+        credits.unshift(cbsSource+' · '+reportYear+(mode==='heat'?' · indicatieve heatmap':mode==='quality'?' · kwaliteit CBS-raster':' · analysegebied'))
+      }
       if(aerial){
         if(!navigator.onLine||aerialHealthRef.current.left!=='ready'||aerialHealthRef.current.right!=='ready'){
           return Promise.reject(Error('Voor export van de vergelijking moeten beide luchtfoto’s beschikbaar zijn.'))
@@ -611,7 +621,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     const map=mapRef.current
     if(!map)return
     const chosen=specs.filter(l=>l.base?l.id===baseline:l.active).slice(0,9)
-    const signatures=new globalThis.Map(chosen.map(l=>[l.id,JSON.stringify([l.url,l.protocol,l.layer,l.credit,l.license,l.dark,l.maxZoom,l.wfsAxis,props.reload])]))
+    const signatures=new globalThis.Map(chosen.map(l=>[l.id,JSON.stringify([l.url,l.protocol,l.layer,l.credit,l.license,l.dark,l.maxZoom,l.minZoom,l.wmsStyle,l.wfsAxis,props.reload])]))
     for(const [id,entry] of layers.current){
       if(offline||signatures.get(id)!==entry.signature){
         if(id===asbestosLayerId)setPickedRoof(undefined)
@@ -690,9 +700,11 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       }
     }
     const type=({point:'Point',line:'LineString',polygon:'Polygon',circle:'Circle',distance:'LineString',area:'Polygon',
-      'effect-polygon':'Polygon','research-polygon':'Polygon','elevation-line':'LineString'} as const)[tool]
-    const draw=new Draw({type,stopClick:true,maxPoints:tool==='elevation-line'?80:undefined})
-    if(tool==='elevation-line')elevationDraw.current=draw
+      'effect-polygon':'Polygon','research-polygon':'Polygon','elevation-line':'LineString',
+      'population-polygon':'Polygon','population-rectangle':'Circle'} as const)[tool]
+    const newSketch=tool==='elevation-line'||tool==='population-polygon'
+    const draw=new Draw({type,stopClick:true,maxPoints:newSketch?80:undefined,geometryFunction:tool==='population-rectangle'?createBox():undefined})
+    if(newSketch)finishableDraw.current=draw
     draw.on('drawend',e=>{
       const g=e.feature.getGeometry()
       if(tool==='research-polygon'&&g instanceof Polygon){
@@ -705,6 +717,10 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       }
       if(tool==='elevation-line'){
         if(g instanceof LineString)values.current.onElevationLine(g.getCoordinates().map(point=>toLonLat(point) as Coordinate))
+        return
+      }
+      if(tool==='population-polygon'||tool==='population-rectangle'){
+        if(g instanceof Polygon)values.current.onPopulationOutline(g.getCoordinates()[0].map(point=>toLonLat(point) as Coordinate))
         return
       }
       const feature=e.feature
@@ -720,10 +736,18 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     })
     map.addInteraction(draw)
     return ()=>{
-      if(elevationDraw.current===draw)elevationDraw.current=null
+      if(finishableDraw.current===draw)finishableDraw.current=null
       map.removeInteraction(draw)
     }
   },[props.tool])
+  useEffect(()=>{
+    const map=mapRef.current
+    if(!map||!props.populationGrid||props.populationMode==='off')return
+    const source=new VectorSource({features:populationDisplay(props.populationGrid,props.populationMode),attributions:'CBS Vierkantstatistieken · PDOK'})
+    const layer=new VectorLayer({source,zIndex:225})
+    map.addLayer(layer)
+    return ()=>{map.removeLayer(layer);layer.dispose();source.dispose()}
+  },[props.populationGrid,props.populationMode])
   useEffect(()=>{
     selectedRef.current=props.selected
     const source=overlays.current
@@ -754,6 +778,19 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     if(props.elevationLine){
       const feature=new Feature(new LineString(props.elevationLine.map(position=>fromLonLat(position))))
       feature.setStyle(elevationLineStyle);source.addFeature(feature)
+    }
+    if(props.populationOutline){
+      const feature=new Feature(projectResearchGeometry(props.populationOutline))
+      feature.setStyle(style('#923761','#b93e7624'));source.addFeature(feature)
+    }
+    if(props.populationChange){
+      for(const type of ['added','removed'] as const){
+        const area=props.populationChange[type]
+        if(!area.coordinates.length)continue
+        const feature=new Feature(projectResearchGeometry(area))
+        feature.setStyle(type==='added'?style('#087b68','#40b79742'):style('#a94325','#d8774654'))
+        source.addFeature(feature)
+      }
     }
     const activeMarker=environmentObject?.item
     const markers=activeMarker&&!props.results.some(item=>item.markerId===activeMarker.markerId)?[...props.results,activeMarker]:props.results
@@ -801,7 +838,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       ])
       source.addFeature(f)
     })
-  },[props.selected,props.incidentLocation,props.incidentPreview,props.samples,props.areas,props.researchOutline,props.elevationLine,props.results,props.weather,props.stationMarker,props.waterOverlay,environmentObject])
+  },[props.selected,props.incidentLocation,props.incidentPreview,props.samples,props.areas,props.researchOutline,props.elevationLine,props.populationOutline,props.populationChange,props.results,props.weather,props.stationMarker,props.waterOverlay,environmentObject])
   useEffect(()=>{
     if(mapRef.current)return updateTransitMarkers(mapRef.current,transitSource.current,props.vehicles)
   },[props.vehicles])

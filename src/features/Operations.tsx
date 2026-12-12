@@ -144,7 +144,7 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
     </>}
   </>
 }
-export function AreaPanel({location,weather,areas,save,map,draw,useForAnalysis}:{location:Coordinate|null;weather:Weather|null;areas:Area[];save:(v:Area[])=>void;map:MapApi|null;draw:()=>void;useForAnalysis?:(area:Area)=>void}){
+export function AreaPanel({location,weather,areas,save,map,draw,useForAnalysis,population}:{location:Coordinate|null;weather:Weather|null;areas:Area[];save:(v:Area[])=>void;map:MapApi|null;draw:()=>void;useForAnalysis?:(area:Area)=>void;population?:(area:Area)=>void}){
   const [mode,setMode]=useState('circle')
   const [radius,setRadius]=useState(500)
   const [direction,setDirection]=useState(0)
@@ -166,6 +166,7 @@ export function AreaPanel({location,weather,areas,save,map,draw,useForAnalysis}:
     {!!areas.length&&!useForAnalysis&&<p className="help">Zet een incidentlocatie vast om een gebied als zoekgebied te gebruiken.</p>}
     {areas.map((a,i)=><div className="area-row" key={a.id}><span>Gebied {i+1} · {a.radius} m · {a.angle}°</span>
       {useForAnalysis&&<button aria-label={'Gebied '+(i+1)+' als zoekgebied gebruiken'} onClick={()=>useForAnalysis(a)}>Gebruik als zoekgebied</button>}
+      {population&&<button aria-label={'Bevolking in aandachtsgebied '+(i+1)} onClick={()=>population(a)}>Bevolking in dit gebied</button>}
       <button aria-label={'Gebied '+(i+1)+' verwijderen'} onClick={()=>save(areas.filter(v=>v.id!==a.id))}><Trash2 size={16}/></button></div>)}
   </>
 }

@@ -14,6 +14,8 @@ De kaartengine, bronintegraties en applicatiecodebase zijn hergebruikt. De analy
 
 ## Afgerond in de ontwikkelversie
 
+- **Bevolkingsanalyse.** Aanklikbare CBS-rasterkaarten, RD-intersecties, BAG-weging met terugval, REV-gegevens, geometrische scenario’s en lokale momentopnamen. Zie [testdekking](POPULATION-ANALYSIS-TESTREPORT.md) en [beschikbare bronnen](POPULATION-ANALYSIS-DATASOURCES.md).
+
 - **Fundament en publicatie.** Eén codebase, een herkenbare DEV-PWA op GitHub Pages, aparte productie-PWA en -repository, eigen opslagnamen en service-workerscopes, een handmatig vrijgaveproces en rollbackcontroles. De twee PWA’s en uitwisseling via een expliciete lokale back-up zijn in de browser getest.
 - **Kaart en locatie.** OpenLayers, bestaande kaartlagen en profielen, adreszoeken tijdens het typen, GPS, vaste incidentlocatie, RD/WGS84, objectinformatie, meten, tekenen en bestaande kaart- en bestandsuitvoer. Tekeningen en vrije aandachtsvlakken kunnen in dezelfde sessie worden bewerkt, verwijderd en teruggezet.
 - **Operationele analyse.** Groepering en aanklikbare resultaten, cirkels, windsectoren en getekende en geïmporteerde zoekgebieden. Geïmporteerde vlakken kunnen gaten en losse delen bevatten. Modelwind, bestuurlijke locatieanalyse, waterbeheer, REV, live OV en openbare P2000 gebruiken de beschikbare koppelingen.

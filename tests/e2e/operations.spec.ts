@@ -104,6 +104,64 @@ test('hoogteprofiel tekent en bevraagt een afzonderlijke lijn en exporteert bron
   await profile.getByRole('button',{name:'Profiel wissen'}).click()
   await expect(profile.getByRole('img')).toHaveCount(0)
 })
+test('bevolkingsanalyse toont deelgegevens, zones en een offline incidentmomentopname',async({page,context})=>{
+  test.setTimeout(75_000)
+  let cbsQueries=0
+  await page.route(/vierkantstatistieken100m\/2024\/wfs\/v1_0\?/,route=>{
+    const url=new URL(route.request().url())
+    cbsQueries++
+    if(url.searchParams.get('resultType')==='hits')return route.fulfill({body:'<wfs:FeatureCollection numberMatched="3" numberReturned="0"/>',contentType:'text/xml'})
+    const feature=(id:string,inwoners:number)=>({type:'Feature',properties:{crs28992res100m:id,aantalInwoners:inwoners,aantalWoningen:25,aantalPartHuishoudens:20,aantalInwoners0Tot15Jaar:10,aantalInwoners65JaarEnOuder:5}})
+    // Two rows instead of three simulates a truncated result, alongside a withheld value.
+    return route.fulfill({json:{type:'FeatureCollection',features:[feature('E1360N4550',80),feature('E1359N4549',-99997)]}})
+  })
+  await page.route(/bag\/ogc\/v2\/collections\/verblijfsobject\/items\?/,route=>route.fulfill({status:503}))
+  await page.route('https://rev-portaal.nl/geoserver/wfs?*',route=>{
+    const url=new URL(route.request().url())
+    if(url.searchParams.get('srsName')==='EPSG:28992')return route.fulfill({json:{type:'FeatureCollection',numberMatched:1,
+      features:[{id:'rev-test',properties:{categorie_kwetsbaarheid:'zeerKwetsbaar',meest_kwetsbare_gebruiksfunctie:'onderwijsfunctie'},
+        geometry:{type:'Polygon',coordinates:[[[136005,455005],[136025,455005],[136025,455025],[136005,455025],[136005,455005]]]}}]}})
+    return route.abort()
+  })
+  const search=page.getByRole('combobox',{name:'Zoek adres, postcode of coördinaten'})
+  await search.fill('RD 136000 455000')
+  await search.press('Enter')
+  await pinSelection(page)
+  await page.getByRole('button',{name:'Incidenten',exact:true}).click()
+  await page.getByRole('button',{name:'Nieuw incident'}).click()
+  await page.getByRole('button',{name:'Incident registreren'}).click()
+  await page.getByRole('button',{name:'Bevolkingsanalyse bij incident'}).click()
+  await page.getByLabel('Afstanden in meters').fill('100, 250')
+  await page.getByRole('button',{name:'Bevolking berekenen',exact:true}).click()
+  const result=page.getByRole('region',{name:'Resultaat bevolkingsanalyse'})
+  await expect(result).toContainText('Indicatie uit gepubliceerde deelgegevens')
+  await result.getByText('Methode en gegevenskwaliteit',{exact:true}).click()
+  await expect(result).toContainText('CBS Onvolledig · BAG Opvraag mislukt · REV Opvraag afgerond')
+  await expect(result).toContainText('1 geraakte vierkanten met afgeschermd inwonercijfer')
+  await result.getByText('Afzonderlijke afstandszones',{exact:true}).click()
+  await expect(result.getByRole('rowheader',{name:'100–250 m'})).toBeVisible()
+  await result.getByLabel('Kaartweergave analyse').selectOption('quality')
+  await expect(result).toContainText('Groenblauw · gepubliceerde nul')
+  const download=page.waitForEvent('download')
+  await result.getByRole('button',{name:'CSV voor Excel'}).click()
+  expect(await downloadedText(await download)).toContain('Afgeschermde velden')
+  await result.getByLabel('Notitie bij momentopname').fill('Synthetische testnotitie')
+  await result.getByRole('button',{name:'Vastleggen bij incident'}).click()
+  await expect.poll(async()=> (await localData(page))?.incidents[0]?.population?.length).toBe(1)
+  expect(cbsQueries).toBe(2)
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller)),{timeout:20_000}).toBe(true)
+  await context.setOffline(true)
+  await page.reload()
+  await page.getByRole('button',{name:'Incidenten',exact:true}).click()
+  if(!(await page.getByRole('button',{name:'Bevolkingsanalyse bij incident'}).isVisible())){
+    await page.getByRole('button',{name:/OVD-/}).first().click()
+  }
+  await page.getByRole('button',{name:'Bevolkingsanalyse bij incident'}).click()
+  await page.getByLabel('Historische incidentanalyse').selectOption({index:1})
+  await expect(result).toContainText('Vastgelegde analyse')
+  await expect(page.getByText('Synthetische testnotitie',{exact:true})).toBeVisible()
+  expect(cbsQueries).toBe(2)
+})
 test('omgevingsanalyse vraagt alleen gekozen bronnen op en exporteert overgeslagen bronnen apart',async({page})=>{
   const received:string[]=[]
   const config={...defaults,layers:defaults.layers.map(layer=>({...layer,active:false}))}

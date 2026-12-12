@@ -16,6 +16,12 @@ import {createIncidentRecord,newIncidentDraft} from '../src/features/incidents/i
 import type {Incident,LocalData} from '../src/storage'
 import {coordinateLabel,distance,downwind,fromRD,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {elevationUrl,readElevation,sampleElevationLine} from '../src/features/map/elevationProfile'
+import {fieldKeys,readPublished} from '../src/features/population/catalog'
+import {indexHomes,overlapWithCell,projectPopulationArea,summarizePopulation} from '../src/features/population/calculate'
+import {compareAreas} from '../src/features/population/scenarios'
+import {gridBounds,revCategory,type Cell} from '../src/features/population/sources'
+import type {Coordinate} from '../src/config'
+import type {AreaGeometry} from '../src/features/researchArea'
 import {analysisOutline,boundaryGeometry,boundarySize,pointInResearchArea,polygonGeometry,readResearchArea,readSearchBoundary} from '../src/features/researchArea'
 import {createLayer,geojson} from '../src/features/map/layers'
 import {describeMapObject} from '../src/features/map/objectInfo'
@@ -34,6 +40,49 @@ import {environmentMapCount,summarizeEnvironment} from '../src/features/summariz
 import {normalizeWindGrid} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
 import {forgetChangedLayers,forgetSource,getSourceStatus,observeSource,recordSource,subscribeSourceStatus} from '../src/services/sourceStatus'
+
+describe('bevolkingsanalyse met CBS-vierkanten',()=>{
+  const [x,y]=[136000,455000]
+  const cell:Cell={id:'E1360N4550',bounds:[x,y,x+100,y+100],values:Object.fromEntries(fieldKeys.map(key=>[key,80])) as Cell['values']}
+  const rect=(left:number,bottom:number,right:number,top:number):Coordinate[]=>[[x+left,y+bottom],[x+right,y+bottom],[x+right,y+top],[x+left,y+top],[x+left,y+bottom]]
+  const area=(rings:Coordinate[][]):AreaGeometry=>({type:'Polygon',coordinates:rings.map(ring=>ring.map(fromRD))})
+  const summarize=(rings:Coordinate[][],overrides:Partial<Cell>= {},method:'area'|'bag'|'touched'='area',homes=new Map<string,Coordinate[]>())=>
+    summarizePopulation('Test',projectPopulationArea(area(rings)),undefined,100,method,{items:[{...cell,...overrides}],state:'complete'},homes,{state:'skipped',items:[]})
+  it('geeft de boekvoorbeelden 32 en 16 en dedupliceert woonobjecten',()=>{
+    const shape=rect(0,0,40,100)
+    const homes=Array.from({length:25},(_,i)=>({id:String(i),point:[x+(i<5?20:80),y+i+1] as Coordinate}))
+    const index=indexHomes([...homes,homes[0]],100)
+    expect(gridBounds(cell.id,100)).toEqual(cell.bounds)
+    expect(summarize([shape]).fields.aantalInwoners.estimate).toBeCloseTo(32,3)
+    expect(summarize([shape],{},'bag',index).fields.aantalInwoners.estimate).toBeCloseTo(16,3)
+    expect(summarize([shape],{},'bag').fields.aantalInwoners.estimate).toBeCloseTo(32,3)
+    expect(summarize([shape],{},'touched').fields.aantalInwoners.estimate).toBe(80)
+  })
+  it('behandelt nul, publicatiebeperkingen, ontbrekende gebieden en ruimtelijke bovengrenzen afzonderlijk',()=>{
+    expect(readPublished(0)).toBe(0)
+    expect(readPublished(-99997)).toBe('withheld')
+    expect(readPublished(-99995)).toBe('unavailable')
+    expect(revCategory('zeerKwetsbaar')).toBe('zeer kwetsbaar')
+    const area=[rect(0,0,120,100)]
+    const withheld=summarize(area,{values:{...cell.values,aantalInwoners:'withheld'}})
+    expect(withheld.fields.aantalInwoners).toEqual({estimate:null,coverage:0,withheld:1,unavailable:0})
+    expect(withheld.high).toBeNull()
+    const zero=summarize(area,{values:{...cell.values,aantalInwoners:0}})
+    expect(zero.fields.aantalInwoners.estimate).toBe(0)
+    expect(Math.abs(zero.fields.aantalInwoners.coverage-10000)).toBeLessThan(.1)
+    expect(zero.high).toBeNull()
+  })
+  it('trekt gaten en binnenringen af, en controleert overlap met een tweede geometrische berekening',()=>{
+    const outer=projectPopulationArea(area([rect(0,0,100,100),rect(20,20,60,60)]))
+    const inner=projectPopulationArea(area([rect(0,0,10,10)]))
+    const independent=compareAreas(outer,projectPopulationArea(area([rect(0,0,100,100)])))
+    expect(Math.abs(overlapWithCell(outer.rings,cell.bounds)-8400)).toBeLessThan(.1)
+    expect(independent.overlap).toBeCloseTo(8400,1)
+    const zone=summarizePopulation('Zone',outer,inner,100,'area',{items:[cell],state:'complete'},new Map(),{state:'skipped',items:[]})
+    expect(zone.fields.aantalInwoners.estimate).toBeCloseTo(66.4,2)
+    expect(zone.area).toBeCloseTo(8300,1)
+  })
+})
 
 describe('AHN-hoogteprofiel',()=>{
   it('bemonstert de hele lijn in RD in volgorde, ook na een bocht',()=>{
@@ -700,7 +749,7 @@ describe('configuratie en uitwisseling',()=>{
     expect(updateCatalog(edited)).toBe(edited)
   })
   it('voegt de ODU-dakenlaag toe aan een catalogus van vóór deze kaartlaag',()=>{
-    const previous={...defaults,catalogRevision:2 as const,layers:defaults.layers.filter(layer=>layer.id!=='odu-asbestos-roofs')}
+    const previous={...defaults,catalogRevision:2 as const,layers:defaults.layers.filter(layer=>layer.id!=='odu-asbestos-roofs'&&!layer.id.startsWith('population-'))}
     expect(updateCatalog(previous).layers).toEqual(defaults.layers)
   })
   it('accepteert de meegeleverde configuratie',()=>expect(validateConfig(structuredClone(defaults))).toEqual(defaults))

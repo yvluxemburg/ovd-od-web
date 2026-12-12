@@ -5,6 +5,7 @@ import {query} from '../../services/network'
 import {asbestosLayerId,asbestosService,roofCategories} from '../../services/asbestos'
 import {ActionRow,Empty,Field,Notice} from '../../components/common'
 import {informationLayerLimit,type MapProfileRestore} from './mapProfiles'
+import {populationLegend} from '../population/catalog'
 type Props={config:Config;update:(config:Config)=>void;health:Record<string,string>;offline:boolean;
   profileRestore?:MapProfileRestore;activate:(profile:Profile)=>void;finish:(restore:boolean)=>void}
 export function LayerPanel({config,update,health,offline,profileRestore,activate,finish}:Props){
@@ -95,7 +96,7 @@ export function LayerPanel({config,update,health,offline,profileRestore,activate
           <ActionRow>
             <button aria-label="Laag omlaag" onClick={()=>move(l.id,-1)}><ArrowDown size={16}/></button>
             <button aria-label="Laag omhoog" onClick={()=>move(l.id,1)}><ArrowUp size={16}/></button>
-            {l.protocol==='WMS'&&l.layer.split(',').map((name,index,items)=><a key={name} className="button" rel="noreferrer" target="_blank" href={query(l.url,{SERVICE:'WMS',REQUEST:'GetLegendGraphic',VERSION:'1.3.0',FORMAT:'image/png',LAYER:name})}>Legenda{items.length>1?' '+(index+1):''}</a>)}
+            {l.protocol==='WMS'&&l.layer.split(',').map((name,index,items)=><a key={name} className="button" rel="noreferrer" target="_blank" href={populationLegend(l)??query(l.url,{SERVICE:'WMS',REQUEST:'GetLegendGraphic',VERSION:'1.3.0',FORMAT:'image/png',LAYER:name,...(l.wmsStyle?{STYLE:l.wmsStyle}:{})})}>Legenda{items.length>1?' '+(index+1):''}</a>)}
             <button aria-label="Kaartlaag verwijderen" className="danger-text" onClick={()=>remove(l.id)}><Trash2 size={16}/></button>
           </ActionRow>
           {l.id===asbestosLayerId&&l.url===asbestosService
