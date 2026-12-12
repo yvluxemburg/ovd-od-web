@@ -37,6 +37,7 @@ import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
 import {analyze,type Analysis,type WindSector} from './features/environment'
 import {analysisBoundary,analysisOutline,areaVertices,boundaryGeometry,readSearchBoundary,type ResearchArea,type SearchBoundary} from './features/researchArea'
 import {createSnapshot,recordSnapshot,snapshotLimit} from './features/incidents/incidentSnapshots'
+import {mapObjectLimit,recordMapObject} from './features/incidents/incidentMapObjects'
 import {environmentMapCount,summarizeEnvironment,type EnvironmentGroupId,type EnvironmentMarker} from './features/summarizeEnvironment'
 import {coordinateLabel,downwind} from './features/geometry'
 import {asCsv,asJson,printReport,reportGeo,reportRows,reserveReport} from './features/reports'
@@ -534,6 +535,15 @@ export default function App(){
           p2000Alerts={p2000Alerts} onP2000Popup={revealEnvironmentMap} attachP2000={alert=>void attachP2000(alert)}
           canAttachP2000={!!editableIncident&&!draftingIncident&&!storageReadFailed} p2000Attaching={p2000Attaching} p2000Stale={clock-p2000.updated>2*p2000Refresh}
           facilityAttribution={!draftingIncident&&(incidentAnalysis?.results.some(item=>['schools','childcare','care'].includes(item.layerId))??false)}
+          objectTarget={analysisIncident&&ready&&!storageReadFailed&&!storageFailed?{
+            number:analysisIncident.number,objects:analysisIncident.mapObjects??[],
+            full:(analysisIncident.mapObjects?.length??0)>=mapObjectLimit,
+            save:selection=>{
+              const {id}=analysisIncident
+              const objectId=crypto.randomUUID(),logId=crypto.randomUUID(),savedAt=new Date().toISOString()
+              changeIncident(id,incident=>recordMapObject(incident,selection,objectId,savedAt,logId))
+            },
+          }:undefined}
           weather={windOn?[]:vectors} windField={windValues} windPaused={windPaused} stationMarker={stationMarker} vehicles={transit.vehicles} status={setStatus}
           waterOverlay={tab==='water'&&waterMode==='incident'?selectedWater:null}
           onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open}

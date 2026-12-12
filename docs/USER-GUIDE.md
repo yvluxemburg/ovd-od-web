@@ -80,3 +80,5 @@ Kies één kaartobject met een vlak of meerdere losse deelvlakken. Het zoekgebie
 ## Gegevens van een kaartobject bekijken
 
 Zet de gewenste informatielaag aan onder **Kaartlagen**, zoom in en tik op het object. **Kaartobjecten op dit punt** groepeert treffers per kaartlaag. Met **BAG-panden** zie je bijvoorbeeld het oorspronkelijke bouwjaar, de pandstatus en het geregistreerde gebruik. Zet **Kadastrale percelen** aan voor de geregistreerde perceeloppervlakte in vierkante meters, sectie en perceelnummer. Bij een overlap kun je gegevens uit meerdere lagen in dezelfde kaart bekijken. Een melding per laag geeft aan wanneer die bron niet reageert.
+
+Bij een actief testincident heeft een object uit de ingebouwde openbare kaartlagen de knop **Bewaar bij incident**. Controleer het incidentnummer op de knop. Onder **Werkruimte → Kaartobjecten** staat de selectie ook offline. Je kunt maximaal 30 objectselecties per dossier bewaren. De app legt de getoonde kenmerken, bron, tijd en het bevraagde kaartpunt vast. GeoJSON bevat dat punt. De brongeometrie wordt niet gekopieerd.

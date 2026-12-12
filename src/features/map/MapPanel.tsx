@@ -43,6 +43,7 @@ import {drawingLabel,drawingPolygon,drawingVertices,DrawingHistory,exportDrawing
 import type {LocalMapFile} from './localFiles'
 import {MapObjectCard} from './MapObjectCard'
 import {describeMapObject,describeWaterObject,inspectWms,objectGroupText,wmsFeatureCount,type ObjectGroup,type WaterMapObject} from './objectInfo'
+import type {MapObjectTarget} from './MapObjectCard'
 export type Tool=DrawTool|'edit'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number;rotation:number}; gps:(onLocated?:()=>void)=>void;
@@ -64,6 +65,7 @@ type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>vo
   vehicles:Vehicle[];
   p2000Alerts:P2000Alert[];onP2000Popup:()=>void;attachP2000:(item:P2000Alert)=>void;canAttachP2000:boolean;p2000Attaching:boolean;p2000Stale:boolean;
   facilityAttribution:boolean;
+  objectTarget?:MapObjectTarget;
   windField?:WindVector[]; windPaused:boolean;
   status:(s:string)=>void; onHealth:(id:string,status:string)=>void; onPanel:()=>void; panelOpen:boolean; reload:number;
   onView:(p:Coordinate)=>void}
@@ -180,7 +182,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const [pickedP2000,setPickedP2000]=useState<{id:string;nearby:string[]}>()
   const [pickedRoof,setPickedRoof]=useState<RoofSelection>()
   const [pickedSample,setPickedSample]=useState<{id:string;nearby:string[]}>()
-  const [pickedObjects,setPickedObjects]=useState<{groups:ObjectGroup[];busy:boolean}>()
+  const [pickedObjects,setPickedObjects]=useState<{groups:ObjectGroup[];busy:boolean;position:Coordinate;observedAt:string}>()
   const vehicle=pickedVehicle?props.vehicles.find(item=>vehicleKey(item)===pickedVehicle):undefined
   const p2000Alert=pickedP2000?props.p2000Alerts.find(item=>item.id===pickedP2000.id):undefined
   const sample=props.samples?.find(item=>item.id===pickedSample?.id)
@@ -235,7 +237,9 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     const waterSelected=vectorGroups.some(group=>group.source.id==='water-results')
     if(!waterSelected)values.current.onSelect(toLonLat(coordinate) as Coordinate)
     if(!vectorGroups.length&&!requests.length)return
-    setPickedObjects({groups:vectorGroups,busy:requests.length>0})
+    const position=toLonLat(coordinate).map(value=>Number(value.toFixed(7))) as Coordinate
+    const observedAt=new Date().toISOString()
+    setPickedObjects({groups:vectorGroups,busy:requests.length>0,position,observedAt})
     if(vectorGroups.length)values.current.onEnvironmentPopup()
     if(!requests.length)return
     // Keep fast replies visible while other sources finish independently.
@@ -251,7 +255,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         values.current.onEnvironmentPopup()
       }
       const visible=[...vectorGroups,...groups.filter((item):item is ObjectGroup=>!!item&&item.state!=='empty')]
-      setPickedObjects(visible.length||remaining?{groups:visible,busy:remaining>0}:undefined)
+      setPickedObjects(visible.length||remaining?{groups:visible,busy:remaining>0,position,observedAt}:undefined)
     }))
   }
   const watch=useRef<number|undefined>(undefined)
@@ -766,7 +770,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const zoomBy=(step:number)=>{const v=mapRef.current?.getView();if(v)v.setZoom((v.getZoom()??10)+step)}
   return <div className="map-shell">
     <div ref={node} className={'map'+(props.onPlaceIncident?' placing-incident':'')} aria-label="Interactieve kaart" tabIndex={0}/>
-    {pickedObjects&&!props.tool&&!props.onPlaceIncident&&<MapObjectCard groups={pickedObjects.groups} busy={pickedObjects.busy} close={clearPickedObjects}/>}
+    {pickedObjects&&!props.tool&&!props.onPlaceIncident&&<MapObjectCard {...pickedObjects} target={props.objectTarget} close={clearPickedObjects}/>}
     {environmentObject&&<EnvironmentObjectCard item={environmentObject.item} nearby={environmentObject.nearby} units={props.config.units}
       select={item=>setPickedEnvironment({...environmentObject,item})} close={()=>setPickedEnvironment(undefined)}/>}
     {pickedRoof&&!offline&&specs.some(layer=>layer.id===asbestosLayerId&&layer.url===asbestosService&&layer.active)&&

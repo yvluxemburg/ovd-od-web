@@ -23,7 +23,7 @@ De kaartengine, bronintegraties en applicatiecodebase zijn hergebruikt. De analy
 
 ## Nog te doen voor stabiel 3.0
 
-1. **GIS en locatiecontext.** Hoogteprofielen, historische kaartvergelijking en meer gestructureerd hergebruik van kaartobjecten in dossiers. Bewerken van onderzoeksgrenzen valt vooralsnog onder opnieuw tekenen.
+1. **GIS en locatiecontext.** Hoogteprofielen en historische kaartvergelijking. Kaartobjecten uit de ingebouwde publieke lagen kunnen bij een testincident worden bewaard. Bewerken van onderzoeksgrenzen valt vooralsnog onder opnieuw tekenen.
 2. **Operationele profielen en analyses.** Verdere configureerbaarheid van profielen, bredere bron- en objectdekking en afzonderlijke bronnenselectie per deelgebied. Afzonderlijke toetsen voor grensgevallen van geometrieën en overlappende datasets.
 3. **Juridische kennisbank en bronuitbreiding.** Doorzoekbare, verifieerbare wet- en regelgeving, bronverificatie per onderwerp, officiële weerwaarschuwingen, radar en historische weergegevens waar de toegang geschikt is. Stroomafwaartse analyse vereist verifieerbare hydrologische netwerkdata.
 4. **Incidentmanagement en uitvoer.** Voorwaarden voor bijlagen en foto's, verdere rapporttypen en formaten en overdrachtsacceptatie met gebruikers.

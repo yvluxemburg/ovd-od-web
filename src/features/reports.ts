@@ -7,6 +7,7 @@ import {describeAnalysisArea,boundaryGeometry,boundarySize} from './researchArea
 import {actionRows,bobFields} from './incidents/incidentWork'
 import {snapshotAnalysisSummary,snapshotGeo,snapshotRange,snapshotWind} from './incidents/incidentSnapshots'
 import {sampleFeatures,sampleNotice,sampleRD,sampleRows} from './incidents/incidentSamples'
+import {incidentMapFeatures} from './incidents/incidentMapObjects'
 import {p2000ContextLabel,p2000LinkedAlerts,p2000Notice,p2000Services,p2000Title,type P2000Attachment} from '../services/p2000'
 export function download(name:string,data:BlobPart,type:string){
   const href=URL.createObjectURL(new Blob([data],{type}))
@@ -28,9 +29,17 @@ export function csv(rows:unknown[][]){
 export const asCsv=(name:string,rows:unknown[][])=>download(name,csv(rows),'text/csv;charset=utf-8')
 export const dateTime=(s:string)=>s?new Date(s).toLocaleString('nl-NL'):'—'
 export const logRows=(incident:Incident)=>[['ID','Tijdstip','Categorie','Notitie','Correctie op','Actie-ID','Momentopname-ID',
-  ...(incident.samples?.length?['Monster-ID']:[])],
-  ...incident.log.map(e=>[e.id,e.at,e.category,e.text,e.correctionOf,e.actionItemId,e.snapshotId,...(incident.samples?.length?[e.sampleId]:[])])]
+  ...(incident.samples?.length?['Monster-ID']:[]),...(incident.mapObjects?.length?['Kaartobject-ID']:[])],
+  ...incident.log.map(e=>[e.id,e.at,e.category,e.text,e.correctionOf,e.actionItemId,e.snapshotId,...(incident.samples?.length?[e.sampleId]:[]),
+    ...(incident.mapObjects?.length?[e.mapObjectId]:[])])]
 const bobRows=(incident:Incident)=>bobFields.flatMap(([key,label])=>incident.bob?.[key]?.trim()?[[label,incident.bob[key]]]:[])
+const mapObjectRows=(incident:Incident,formatTime:(time:string)=>string)=>[
+  ['Object-ID','Object','Kaartlaag','Bron','Bevraagd','Vastgelegd','Bevraagd kaartpunt WGS84','Kenmerken'],
+  ...(incident.mapObjects??[]).map(({id,object,source,observedAt,savedAt,position})=>[
+    id,object.title,source.name,source.credit,formatTime(observedAt),formatTime(savedAt),coordinateLabel(position),
+    object.fields.map(({label,value})=>label+' · '+value).join('\n'),
+  ]),
+]
 function snapshotRows(incident:Incident,formatTime:(time:string)=>string){
   return [
     ['Momentopname','Vastgelegd','Incidentlocatie bij vastleggen','Modelweer bij vastleggen','Omgevingsanalyse bij vastleggen','Kaartlagen'],
@@ -78,6 +87,7 @@ export function reportRows(config:Config,incident:Incident,weather:Weather|null,
     ...(incident.sitrep?.text.trim()?[[],['SITRAP-concept',incident.sitrep.updatedAt],['Concepttekst',incident.sitrep.text]]:[]),
     ...(incident.snapshots?.length?[[],['Historische bronmomentopnamen'],...snapshotRows(incident,time=>time)]:[]),
     ...(incident.samples?.length?[[],['Monsterneming',sampleNotice],...sampleRows(incident.samples)]:[]),
+    ...(incident.mapObjects?.length?[[],['Vastgelegde kaartobjecten'],...mapObjectRows(incident,time=>time)]:[]),
     ...(incident.handover?.text.trim()?[[],['Overdrachtsconcept',incident.handover.updatedAt],['Concepttekst',incident.handover.text]]:[]),
   ]
 }
@@ -96,7 +106,8 @@ export function reportGeo(incident:Incident,analysis:Analysis|null){
   })))
   return {type:'FeatureCollection',features:[{type:'Feature',geometry:{type:'Point',coordinates:incident.location},
     properties:{number:incident.number,type:incident.type,address:incident.address,...(incident.archivedAt?{archivedAt:incident.archivedAt}:{})}},...(analysis?analysisFeatures(analysis):[]),...alerts,
-    ...(incident.snapshots??[]).flatMap(snapshot=>snapshotGeo(snapshot).features),...sampleFeatures(incident.samples??[])]}
+    ...(incident.snapshots??[]).flatMap(snapshot=>snapshotGeo(snapshot).features),...sampleFeatures(incident.samples??[]),
+    ...incidentMapFeatures(incident.mapObjects??[])]}
 }
 export function reserveReport(){
   const tab=window.open('','_blank')
@@ -158,14 +169,16 @@ export function printReport(tab:Window,config:Config,incident:Incident,image:str
     else put('p','Kaartbeeld niet beschikbaar.')
   }
   put('h2','Tijdlijn')
-  table([['Tijdstip','Categorie','Notitie','Regel-ID','Correctie op','Actie-ID','Momentopname-ID',...(incident.samples?.length?['Monster-ID']:[])],
+  table([['Tijdstip','Categorie','Notitie','Regel-ID','Correctie op','Actie-ID','Momentopname-ID',...(incident.samples?.length?['Monster-ID']:[]),
+    ...(incident.mapObjects?.length?['Kaartobject-ID']:[])],
     ...[...incident.log].sort((a,b)=>a.at.localeCompare(b.at)).map(e=>[dateTime(e.at),e.category,e.text,e.id,e.correctionOf??'',e.actionItemId??'',e.snapshotId??'',
-      ...(incident.samples?.length?[e.sampleId??'']:[])])])
+      ...(incident.samples?.length?[e.sampleId??'']:[]),...(incident.mapObjects?.length?[e.mapObjectId??'']:[])])])
   if(incident.actionItems?.length){put('h2','Actielijst');table(actionRows(incident))}
   const bob=bobRows(incident)
   if(bob.length){put('h2','Beeld-, oordeel- en besluitvorming');table(bob)}
   if(incident.sitrep?.text.trim()){put('h2','SITRAP-concept');put('p',incident.sitrep.text)}
   if(incident.snapshots?.length){put('h2','Historische bronmomentopnamen');table(snapshotRows(incident,dateTime))}
+  if(incident.mapObjects?.length){put('h2','Vastgelegde kaartobjecten');table(mapObjectRows(incident,dateTime))}
   if(incident.samples?.length){
     put('h2','Monsterneming')
     put('p',sampleNotice)

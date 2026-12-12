@@ -15,7 +15,7 @@ import type {IncidentSample} from './incidentSamples'
 import {snapshotAnalysisSummary,snapshotRange,snapshotWind,type MapSnapshotView} from './incidentSnapshots'
 import {bobFields,sitrepLimit,sitrepText,type IncidentChange} from './incidentWork'
 
-const tabs=['Acties','BOB','SITRAP','Momentopnamen','Monsters','Overdracht'] as const
+const tabs=['Acties','BOB','SITRAP','Momentopnamen','Kaartobjecten','Monsters','Overdracht'] as const
 export default function IncidentWorkspace({incident,change,config,view,weather,snapshotWeather,analysis,writable,selected,showSample}:{
   incident:Incident;change:(update:IncidentChange)=>void;config:Config;view:()=>MapSnapshotView|undefined;
   weather:Weather|null;snapshotWeather:Weather|null;analysis:Analysis|null;writable:boolean;
@@ -30,6 +30,17 @@ export default function IncidentWorkspace({incident,change,config,view,weather,s
     {tab==='BOB'&&<BobPanel incident={incident} change={change} writable={writable}/>}
     {tab==='SITRAP'&&<SitrepPanel incident={incident} change={change} weather={weather} analysis={analysis} writable={writable}/>}
     {tab==='Momentopnamen'&&<SnapshotPanel incident={incident} change={change} config={config} view={view} weather={snapshotWeather} analysis={analysis} writable={writable}/>}
+    {tab==='Kaartobjecten'&&<section className="card form-stack" aria-label="Vastgelegde kaartobjecten">
+      <h3>Vastgelegde kaartobjecten</h3>
+      <p className="help">Open een openbaar kaartobject op de kaart en kies Bewaar bij incident. Opgeslagen kenmerken blijven beschikbaar als de bron verandert of uitvalt.</p>
+      {!(incident.mapObjects?.length)&&<p>Voor dit incident zijn nog geen kaartobjecten vastgelegd.</p>}
+      {incident.mapObjects?.map(({id,source,object,position,observedAt,savedAt})=><details key={id} className="log-row">
+        <summary>{object.title} · {source.name}</summary>
+        <p>{source.credit} · Bevraagd {dateTime(observedAt)} · Vastgelegd {dateTime(savedAt)}</p>
+        <small>Bevraagd kaartpunt · {coordinateLabel(position)}</small>
+        <dl>{object.fields.map(({label,value},index)=><div key={index}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      </details>)}
+    </section>}
     {tab==='Monsters'&&<SamplePanel incident={incident} change={change} selected={selected} showSample={showSample} writable={writable}/>}
     {tab==='Overdracht'&&<HandoverPanel incident={incident} config={config} change={change} writable={writable}/>}
   </div>

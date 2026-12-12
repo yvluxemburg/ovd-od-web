@@ -6,6 +6,7 @@ import {snapshotLimit,validSnapshot} from '../incidents/incidentSnapshots'
 import {sampleLimit,sampleNumberKey,validSample} from '../incidents/incidentSamples'
 import {handoverLimit} from '../incidents/incidentHandover'
 import {archiveTimestamp} from '../incidents/incidentArchive'
+import {mapObjectLimit,validIncidentMapObject} from '../incidents/incidentMapObjects'
 
 export const maximumBackupBytes=12_000_000
 export function makeBackup(data:LocalData){
@@ -50,6 +51,7 @@ const actionItem=(row:Record<string,unknown>)=>bounded(row.title,180)&&!!row.tit
 function validIncidentWork(item:Record<string,unknown>){
   if(item.actionItems!==undefined&&!items(item.actionItems,actionItem,actionLimit))return false
   if(item.snapshots!==undefined&&!items(item.snapshots,validSnapshot,snapshotLimit))return false
+  if(item.mapObjects!==undefined&&!items(item.mapObjects,validIncidentMapObject,mapObjectLimit))return false
   const numbers=new Set<string>()
   if(item.samples!==undefined&&!items(item.samples,sample=>{
     if(!validSample(sample))return false
@@ -61,10 +63,12 @@ function validIncidentWork(item:Record<string,unknown>){
   const actionIds=new Set(item.actionItems?.map(action=>action.id))
   const snapshotIds=new Set(item.snapshots?.map(snapshot=>snapshot.id))
   const sampleIds=new Set(item.samples?.map(sample=>sample.id))
+  const mapObjectIds=new Set(item.mapObjects?.map(object=>object.id))
   const snapshotReference=(value:unknown)=>value===undefined||id(value)&&snapshotIds.has(value)
   return items(item.log,entry=>fields(entry,['at','category','text'])&&(entry.correctionOf===undefined||id(entry.correctionOf))&&
     (entry.actionItemId===undefined||id(entry.actionItemId)&&actionIds.has(entry.actionItemId))&&snapshotReference(entry.snapshotId)&&
-    (entry.sampleId===undefined||id(entry.sampleId)&&sampleIds.has(entry.sampleId)))&&
+    (entry.sampleId===undefined||id(entry.sampleId)&&sampleIds.has(entry.sampleId))&&
+    (entry.mapObjectId===undefined||id(entry.mapObjectId)&&mapObjectIds.has(entry.mapObjectId)))&&
     (item.bob===undefined||object(item.bob)&&Object.entries(item.bob).every(([key,value])=>bobFields.some(([known])=>known===key)&&bounded(value,4000)))&&
     (item.sitrep===undefined||object(item.sitrep)&&bounded(item.sitrep.text,sitrepLimit)&&timestamp(item.sitrep.generatedAt)&&timestamp(item.sitrep.updatedAt)&&snapshotReference(item.sitrep.snapshotId))&&
     (item.handover===undefined||object(item.handover)&&bounded(item.handover.text,handoverLimit)&&timestamp(item.handover.generatedAt)&&timestamp(item.handover.updatedAt))
