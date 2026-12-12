@@ -14,7 +14,8 @@ import {handoverText} from '../src/features/incidents/incidentHandover'
 import {moveIncident,searchIncidents} from '../src/features/incidents/incidentArchive'
 import {createIncidentRecord,newIncidentDraft} from '../src/features/incidents/incidentDraft'
 import type {Incident,LocalData} from '../src/storage'
-import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
+import {coordinateLabel,distance,downwind,fromRD,parseCoordinate,ring,toRD} from '../src/features/geometry'
+import {elevationUrl,readElevation,sampleElevationLine} from '../src/features/map/elevationProfile'
 import {analysisOutline,boundaryGeometry,boundarySize,pointInResearchArea,polygonGeometry,readResearchArea,readSearchBoundary} from '../src/features/researchArea'
 import {createLayer,geojson} from '../src/features/map/layers'
 import {describeMapObject} from '../src/features/map/objectInfo'
@@ -33,6 +34,28 @@ import {environmentMapCount,summarizeEnvironment} from '../src/features/summariz
 import {normalizeWindGrid} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
 import {forgetChangedLayers,forgetSource,getSourceStatus,observeSource,recordSource,subscribeSourceStatus} from '../src/services/sourceStatus'
+
+describe('AHN-hoogteprofiel',()=>{
+  it('bemonstert de hele lijn in RD in volgorde, ook na een bocht',()=>{
+    const points=sampleElevationLine([fromRD([150000,460000]),fromRD([150100,460000]),fromRD([150100,460100])])
+    expect(points).toHaveLength(21)
+    expect(points[0].meters).toBe(0)
+    expect(points[10].rd[0]).toBeCloseTo(150100,2)
+    expect(points[10].rd[1]).toBeCloseTo(460000,2)
+    expect(points[20].meters).toBeCloseTo(200,2)
+    expect(points[20].rd[1]).toBeCloseTo(460100,2)
+    expect(()=>sampleElevationLine([fromRD([150000,460000]),fromRD([150005,460000])])).toThrow(/10 meter/)
+    expect(()=>sampleElevationLine([fromRD([150000,460000]),fromRD([161000,460000])])).toThrow(/10 kilometer/)
+    expect(new URL(elevationUrl([150000,460000])).searchParams.get('BBOX')).toBe('149989.750,459990.250,150009.750,460010.250')
+  })
+  it('onderscheidt een hoogte onder NAP, NoData en een ongeldig bronantwoord',()=>{
+    const reply=(value_list:unknown)=>({type:'FeatureCollection',features:[{properties:{value_list}}]})
+    for(const value of [-3.6,'-3.6',0,'0'])expect(readElevation(reply(value))).toBe(Number(value))
+    for(const value of ['',null,'NaN','-9999','3.4028235e+38'])expect(readElevation(reply(value))).toBeNull()
+    expect(readElevation({type:'FeatureCollection',features:[]})).toBeNull()
+    expect(()=>readElevation({error:'Onbereikbaar'})).toThrow()
+  })
+})
 
 describe('analysevoorstel bij een incidentprofiel',()=>{
   it('valideert de configuratie, accepteert oude profielen en bewaart de nieuwe instelling in een back-up',()=>{

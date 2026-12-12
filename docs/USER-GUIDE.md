@@ -104,3 +104,7 @@ De keuze bepaalt welke bronnen de analyse bevraagt. Je bestaande kaartlagen blij
 ## Historische luchtfoto’s vergelijken
 
 Open **Kaarttools → Luchtfoto’s vergelijken**. Kies links en rechts een jaargang of de actuele luchtfoto en klik **Vergelijken op de kaart**. Verschuif **Scheidslijn luchtfoto’s** om meer van één jaargang te zien. Je kunt ondertussen zoomen, pannen en kaartobjecten raadplegen. Sluit de vergelijking met het kruisje op de kaart. **Kaartbeeld downloaden** onder Kaarttools neemt de geselecteerde jaargangen, scheidslijn en bronvermelding mee als beide beelden beschikbaar zijn.
+
+## Hoogteprofiel
+
+Open **Kaarttools → Hoogteprofiel → Lijn tekenen**. Tik op minstens twee kaartpunten en kies **Lijn afronden**. Kies **Hoogtes opvragen** om de grafiek in meter NAP te zien. Onder **Punten bekijken** kun je naar afzonderlijke steekproefpunten gaan. Met **Hoogteprofiel downloaden (CSV)** bewaar je ook de status per punt en de bron. Gebruik de hoogtegegevens voor terreinverkenning. Tussen de opgevraagde punten kunnen plaatselijke verschillen optreden. De app berekent hiermee geen waterdiepte of afstromingsroute.

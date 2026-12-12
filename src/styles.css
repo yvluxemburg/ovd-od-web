@@ -73,6 +73,8 @@ h3{font-size:14px}h4{font-size:11px}
 .aerial-controls{position:absolute;top:66px;left:15px;z-index:2;width:min(330px,calc(100% - 85px));background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);padding:4px 10px 6px}
 .aerial-controls>div{display:flex;align-items:center;justify-content:space-between;font-size:13px}
 .aerial-controls input{width:100%;margin:0;min-height:36px;display:block}
+.elevation-chart{width:100%;height:auto;color:var(--text);font:13px system-ui}
+.elevation-chart text{fill:currentColor}
 .aerial-controls small{display:block;color:var(--sub)}
 .compass svg{color:var(--link)}
 .zoom-group{display:grid;border-radius:8px;overflow:hidden;box-shadow:0 2px 6px #19313e28}

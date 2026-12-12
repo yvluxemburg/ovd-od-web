@@ -57,6 +57,53 @@ test('historische luchtfoto’s delen hetzelfde kaartbeeld en volgen de scheidsl
   await page.getByRole('button',{name:'Luchtfotovergelijking sluiten',exact:true}).click()
   await expect(page.locator('.aerial-left canvas,.aerial-right canvas')).toHaveCount(0)
 })
+test('hoogteprofiel tekent en bevraagt een afzonderlijke lijn en exporteert bronuitval',async({page},testInfo)=>{
+  let requests=0
+  await page.route(/actueel-hoogtebestand-nederland\/wms\/v1_0\?/,route=>{
+    const url=new URL(route.request().url())
+    expect(url.searchParams.get('QUERY_LAYERS')).toBe('dtm_05m')
+    if(++requests===2)return route.fulfill({status:503})
+    return route.fulfill({json:{type:'FeatureCollection',features:requests===3?[]:[{properties:{value_list:'-2.85'}}]}})
+  })
+  const search=page.getByRole('combobox',{name:'Zoek adres, postcode of coördinaten'})
+  await search.fill('52.092, 5.121')
+  await search.press('Enter')
+  await pinSelection(page)
+  await page.getByRole('button',{name:'Kaarttools',exact:true}).click()
+  await page.getByRole('button',{name:'Hoogteprofiel',exact:true}).click()
+  await page.getByRole('button',{name:'Lijn tekenen',exact:true}).click()
+  const map=page.getByLabel('Interactieve kaart')
+  const box=await map.boundingBox()
+  if(!box)throw Error('Kaartvlak ontbreekt')
+  const a={x:Math.round(box.width*.30),y:Math.round(box.height*.40)}
+  const b={x:a.x+75,y:a.y+12}
+  if(testInfo.project.use.hasTouch){
+    await map.tap({position:a})
+    await map.tap({position:b})
+  }else{
+    await map.click({position:a})
+    await map.click({position:b})
+  }
+  await page.getByRole('button',{name:'Lijn afronden',exact:true}).click()
+  const profile=page.getByRole('region',{name:'Maaiveld langs een lijn'})
+  await expect(profile.getByRole('button',{name:'Hoogtes opvragen',exact:true})).toBeVisible()
+  expect(requests).toBe(0)
+  await profile.getByRole('button',{name:'Hoogtes opvragen',exact:true}).click()
+  await expect(profile.getByRole('img',{name:/Grafiek van de maaiveldhoogte/})).toBeVisible()
+  await expect(profile).toContainText('1 punt zonder rasterwaarde')
+  await expect(profile).toContainText('1 hoogteopvraag mislukt')
+  expect(requests).toBeGreaterThan(3)
+  expect(requests).toBeLessThanOrEqual(21)
+  const file=page.waitForEvent('download')
+  await profile.getByRole('button',{name:'Hoogteprofiel downloaden (CSV)'}).click()
+  const rows=await downloadedText(await file)
+  expect(rows).toContain('"Geen rasterwaarde"')
+  expect(rows).toContain('"Opvraag mislukt"')
+  expect(rows).toContain('"-2.85"')
+  await expect(page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})).toHaveAttribute('title',/52\.09200, 5\.12100/)
+  await profile.getByRole('button',{name:'Profiel wissen'}).click()
+  await expect(profile.getByRole('img')).toHaveCount(0)
+})
 test('omgevingsanalyse vraagt alleen gekozen bronnen op en exporteert overgeslagen bronnen apart',async({page})=>{
   const received:string[]=[]
   const config={...defaults,layers:defaults.layers.map(layer=>({...layer,active:false}))}

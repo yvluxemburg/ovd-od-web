@@ -12,6 +12,7 @@ const serviceNames={
   address:'PDOK Locatieserver',
   weather:'Open-Meteo · weer op locatie',
   wind:'Open-Meteo · windkaart',
+  'ahn-profile':'PDOK · AHN-hoogteprofiel',
   air:'Luchtmeetnet · stations en metingen',
   water:'Rijkswaterstaat · watermetingen',
   p2000:'Zwaailicht.nl · openbare P2000-meldingen',
