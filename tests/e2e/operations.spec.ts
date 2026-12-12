@@ -549,8 +549,8 @@ test('incident verwijderen bevestigt het dossier en bewaart de overige dossiers 
     if(accept)await dialog.accept()
     else await dialog.dismiss()
     await clicking
-    expect(prompt).toContainText('Incident '+number+' verwijderen?')
-    expect(prompt).toContainText('Testkade')
+    expect(prompt).toContain('Incident '+number+' verwijderen?')
+    expect(prompt).toContain('Testkade')
   }
   await incidents.click()
   await page.getByRole('button',{name:'Alle incidenten',exact:true}).click()
