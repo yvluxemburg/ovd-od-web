@@ -49,10 +49,11 @@ export function ToolsPanel({location,address,tool,setTool,measurement,drawingCon
     <button className="outline-wide" onClick={openAreas}>Indicatieve aandachtsgebieden ({areas.length})</button>
   </>
 }
-export function AnalysisPanel({location,address,config,analysis,busy,error,run,cancel,focus,showArea,expandedMapGroups,toggleMapGroup,weather,refreshWeather,weatherLoading,weatherError,researchArea,drawResearchArea}:{location:Coordinate|null;address:string;config:Config;analysis:Analysis|null;
+export function AnalysisPanel({location,address,config,analysis,busy,error,run,cancel,focus,showArea,expandedMapGroups,toggleMapGroup,weather,refreshWeather,weatherLoading,weatherError,researchArea,drawResearchArea,incidentSnapshot}:{location:Coordinate|null;address:string;config:Config;analysis:Analysis|null;
   busy:boolean;error:string;run:(m:number,sector?:WindSector,polygon?:SearchBoundary)=>void;cancel:()=>void;focus:(item:EnvironmentMarker)=>void;
   showArea:()=>void;expandedMapGroups:EnvironmentGroupId[];toggleMapGroup:(id:EnvironmentGroupId)=>void;
   researchArea:ResearchArea|null;drawResearchArea:()=>void;
+  incidentSnapshot?:{number:string;saved:boolean;full:boolean;writable:boolean;save:()=>void};
   weather:Weather|null;refreshWeather:()=>void;weatherLoading:boolean;weatherError:string}){
   const [preset,setPreset]=useState(String(config.distances.includes(500)?500:config.distances[0]))
   const [custom,setCustom]=useState('500')
@@ -100,6 +101,13 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
     {analysis&&<>
       <p className="help">{coordinateLabel(analysis.center)} · {describeAnalysisArea(analysis,config.units)} · {dateTime(analysis.at)}</p>
       {analysis.sector&&<Notice>Indicatieve {analysis.sector.mode==='upwind'?'herkomstsector':'verspreidingssector'} naar {analysis.sector.direction}° · {analysis.sector.angle}° openingshoek · modeltijd {dateTime(analysis.sector.weatherAt)}.</Notice>}
+      {incidentSnapshot&&<section className="card form-stack" aria-label="Analyse bewaren bij incident">
+        <p className="help">Incident {incidentSnapshot.number}. De momentopname bewaart het zoekgebied, de brondekking en maximaal twaalf kaartpunten per categorie.</p>
+        {!incidentSnapshot.writable?<Notice>Lokale opslag is momenteel niet beschikbaar.</Notice>:
+          incidentSnapshot.saved?<p className="notice" role="status">Analyse staat bij Werkruimte → Momentopnamen van dit incident.</p>:
+          incidentSnapshot.full?<Notice>Dit incident bevat het maximum aantal momentopnamen.</Notice>:
+          <button onClick={incidentSnapshot.save} disabled={busy}>Analyse bewaren bij incident</button>}
+      </section>}
       <EnvironmentOverview key={analysis.at} analysis={analysis} units={config.units} focus={focus} showArea={showArea}
         expandedMapGroups={expandedMapGroups} toggleMapGroup={toggleMapGroup}/>
       <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage,sector:analysis.sector})}>GeoJSON</button></ActionRow>

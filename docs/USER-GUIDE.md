@@ -14,6 +14,8 @@ Onder **BOB** leg je feiten, aannames, onzekerheden, oordeel en advies apart vas
 
 Actualiseer desgewenst eerst het **Incidentbeeld**. Kies daarna **Werkruimte → Momentopnamen** en **Momentopname vastleggen**. De opname bewaart de locatie, kaartinstellingen, het beschikbare modelweer en de omgevingsanalyse van dat moment. Een ontbrekende bron blijft herkenbaar. Het vastleggen vraagt geen bronnen opnieuw op.
 
+Vanuit een afgeronde **Omgevingsanalyse** kun je ook direct **Analyse bewaren bij incident** kiezen. Controleer het getoonde incidentnummer. De opname verschijnt onder **Werkruimte → Momentopnamen** en krijgt een regel in het logboek. Het zoekgebied, de brondekking en maximaal twaalf kaartpunten per categorie blijven beschikbaar. Voor alle ontvangen resultaten gebruik je de CSV- of GeoJSON-export vanuit de analyse.
+
 Bekijk een opname via **Opgeslagen momentopname** of download JSON of GeoJSON. GeoJSON bevat het oorspronkelijke onderzoeksgebied en maximaal twaalf nabije kaartpunten per categorie. In **SITRAP** kun je een opgeslagen bronmomentopname kiezen voordat je een nieuw concept opstelt. De historische bron en het tijdstip staan dan in de concepttekst.
 
 ### Monsterneming en overdracht

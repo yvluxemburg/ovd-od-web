@@ -36,6 +36,7 @@ import {TransitPanel,useTransit} from './features/transit'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
 import {analyze,type Analysis,type WindSector} from './features/environment'
 import {analysisBoundary,analysisOutline,areaVertices,boundaryGeometry,readSearchBoundary,type ResearchArea,type SearchBoundary} from './features/researchArea'
+import {createSnapshot,recordSnapshot,snapshotLimit} from './features/incidents/incidentSnapshots'
 import {environmentMapCount,summarizeEnvironment,type EnvironmentGroupId,type EnvironmentMarker} from './features/summarizeEnvironment'
 import {coordinateLabel,downwind} from './features/geometry'
 import {asCsv,asJson,printReport,reportGeo,reportRows,reserveReport} from './features/reports'
@@ -474,6 +475,18 @@ export default function App(){
   const snapshotWeather=editableIncident&&weather&&equal(weather.position,editableIncident.location)?weather:null
   const reportWeather=snapshotWeather&&!isStale(snapshotWeather.current,clock)?snapshotWeather:null
   const reportAnalysis=editableIncident&&analysis&&equal(analysis.center,editableIncident.location)?analysis:null
+  const analysisIncident=editableIncident&&pinnedIncident?.id===editableIncident.id&&!incidentDraft?editableIncident:null
+  const analysisSaved=!!(incidentAnalysis&&analysisIncident?.snapshots?.some(snapshot=>snapshot.analysis?.at===incidentAnalysis.at))
+  const analysisCapacity=(analysisIncident?.snapshots?.length??0)<snapshotLimit
+  const saveAnalysisSnapshot=()=>{
+    if(!analysisIncident||!incidentAnalysis||!ready||storageReadFailed||storageFailed||analysisSaved||!analysisCapacity)return
+    const snapshot=createSnapshot(analysisIncident,{id:crypto.randomUUID(),at:new Date().toISOString(),label:'Omgevingsanalyse',
+      config:cfg,view:mapApi?.center(),weather:snapshotWeather,analysis:incidentAnalysis})
+    if(!snapshot.analysis)return
+    const logId=crypto.randomUUID()
+    changeIncident(analysisIncident.id,incident=>incident.snapshots?.some(item=>item.analysis?.at===incidentAnalysis.at)
+      ?incident:recordSnapshot(incident,snapshot,logId))
+  }
   const pdf=async()=>{
     if(!active)return
     let report:Window
@@ -629,6 +642,10 @@ export default function App(){
             weather={()=>showWeather(selected??center)} environment={()=>openTab('environment')} weatherData={selected?currentWeather:null}
             weatherStatus={locationWeatherRequested?(weatherLoading?'Weerbron wordt opgehaald…':weatherError):''} analysisCount={incidentAnalysis&&equal(incidentPosition,selected)?incidentAnalysis.results.length:undefined}/>}
           {tab==='environment'&&<AnalysisPanel location={incidentPosition} address={pinned?.address??''} config={cfg} analysis={incidentAnalysis} busy={analysisBusy} error={analysisError}
+            incidentSnapshot={analysisIncident?{
+              number:analysisIncident.number,saved:analysisSaved,full:!analysisCapacity,writable:ready&&!storageReadFailed&&!storageFailed,
+              save:saveAnalysisSnapshot,
+            }:undefined}
             run={(radius,sector,polygon)=>void runAnalysis(incidentPosition,radius,sector,polygon)}
             researchArea={researchArea} drawResearchArea={()=>drawing('research-polygon')}
             weather={incidentWeather} refreshWeather={()=>{if(incidentPosition)void fetchWeather(incidentPosition)}}
