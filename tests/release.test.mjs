@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import pkg from '../package.json' with {type:'json'}
 import {resolveBuild,localNamespaces} from '../src/buildTargets.ts'
 import {assertTransition} from '../scripts/validate-release.mjs'
 
@@ -10,8 +11,14 @@ function release(version,storageSchema=1,rollbackCompatibility=1){
 }
 test('productie accepteert alleen stabiele versies en een traceerbare commit',()=>{
   assert.throws(()=>resolveBuild({OVD_ENVIRONMENT:'production'}))
+  assert.throws(()=>resolveBuild({OVD_ENVIRONMENT:'production',OVD_COMMIT:commit},'3.0.0'))
   assert.throws(()=>resolveBuild({OVD_ENVIRONMENT:'production',OVD_VERSION:'3.0.0',OVD_COMMIT:'local'}))
   assert.equal(release('3.0.0').basePath,'/ovd-od-production/')
+})
+test('DEV en TEST gebruiken de pakketversie tenzij een ontwikkelversie is opgegeven',()=>{
+  assert.equal(resolveBuild({},pkg.version).info.version,pkg.version)
+  assert.equal(resolveBuild({OVD_ENVIRONMENT:'test'},pkg.version).info.version,pkg.version)
+  assert.equal(resolveBuild({OVD_VERSION:'3.0.0-rc.1'},pkg.version).info.version,'3.0.0-rc.1')
 })
 test('DEV behoudt de 2.0-database terwijl productie aparte opslag gebruikt',()=>{
   const dev=localNamespaces('development','/ovd-od-web/')

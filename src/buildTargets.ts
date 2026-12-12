@@ -13,15 +13,15 @@ export type BuildInfo={
   environment:Environment; name:string; version:string; buildId:string; commit:string; builtAt:string; basePath:string;
   storageSchema:number; rollbackCompatibility:number; serviceWorker:string;
 }
-export function resolveBuild(env:Record<string,string|undefined>){
+export function resolveBuild(env:Record<string,string|undefined>,packageVersion?:string){
   const environment=env.OVD_ENVIRONMENT??'development'
   if(environment!=='development'&&environment!=='test'&&environment!=='production')throw Error('Onbekende OvD-OD-omgeving.')
   const target=buildTargets[environment]
-  const version=env.OVD_VERSION??'3.0.0-dev.15'
+  const version=env.OVD_VERSION??(environment==='production'?undefined:packageVersion)
   const commit=env.OVD_COMMIT??'local'
   const buildId=env.OVD_BUILD_ID??'local'
   const builtAt=env.OVD_BUILT_AT??new Date().toISOString()
-  if(!(environment==='production'?stableVersion:developmentVersion).test(version))throw Error('Ongeldige versie voor '+environment)
+  if(!version||!(environment==='production'?stableVersion:developmentVersion).test(version))throw Error('Ongeldige versie voor '+environment)
   if((environment==='production'||commit!=='local')&&!/^[a-f0-9]{40}$/.test(commit))throw Error('Een volledige broncommit is vereist.')
   if(!/^[a-zA-Z0-9.-]{1,60}$/.test(buildId)||!Number.isFinite(Date.parse(builtAt)))throw Error('Ongeldige buildmetadata.')
   return {target,info:{environment,name:target.name,version,commit,buildId,builtAt,basePath:target.basePath,storageSchema,rollbackCompatibility} satisfies Omit<BuildInfo,'serviceWorker'>}

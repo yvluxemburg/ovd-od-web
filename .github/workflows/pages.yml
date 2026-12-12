@@ -26,6 +26,8 @@ jobs:
           OVD_BUILD_ID: ${{ github.run_number }}.${{ github.run_attempt }}
           VITE_TRANSIT_URL: ${{ vars.VITE_TRANSIT_URL }}
           VITE_PUSH_URL: ${{ vars.VITE_PUSH_URL }}
+      - name: Controleer DEV-versie in het gebouwde artifact
+        run: node -e "require('node:assert/strict').equal(require('./dist/build-info.json').version, require('./package.json').version)"
       - run: pnpm test:e2e
         env:
           OVD_TEST_BROWSER: chrome
