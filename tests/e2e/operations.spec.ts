@@ -76,6 +76,52 @@ test('bronstatus voor WMS-objectinformatie staat los van de kaarttegels',async({
   await expect(bag).toContainText('Opvraag mislukt')
   await expect(bag.locator('time').last()).toHaveAttribute('datetime',received!)
 })
+test('een kaarttik toont BAG en BRK bronvelden terwijl een andere laag uitvalt',async({page},testInfo)=>{
+  const active=new Set(['bag','parcel','municipal','bgt'])
+  const config={...defaults,layers:defaults.layers.map(layer=>({...layer,active:active.has(layer.id)}))}
+  await page.route(/kadaster\/(bag|brk-kadastrale-kaart|brk-bestuurlijke-gebieden)\/wms\//,route=>{
+    const params=new URL(route.request().url()).searchParams
+    if(params.get('REQUEST')!=='GetFeatureInfo')return route.abort()
+    const layer=params.get('QUERY_LAYERS')
+    if(layer==='Gemeentegebied')return route.fulfill({status:403})
+    const properties=layer==='pand'?{bouwjaar:'1982',status:'Pand in gebruik',gebruiksdoel:'woonfunctie',identificatie:'0344100000001111'}:
+      {kadastraleGemeenteWaarde:'Utrecht',sectie:'C',perceelnummer:'12',kadastraleGrootteWaarde:'824.0',soortGrootteWaarde:'Vastgesteld'}
+    return route.fulfill({json:{type:'FeatureCollection',features:[{type:'Feature',properties,geometry:null}]}})
+  })
+  await page.route(/\/collections\/wegdeel\/items\?/,route=>route.fulfill({json:{type:'FeatureCollection',features:[{
+    type:'Feature',properties:{functie:'fietspad',fysiek_voorkomen:'open verharding'},geometry:{type:'Polygon',coordinates:[
+      [[5.12,52.091],[5.122,52.091],[5.122,52.093],[5.12,52.093],[5.12,52.091]],
+    ]},
+  }]}}))
+  await restoreLocalData(page,{config,incidents:[],complaints:[]},true)
+  await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
+  const search=page.getByRole('combobox',{name:'Zoek adres, postcode of coördinaten'})
+  await search.fill('52.092, 5.121')
+  const bgtLoaded=page.waitForResponse(/\/collections\/wegdeel\/items\?/)
+  await search.press('Enter')
+  await pinSelection(page)
+  const map=page.getByLabel('Interactieve kaart')
+  const card=page.getByRole('region',{name:'Kaartobjecten',exact:true})
+  const tap=async()=>{
+    if(testInfo.project.use.hasTouch)await map.tap()
+    else await map.click()
+  }
+  await bgtLoaded
+  await expect(async()=>{
+    if(await card.isVisible())await card.getByRole('button',{name:'Kaartobjecten sluiten'}).click()
+    await tap()
+    await expect(card).toContainText('fietspad',{timeout:1200})
+  }).toPass({timeout:8000})
+  const buildings=card.locator('section').filter({has:page.getByRole('heading',{name:'BAG-panden',exact:true})})
+  await expect(buildings).toContainText('Oorspronkelijk bouwjaar')
+  await expect(buildings).toContainText('1982')
+  await expect(buildings).toContainText('woonfunctie')
+  const parcels=card.locator('section').filter({has:page.getByRole('heading',{name:'Kadastrale percelen',exact:true})})
+  await expect(parcels).toContainText('Utrecht C 12')
+  await expect(parcels).toContainText('824 m²')
+  await expect(card).toContainText('Objectinformatie van deze laag is niet beschikbaar.')
+  await expect(page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})).toHaveAttribute('title',/52\.09200, 5\.12100/)
+})
 async function pinSelection(page:Page){
   await page.getByRole('button',{name:'Incidentlocatie plaatsen',exact:true}).click()
   await page.getByRole('button',{name:'Gebruik geselecteerde locatie',exact:true}).click()
@@ -190,7 +236,7 @@ test('lokale kaartbestanden tonen en exporteren GeoJSON KML en GPX zonder upload
   await expect(geo).toContainText('1 kaartobject')
   await expect(layer).toHaveCount(1)
   await page.getByRole('button',{name:'Objectinformatie',exact:true}).click()
-  await expect(page.getByText('Meetpunt.geojson: name Oefenmeetpunt',{exact:true})).toBeVisible()
+  await expect(page.getByText('Meetpunt.geojson: Naam Oefenmeetpunt',{exact:true})).toBeVisible()
   await geo.getByRole('checkbox').uncheck()
   await expect(layer).toHaveCount(0)
   await geo.getByRole('checkbox').check()

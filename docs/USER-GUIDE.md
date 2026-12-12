@@ -77,3 +77,6 @@ Kies **Huidige kaartinstellingen behouden** om met de huidige kaart verder te ga
 Zet de incidentlocatie vast en open een GeoJSON- of KML-bestand met een vlak onder **Kaarttools → Lokale kaartbestanden**. Kies bij meerdere vlakken het gewenste object en tik op **Gebruik als zoekgebied**. De app toont het gekozen vlak en de naam in **Omgevingsanalyse**. Start daar de analyse met **Omgeving analyseren**.
 
 Kies één kaartobject met een vlak of meerdere losse deelvlakken. Het zoekgebied mag gaten bevatten. De app sluit objecten geheel binnen een gat uit en neemt treffers uit elk deelvlak mee. De grens mag samen maximaal tachtig hoekpunten bevatten binnen 20 km van het incident. Afstanden worden bepaald vanaf de vaste incidentlocatie. GeoJSON, CSV en bronmomentopnamen bewaren de volledige grens.
+## Gegevens van een kaartobject bekijken
+
+Zet de gewenste informatielaag aan onder **Kaartlagen**, zoom in en tik op het object. **Kaartobjecten op dit punt** groepeert treffers per kaartlaag. Met **BAG-panden** zie je bijvoorbeeld het oorspronkelijke bouwjaar, de pandstatus en het geregistreerde gebruik. Zet **Kadastrale percelen** aan voor de geregistreerde perceeloppervlakte in vierkante meters, sectie en perceelnummer. Bij een overlap kun je gegevens uit meerdere lagen in dezelfde kaart bekijken. Een melding per laag geeft aan wanneer die bron niet reageert.

@@ -93,7 +93,9 @@ export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:str
       request?.abort()
       if(last){source.clear(true);source.removeLoadedExtent(last);last=undefined}
       if(failed){source.removeLoadedExtent(failed);failed=undefined}
-      source.removeLoadedExtent(extent);health(isAsbestos?'Zoom in voor dakcontouren.':'Zoom in voor objecten.');failure?.();return
+      // OpenLayers registers the extent after the loader returns, also when we skip a request.
+      queueMicrotask(()=>source.removeLoadedExtent(extent))
+      health(isAsbestos?'Zoom in voor dakcontouren.':'Zoom in voor objecten.');failure?.();return
     }
     request?.abort()
     if(failed){source.removeLoadedExtent(failed);failed=undefined}

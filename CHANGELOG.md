@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.17
+
+- Tik op de kaart voor kenmerken uit actieve informatielagen. BAG-panden tonen onder meer bouwjaar en gebruiksfunctie. Kadastrale percelen tonen hun geregistreerde oppervlakte, sectie en perceelnummer. Geladen vectorobjecten, lokale kaartbestanden en punten uit de waterincidentanalyse zijn ook aanklikbaar.
+- Vectoren die op landelijk zoomniveau bewust worden overgeslagen, laden alsnog zodra je inzoomt.
+
 ## 3.0.0-dev.16
 
 - Bewaar de omgevingsanalyse rechtstreeks bij het geselecteerde incident. De bestaande bronmomentopname en logboekregel worden samen toegevoegd en blijven lokaal beschikbaar.
