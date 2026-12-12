@@ -74,4 +74,4 @@ Kies **Huidige kaartinstellingen behouden** om met de huidige kaart verder te ga
 
 Zet de incidentlocatie vast en open een GeoJSON- of KML-bestand met een vlak onder **Kaarttools → Lokale kaartbestanden**. Kies bij meerdere vlakken het gewenste object en tik op **Gebruik als zoekgebied**. De app toont het gekozen vlak en de naam in **Omgevingsanalyse**. Start daar de analyse met **Omgeving analyseren**.
 
-Het vlak moet gesloten zijn, mag geen gaten hebben en moet met maximaal tachtig hoekpunten binnen 20 km van het incident liggen. De GeoJSON-uitvoer bevat de gekozen grens en de resultaten. Afstanden worden bepaald vanaf de vaste incidentlocatie.
+Kies één kaartobject met een vlak of meerdere losse deelvlakken. Het zoekgebied mag gaten bevatten. De app sluit objecten geheel binnen een gat uit en neemt treffers uit elk deelvlak mee. De grens mag samen maximaal tachtig hoekpunten bevatten binnen 20 km van het incident. Afstanden worden bepaald vanaf de vaste incidentlocatie. GeoJSON, CSV en bronmomentopnamen bewaren de volledige grens.

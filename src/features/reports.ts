@@ -3,7 +3,7 @@ import type {Incident} from '../storage'
 import type {Weather} from '../services/sources'
 import type {Analysis} from './environment'
 import {coordinateLabel} from './geometry'
-import {describeAnalysisArea,polygonGeometry,polygonSize} from './researchArea'
+import {describeAnalysisArea,boundaryGeometry,boundarySize} from './researchArea'
 import {actionRows,bobFields} from './incidents/incidentWork'
 import {snapshotAnalysisSummary,snapshotGeo,snapshotRange,snapshotWind} from './incidents/incidentSnapshots'
 import {sampleFeatures,sampleNotice,sampleRD,sampleRows} from './incidents/incidentSamples'
@@ -44,8 +44,8 @@ function snapshotRows(incident:Incident,formatTime:(time:string)=>string){
   ]
 }
 export const resultRows=(analysis:Analysis)=>[
-  ...(analysis.polygon?[['Onderzoeksgebied','Getekend zoekgebied'],['Oppervlakte (m²)',Math.round(polygonSize(analysis.polygon))],
-    ['Afstandsreferentie WGS84',coordinateLabel(analysis.center)],['Grens WGS84 (GeoJSON)',JSON.stringify(polygonGeometry(analysis.polygon))],[]]:[]),
+  ...(analysis.polygon?[['Onderzoeksgebied',Array.isArray(analysis.polygon)?'Getekend zoekgebied':'Samengesteld zoekgebied'],['Oppervlakte (m²)',Math.round(boundarySize(analysis.polygon))],
+    ['Afstandsreferentie WGS84',coordinateLabel(analysis.center)],['Grens WGS84 (GeoJSON)',JSON.stringify(boundaryGeometry(analysis.polygon))],[]]:[]),
   ...(analysis.sector?[['Indicatieve sector',analysis.sector.mode==='upwind'?'Herkomst':'Verspreiding'],['Richting naar (°)',analysis.sector.direction],['Openingshoek (°)',analysis.sector.angle],['Open-Meteo modeltijd',analysis.sector.weatherAt],['Doel','Eerste beeldvorming'],[]]:[]),
   ['Type','Naam','Afstand (m)','Lengtegraad','Breedtegraad','Bron','Actualiteit','Bron-ID'],
   ...analysis.results.map(r=>[r.type,r.name,r.meters,...r.position,r.source,r.updated,r.reference]),
@@ -84,7 +84,7 @@ export function reportRows(config:Config,incident:Incident,weather:Weather|null,
 export function analysisFeatures(analysis:Analysis){
   const features=analysis.results.map(({geometry,...properties})=>({type:'Feature',geometry,properties}))
   if(!analysis.polygon)return features
-  return [{type:'Feature',geometry:polygonGeometry(analysis.polygon),
+  return [{type:'Feature',geometry:boundaryGeometry(analysis.polygon),
     properties:{kind:'Onderzoeksgebied',distanceFrom:analysis.center,coverage:analysis.coverage}},...features]
 }
 export function reportGeo(incident:Incident,analysis:Analysis|null){

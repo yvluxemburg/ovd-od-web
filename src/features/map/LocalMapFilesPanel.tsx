@@ -2,12 +2,13 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import {Download,FolderOpen,ScanLine,Trash2} from 'lucide-react'
 import {ActionRow,Field,Notice} from '../../components/common'
 import {asJson} from '../reports'
-import type {Coordinate} from '../../config'
+import type {AreaGeometry} from '../researchArea'
 import {message as describeError} from '../../services/network'
 import {fileSearchAreas} from './fileSearchAreas'
 import {localFileLimit,localFileSlots,parseLocalMapFile,type LocalMapFile} from './localFiles'
 
-type ResearchAction=(outline:Coordinate[],label:string)=>void
+type ResearchAction=(outline:AreaGeometry,label:string)=>void
+const withoutAltitude=(polygon:number[][][])=>polygon.map(ring=>ring.map(([x,y])=>[x,y]))
 
 function FileResearchControl({file,useArea}:{file:LocalMapFile;useArea?:ResearchAction}){
   const [picked,setPicked]=useState(0)
@@ -15,7 +16,7 @@ function FileResearchControl({file,useArea}:{file:LocalMapFile;useArea?:Research
   const {areas,hasComplexAreas}=useMemo(()=>fileSearchAreas(file.data),[file.data])
   const area=areas[picked]
   return <>
-    {hasComplexAreas&&<p className="help">Samengestelde vormen en vlakken met gaten zijn hier beschikbaar als kaartlaag.</p>}
+    {hasComplexAreas&&<p className="help">Gegroepeerde geometrieën staan op de kaart. Kies voor analyse een vlak of multivlak als afzonderlijk kaartobject.</p>}
     {area&&<>
       {areas.length>1&&<Field label="Vlak voor omgevingsanalyse"><select value={picked} onChange={event=>{setPicked(Number(event.target.value));setError('')}}>
         {areas.map((item,index)=><option key={item.index} value={index}>{item.name} · object {item.index+1}</option>)}
@@ -23,7 +24,9 @@ function FileResearchControl({file,useArea}:{file:LocalMapFile;useArea?:Research
       {!useArea&&<p className="help">Zet eerst de incidentlocatie vast op de kaart.</p>}
       <button disabled={!useArea} onClick={()=>{
         setError('')
-        try{useArea?.(area.ring.map(([x,y])=>[x,y]),file.name+' · '+area.name)}catch(error){setError(describeError(error))}
+        const {shape}=area
+        try{useArea?.(shape.type==='Polygon'?{type:shape.type,coordinates:withoutAltitude(shape.coordinates)}:
+          {type:shape.type,coordinates:shape.coordinates.map(withoutAltitude)},file.name+' · '+area.name)}catch(error){setError(describeError(error))}
       }}><ScanLine size={16}/> Gebruik als zoekgebied</button>
       {error&&<Notice><span role="alert">{error}</span></Notice>}
     </>}

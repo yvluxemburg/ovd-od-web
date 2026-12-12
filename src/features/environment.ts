@@ -1,6 +1,6 @@
 import type {Coordinate, Layer} from '../config'
 import {distance} from './geometry'
-import {analysisOutline,pointInResearchArea,polygonGeometry,readResearchArea} from './researchArea'
+import {analysisBoundary,areaVertices,pointInResearchArea,readSearchBoundary,type AreaGeometry,type SearchBoundary} from './researchArea'
 import {geojson,vectorRequest} from './map/layers'
 import {fetchBounded,message,ResponseTooLarge} from '../services/network'
 import {recordSource} from '../services/sourceStatus'
@@ -10,7 +10,7 @@ export type WindSector={mode:'upwind'|'downwind'; direction:number; angle:number
 export type Result={layerId:string;type:string;name:string;position:Coordinate;meters:number;source:string;updated:string;geometry:unknown;
   reference?:string;details?:{label:string;value:string}[]}
 export type Coverage={layerId:string;source:string;status:string;coverage:'returned'|'partial'|'unavailable';updated?:string}
-export type Analysis={center:Coordinate;radius:number;at:string;results:Result[];coverage:Coverage[];sector?:WindSector;polygon?:Coordinate[]}
+export type Analysis={center:Coordinate;radius:number;at:string;results:Result[];coverage:Coverage[];sector?:WindSector;polygon?:SearchBoundary}
 const buildingUse=new Map(Object.entries({
   woonfunctie:'Wonen',bijeenkomstfunctie:'Bijeenkomsten',gezondheidszorgfunctie:'Gezondheidszorg',kantoorfunctie:'Kantoor',
   logiesfunctie:'Overnachten',onderwijsfunctie:'Onderwijs',sportfunctie:'Sport',winkelfunctie:'Winkel',industriefunctie:'Industrie',
@@ -37,10 +37,10 @@ function objectDetails(layerId:string,properties:Record<string,unknown>){
     ].filter(field=>field.value)
   }
 }
-export async function analyze(center:Coordinate,radius:number,layers:Layer[],signal:AbortSignal,sector?:WindSector,polygon?:Coordinate[]):Promise<Analysis>{
-  const custom=polygon?readResearchArea(polygon,center):undefined
-  const outline=analysisOutline(center,custom?.radius??radius,sector,custom?.outline)
-  const researchArea=polygonGeometry(outline)
+export async function analyze(center:Coordinate,radius:number,layers:Layer[],signal:AbortSignal,sector?:WindSector,polygon?:SearchBoundary):Promise<Analysis>{
+  const custom=polygon?readSearchBoundary(polygon,center):undefined
+  const researchArea=analysisBoundary(center,custom?.radius??radius,sector,custom?.outline)
+  const outline=areaVertices(researchArea)
   const xs=outline.map(p=>p[0]),ys=outline.map(p=>p[1])
   const bounds=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]
   const range=custom?.radius??radius
@@ -53,7 +53,7 @@ export async function analyze(center:Coordinate,radius:number,layers:Layer[],sig
   const results:Result[]=[],coverage:Coverage[]=[]
   const [base,facilities]=await Promise.all([
     queryConfiguredLayers(center,range,signal,sector,researchArea,bounds,sources,custom?.outline),
-    sector?.mode==='upwind'?undefined:queryPublicFacilities(center,range,outline,signal,!!custom),
+    sector?.mode==='upwind'?undefined:queryPublicFacilities(center,range,researchArea,bounds,signal,!!custom),
   ])
   results.push(...base.results,...(facilities?.results??[]))
   coverage.push(...base.coverage,...(facilities?.coverage??[]))
@@ -62,7 +62,7 @@ export async function analyze(center:Coordinate,radius:number,layers:Layer[],sig
 }
 
 async function queryConfiguredLayers(center:Coordinate,radius:number,signal:AbortSignal,sector:WindSector|undefined,
-  researchArea:{type:'Polygon';coordinates:number[][][]},bounds:number[],sources:Layer[],custom?:Coordinate[]){
+  researchArea:AreaGeometry,bounds:number[],sources:Layer[],custom?:SearchBoundary){
   const results:Result[]=[],coverage:Coverage[]=[]
   for(const layer of sources.slice(0,8)){
     signal.throwIfAborted()

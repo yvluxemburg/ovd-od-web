@@ -35,7 +35,7 @@ import type {WaterOverlay} from './services/waterIncident'
 import {TransitPanel,useTransit} from './features/transit'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
 import {analyze,type Analysis,type WindSector} from './features/environment'
-import {analysisOutline,readResearchArea,type ResearchArea} from './features/researchArea'
+import {analysisBoundary,analysisOutline,areaVertices,boundaryGeometry,readSearchBoundary,type ResearchArea,type SearchBoundary} from './features/researchArea'
 import {environmentMapCount,summarizeEnvironment,type EnvironmentGroupId,type EnvironmentMarker} from './features/summarizeEnvironment'
 import {coordinateLabel,downwind} from './features/geometry'
 import {asCsv,asJson,printReport,reportGeo,reportRows,reserveReport} from './features/reports'
@@ -326,7 +326,7 @@ export default function App(){
   function showWeather(position:Coordinate){
     openTab('weather');void fetchWeather(position)
   }
-  async function runAnalysis(position:Coordinate|null,radius:number,sector?:WindSector,polygon?:Coordinate[]){
+  async function runAnalysis(position:Coordinate|null,radius:number,sector?:WindSector,polygon?:SearchBoundary){
     if(!position||!Number.isFinite(radius)||radius<10||radius>20000)return
     analysisJob.current?.abort();setAnalysisError('')
     if(offline){setAnalysisBusy(false);setAnalysisError('Externe analysebronnen vereisen verbinding.');return}
@@ -338,14 +338,14 @@ export default function App(){
     catch(e){if(!request.signal.aborted)setAnalysisError(message(e))}
     finally{if(!request.signal.aborted)setAnalysisBusy(false)}
   }
-  const setResearchOutline=(outline:number[][],label?:string)=>{
+  const setResearchOutline=(outline:SearchBoundary,label?:string)=>{
     if(!incidentPosition)throw Error('Zet eerst de incidentlocatie vast op de kaart.')
-    const area=readResearchArea(outline,incidentPosition)
+    const area=readSearchBoundary(outline,incidentPosition)
     analysisJob.current?.abort()
     setAnalysisBusy(false);setAnalysisError('');setAnalysis(null);setResearchArea(label?{...area,label}:area)
     openTab('environment')
   }
-  const chooseResearchArea=(outline:number[][])=>{
+  const chooseResearchArea=(outline:Coordinate[])=>{
     if(!incidentPosition)return
     try{setResearchOutline(outline)}catch(error){setAnalysisError(message(error));openTab('environment')}
   }
@@ -374,10 +374,10 @@ export default function App(){
   const selectedWater=waterOverlay&&equal(waterOverlay.result.center,selected)?waterOverlay:null
   const analysisOverlay=useMemo(()=>{
     if(draftingIncident)return {outline:null,results:[]}
-    if(!incidentAnalysis)return {outline:researchArea?.outline??null,results:[]}
+    if(!incidentAnalysis)return {outline:researchArea?boundaryGeometry(researchArea.outline):null,results:[]}
     const {attention,context}=summarizeEnvironment(incidentAnalysis)
     return {
-      outline:analysisOutline(incidentAnalysis.center,incidentAnalysis.radius,incidentAnalysis.sector,incidentAnalysis.polygon),
+      outline:analysisBoundary(incidentAnalysis.center,incidentAnalysis.radius,incidentAnalysis.sector,incidentAnalysis.polygon),
       results:[...attention,...context].flatMap(group=>group.objects.slice(0,environmentMapCount(group,expandedMapGroups.includes(group.id)))),
     }
   },[incidentAnalysis,expandedMapGroups,draftingIncident,researchArea])
@@ -576,7 +576,7 @@ export default function App(){
               remove={id=>setLocalFiles(previous=>previous.filter(file=>file.id!==id))} zoom={file=>mapApi?.fitLocalFile(file.extent)}
               useArea={incidentPosition?(outline,label)=>{
                 setResearchOutline(outline,label)
-                mapApi?.fitLocalFile(boundingExtent([...outline,incidentPosition]))
+                mapApi?.fitLocalFile(boundingExtent([...areaVertices(boundaryGeometry(outline)),incidentPosition]))
               }:undefined}/>
           </ToolsPanel>}
           {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={locationWeatherRequested&&weatherLoading} error={locationWeatherRequested?weatherError:''} units={cfg.units}

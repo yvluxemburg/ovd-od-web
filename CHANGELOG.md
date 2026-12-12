@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.15
+
+- Analyseer geïmporteerde vlakken met gaten of meerdere losse delen. De kaart, analyse-export en bronmomentopname gebruiken dezelfde grens.
+
 ## 3.0.0-dev.14
 
 - Verwijder een afzonderlijk lokaal testincident vanuit de werkvoorraad of het archief, na bevestiging met incidentnummer en locatie.

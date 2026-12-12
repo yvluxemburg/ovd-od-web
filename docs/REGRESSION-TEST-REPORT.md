@@ -71,3 +71,8 @@ De [Quality Gates](QUALITY-GATES.md) houden fysieke apparaattests, acceptatie va
 ## 3.0.0-dev.14
 
 - De browserproef controleert bevestigen en annuleren, verwijderen vanuit archief en werkvoorraad, behoud van andere dossiers en de kaartmarkering, en opslag na offline herladen.
+
+## 3.0.0-dev.15
+
+- De browserproef controleert resultaten in twee losse deelvlakken, uitsluiting van treffers in een gat en buiten de grens, en behoud van de exacte MultiPolygon-geometrie in GeoJSON.
+- Unitproeven controleren vormvalidatie, netto oppervlakte en herstel van de geometrie uit een back-up van een bronmomentopname.

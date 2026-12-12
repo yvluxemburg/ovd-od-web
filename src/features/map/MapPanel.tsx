@@ -8,6 +8,7 @@ import type Geometry from 'ol/geom/Geometry'
 import Collection from 'ol/Collection'
 import Point from 'ol/geom/Point'
 import Polygon from 'ol/geom/Polygon'
+import MultiPolygon from 'ol/geom/MultiPolygon'
 import Circle from 'ol/geom/Circle'
 import Draw from 'ol/interaction/Draw'
 import Modify from 'ol/interaction/Modify'
@@ -22,6 +23,7 @@ import {Fill,Stroke,Style,Circle as Dot,RegularShape,Text} from 'ol/style'
 import {fromLonLat,toLonLat,transformExtent} from 'ol/proj'
 import type {Config,Coordinate,Layer} from '../../config'
 import {createLayer,geojson} from './layers'
+import type {AreaGeometry} from '../researchArea'
 import {ring} from '../geometry'
 import {fetchBounded} from '../../services/network'
 import {observeSource,recordSource} from '../../services/sourceStatus'
@@ -54,7 +56,7 @@ type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>vo
   localFiles:LocalMapFile[];
   incidentLocation?:Coordinate; incidentPreview:boolean; onPlaceIncident?:(position:Coordinate)=>void;
   samples?:IncidentSample[]; onSamplePopup:()=>void;
-  areas:Area[]; researchOutline:number[][]|null; onResearchOutline:(outline:Coordinate[])=>void;
+  areas:Area[]; researchOutline:AreaGeometry|null; onResearchOutline:(outline:Coordinate[])=>void;
   analysisAt?:string; results:EnvironmentMarker[]; onEnvironmentPopup:()=>void; weather:{position:Coordinate;direction:number;speed:string}[];
   stationMarker?:{position:Coordinate;label:string}|null;
   waterOverlay?:WaterOverlay|null;
@@ -66,6 +68,9 @@ type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>vo
   onView:(p:Coordinate)=>void}
 const style=(color:string,fill:string)=>new Style({stroke:new Stroke({color,width:2}),fill:new Fill({color:fill}),image:new Dot({radius:6,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:2})})})
 const userStyle=style('#087f70','#087f7038')
+function projectResearchGeometry(area:AreaGeometry){
+  return (area.type==='Polygon'?new Polygon(area.coordinates):new MultiPolygon(area.coordinates)).transform('EPSG:4326','EPSG:3857')
+}
 const localFileStyle=style('#5941ad','#5941ad30')
 const drawnAreaStyle=style('#ba3d57','#aa3d573e')
 const circleStyle=new Style({stroke:userStyle.getStroke()!,fill:userStyle.getFill()!,geometry:feature=>{
@@ -295,7 +300,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       setPickedSample(undefined)
       const view=mapRef.current?.getView()
       view?.cancelAnimations()
-      view?.fit(new Polygon([outline.map(point=>fromLonLat(point))]),
+      view?.fit(projectResearchGeometry(outline),
         {padding:[65,54,94,34],maxZoom:17})
     },
     showP2000:(alert)=>{
@@ -630,7 +635,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       source.addFeature(feature)
     })
     if(props.researchOutline){
-      const feature=new Feature(new Polygon([props.researchOutline.map(point=>fromLonLat(point))]))
+      const feature=new Feature(projectResearchGeometry(props.researchOutline))
       feature.setStyle(resultStyle);source.addFeature(feature)
     }
     const activeMarker=environmentObject?.item
