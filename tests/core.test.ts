@@ -19,6 +19,7 @@ import {analysisOutline,boundaryGeometry,boundarySize,pointInResearchArea,polygo
 import {createLayer,geojson} from '../src/features/map/layers'
 import {describeMapObject} from '../src/features/map/objectInfo'
 import {recordMapObject,type MapObjectSelection} from '../src/features/incidents/incidentMapObjects'
+import {findLegalTopics,legalLink,legalReviewStatus,legalSources,legalTopics} from '../src/features/legal/knowledgeCatalog'
 import {DrawingHistory,exportDrawing,validDrawing} from '../src/features/map/drawings'
 import {parseLocalMapFile} from '../src/features/map/localFiles'
 import {fileSearchAreas} from '../src/features/map/fileSearchAreas'
@@ -30,6 +31,32 @@ import {environmentMapCount,summarizeEnvironment} from '../src/features/summariz
 import {normalizeWindGrid} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
 import {forgetChangedLayers,forgetSource,getSourceStatus,observeSource,recordSource,subscribeSourceStatus} from '../src/services/sourceStatus'
+
+describe('juridische kennisbank',()=>{
+  it('heeft unieke onderwerpen met geldige verwijzingen naar officiële bronnen',()=>{
+    expect(new Set(legalTopics.map(topic=>topic.id)).size).toBe(legalTopics.length)
+    for(const topic of legalTopics){
+      expect(topic.references.length).toBeGreaterThan(0)
+      for(const reference of topic.references)expect(legalLink(reference)).not.toBeNull()
+    }
+    for(const [id,source] of Object.entries(legalSources)){
+      expect(legalLink({source:id})).not.toBeNull()
+      expect(source.verifiedOn).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      if(source.versionFrom)expect(source.versionFrom<=source.verifiedOn).toBe(true)
+    }
+    expect(legalLink({source:'constructor'})).toBeNull()
+    expect(legalLink({source:'awb',anchor:'Hoofdstuk5_Titeldeel5.2_Artikel5:18'})?.href)
+      .toBe('https://wetten.overheid.nl/BWBR0005537#Hoofdstuk5_Titeldeel5.2_Artikel5:18')
+  })
+  it('zoekt lokaal op afkortingen, artikelnummers en accenten en signaleert oude verificaties',()=>{
+    expect(findLegalTopics('AWB 5:18','Toezicht en handhaving').map(item=>item.id)).toEqual(['monsterneming'])
+    expect(findLegalTopics('chemicalien','Externe veiligheid').map(item=>item.id)).toEqual(['stoffen'])
+    expect(findLegalTopics('grip','Wetgeving')).toEqual([])
+    expect(legalReviewStatus('2026-01-01',Date.parse('2026-04-02'))).toBe('review')
+    expect(legalReviewStatus('2026-01-01',Date.parse('2026-01-02'))).toBe('checked')
+    expect(legalReviewStatus('2026-02-01',Date.parse('2026-01-02'))).toBe('unchecked')
+  })
+})
 
 describe('kenmerken in de kaartpop-up',()=>{
   it('bewaart de selectie en logregel samen, voorkomt dubbelen en exporteert het kaartpunt',()=>{

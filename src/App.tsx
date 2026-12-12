@@ -1,5 +1,5 @@
 import {Activity,BookOpen,ClipboardList,CloudSun,Compass,Database,FileText,Globe2,Layers3,MapPin,MapPinPlus,Pause,Play,Radio,ScanLine,Settings2,ShieldCheck,Wind,X} from 'lucide-react'
-import {useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
+import {lazy,Suspense,useEffect,useMemo,useRef,useState,type CSSProperties} from 'react'
 import {boundingExtent} from 'ol/extent'
 import {buildInfo} from './environment'
 import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type Profile} from './config'
@@ -51,8 +51,9 @@ const nav=[
   ['areas','Aandachtsgebieden',Radio],['air','Luchtkwaliteit',Wind],['water','Watermetingen',Activity],['p2000','P2000',Radio],
   ['reports','Rapportage',FileText],['sources','Informatiebronnen',Globe2],['settings','Beheer',Settings2],
 ] as const
-type Tab=typeof nav[number][0]
+type Tab=typeof nav[number][0]|'legal'
 const initial:LocalData={config:defaults,incidents:[],complaints:[]}
+const LegalKnowledgePanel=lazy(()=>import('./features/legal/LegalKnowledgePanel'))
 const equal=(a:Coordinate|null|undefined,b:Coordinate|null|undefined)=>!!a&&!!b&&a[0]===b[0]&&a[1]===b[1]
 export default function App(){
   const [data,setData]=useState(initial)
@@ -462,7 +463,7 @@ export default function App(){
   const activeLayers=cfg.layers.filter(l=>l.active&&!l.base)
   const baseLayer=cfg.layers.find(l=>l.id===cfg.baseline)
   const baseStatus=health[cfg.baseline]
-  const [,,PanelIcon]=nav.find(([id])=>id===tab)!
+  const [,panelTitle,PanelIcon]=tab==='legal'?['legal','Juridische kennisbank',BookOpen] as const:nav.find(([id])=>id===tab)!
   const clearLocal=async()=>{
     p2000Job.current?.request.abort()
     try{await unregisterPush()}catch{forgetPushToken()}
@@ -578,9 +579,9 @@ export default function App(){
         </div>:tool&&<div className="drawing-banner"><span>{['line','polygon','distance','area','effect-polygon','research-polygon'].includes(tool)?'Tik op ieder punt en dubbeltik om af te ronden.':'Tik op de kaart om te tekenen.'}</span><button onClick={()=>setTool(null)}>Stoppen</button></div>}
         {displayedSelection&&!open&&!tool&&!placingIncident&&<button className="selection-quick" onClick={()=>openTab('tools')}><MapPin size={16}/> Locatiegegevens</button>}
       </main>
-      {open&&<aside className="panel" aria-label={nav.find(([id])=>id===tab)?.[1]}>
+      {open&&<aside className="panel" aria-label={panelTitle}>
         <div className="panel-head"><span className="panel-icon"><PanelIcon size={22}/></span>
-          <div><h1>{nav.find(([id])=>id===tab)?.[1]}</h1><p>{tab==='layers'?'Achtergrond en informatie':tab==='incidents'?'Lokale incidentregistratie':tab==='settings'?'Organisatie en configuratie':tab==='weather'?'Modelgegevens en verwachting':'Operationele omgevingskaart'}</p></div>
+          <div><h1>{panelTitle}</h1><p>{tab==='layers'?'Achtergrond en informatie':tab==='incidents'?'Lokale incidentregistratie':tab==='settings'?'Organisatie en configuratie':tab==='weather'?'Modelgegevens en verwachting':tab==='legal'?'Officiële wetgeving en toelichting':'Operationele omgevingskaart'}</p></div>
           <button className="plain icon-btn close-panel" aria-label="Paneel sluiten" onClick={()=>setOpen(false)}><X size={21}/></button>
         </div>
         <div className="panel-body" key={tab}>
@@ -679,11 +680,15 @@ export default function App(){
             </section>}
             {(editableIncident||active?.p2000?.length)?p2000Links:null}
           </>}
-          {tab==='sources'&&<><SourceStatusPanel offline={offline} layers={cfg.layers} clock={clock}/>
+          {tab==='sources'&&<><button className="outline-wide" onClick={()=>openTab('legal')}><BookOpen size={17}/> Juridische kennisbank</button>
+            <SourceStatusPanel offline={offline} layers={cfg.layers} clock={clock}/>
             <Notice>Externe informatievoorzieningen openen in een nieuw tabblad. Bronhouders bepalen dekking en actualiteit.</Notice>
             {resources.map(([label,url])=><a className="source-row" key={url} href={url} target="_blank" rel="noreferrer"><BookOpen size={16}/>{label}</a>)}
             <button onClick={openP2000}>Open openbare P2000-meldingen</button>
             <p className="help">AIS en ADS-B zijn beschikbaar als externe informatievoorziening voor zover gekoppeld.</p></>}
+          {tab==='legal'&&<Suspense fallback={<p role="status">Kennisbank laden…</p>}>
+            <LegalKnowledgePanel offline={offline} now={clock} back={()=>openTab('sources')}/>
+          </Suspense>}
           {tab==='settings'&&<>
             {storageReadFailed&&<Notice>De bestaande browseropslag kon niet worden gelezen. Wijzigingen worden niet opgeslagen.</Notice>}
             <SettingsPanel key={settingsRevision} config={cfg} map={mapApi} offlineReady={offlineReady} writable={!storageReadFailed} save={(config,replaced)=>{

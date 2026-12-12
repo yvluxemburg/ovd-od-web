@@ -25,7 +25,7 @@ De kaartengine, bronintegraties en applicatiecodebase zijn hergebruikt. De analy
 
 1. **GIS en locatiecontext.** Hoogteprofielen en historische kaartvergelijking. Kaartobjecten uit de ingebouwde publieke lagen kunnen bij een testincident worden bewaard. Bewerken van onderzoeksgrenzen valt vooralsnog onder opnieuw tekenen.
 2. **Operationele profielen en analyses.** Verdere configureerbaarheid van profielen, bredere bron- en objectdekking en afzonderlijke bronnenselectie per deelgebied. Afzonderlijke toetsen voor grensgevallen van geometrieën en overlappende datasets.
-3. **Juridische kennisbank en bronuitbreiding.** Doorzoekbare, verifieerbare wet- en regelgeving, bronverificatie per onderwerp, officiële weerwaarschuwingen, radar en historische weergegevens waar de toegang geschikt is. Stroomafwaartse analyse vereist verifieerbare hydrologische netwerkdata.
+3. **Bronuitbreiding.** De juridische kennisbank is beschikbaar met officiële bronnen en verificatiedata. Officiële weerwaarschuwingen, radar en historische weergegevens staan open waar de toegang geschikt is. Stroomafwaartse analyse vereist verifieerbare hydrologische netwerkdata.
 4. **Incidentmanagement en uitvoer.** Voorwaarden voor bijlagen en foto's, verdere rapporttypen en formaten en overdrachtsacceptatie met gebruikers.
 5. **Betrouwbaarheid en gebruik.** Resterende broncontrole, bijvoorbeeld inzicht in alternatieven en langdurige storingshistorie. Herhaalde prestatiemetingen en stresstests, visuele en operationele acceptatie, fysieke PWA-tests en gegevensherstel na onderbreking.
 6. **Kandidaat, vrijgave en herstel.** Volledige acceptatie van het exacte productieartifact, release-notities, proef van de productiepublicatie en -rollback, en expliciete vrijgave door de eigenaar.

@@ -88,6 +88,10 @@ h3{font-size:14px}h4{font-size:11px}
 .map-object-group dl{margin:5px 0;font-size:.86rem}
 .map-object-group dl div{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:3px 0}
 .map-object-group dt{color:var(--sub)}.map-object-group dd{margin:0;font-weight:600}
+.legal-topic summary small,.legal-links small{display:block;color:var(--sub);margin-top:3px}
+.legal-links{margin:10px 0 0;padding:0;list-style:none}
+.legal-links li{border-top:1px solid var(--border);padding:8px 0}
+.legal-links a{overflow-wrap:anywhere}
 .environment-object-card{bottom:112px;width:min(330px,calc(100% - 78px));max-height:calc(100% - 178px);overflow:auto;font-size:13px}
 .environment-object-card header strong{min-width:0}
 .environment-nearby{display:grid;gap:4px;margin:9px 0;font-weight:650}

@@ -4,6 +4,8 @@
 
 Nieuw bronwerk begint met controle van daadwerkelijke URL, laagnaam of collectie, CORS, gebruiksrechten, actualiteit en responstype. Alleen beschikbare bronantwoorden tellen mee. [Achtergrond per operationeel thema](operationele-uitbreiding.md).
 
+De juridische kennisbank gebruikt uitsluitend [Wetten.overheid.nl](https://wetten.overheid.nl/), het [Informatiepunt Leefomgeving](https://iplo.nl/), het [Omgevingsloket](https://omgevingswet.overheid.nl/regels-op-de-kaart/) en de [Rijksoverheid](https://www.rijksoverheid.nl/). Het zijn verwijzingen voor de gebruiker. De app voert geen juridische API-opvraag uit. Zie [onderhoud en broncontrole](LEGAL-KNOWLEDGE.md).
+
 ## Objectinformatie op de kaart
 
 - **BAG en BRK.** Openbare Utrechtse proefpunten retourneerden voor de BAG-WMS onder meer `bouwjaar`, `gebruiksdoel` en `status`, en voor de BRK-WMS `kadastraleGrootteWaarde`, `soortGrootteWaarde`, `sectie` en `perceelnummer`. De geregistreerde perceeloppervlakte komt rechtstreeks uit de BRK. De BAG toont de geleverde gebruiksoppervlakten van verblijfsobjecten. [BAG-webdiensten bij PDOK](https://www.pdok.nl/ogc-webservices/-/article/basisregistratie-adressen-en-gebouwen-ba-1), [Kadastrale kaart bij het Kadaster](https://www.kadaster.nl/zakelijk/producten/eigendom/kadastrale-kaart)
