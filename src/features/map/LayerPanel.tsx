@@ -85,6 +85,9 @@ export function LayerPanel({config,update,health,offline,profileRestore,activate
         </div>
         {selected===l.id&&<div className="layer-details">
           <p className="help">{l.protocol} · {l.credit||'Onbekende bron'} · {l.license||'Licentie onbekend'}</p>
+          <p className="help">{l.protocol==='WMTS'||l.protocol==='XYZ'?'Kaartbeeld zonder objectkenmerken.':
+            l.protocol==='WMS'?'Tik op de kaart voor objectinformatie als de dienst deze in JSON aanbiedt.':
+              'Tik op een geladen object om de beschikbare bronkenmerken te bekijken.'}</p>
           {l.sourceNote&&<p className="help">{l.sourceNote}</p>}
           {l.sourcePage&&<a href={l.sourcePage} rel="noreferrer" target="_blank">Bronmetadata bekijken</a>}
           <Field label={'Dekking '+Math.round(l.opacity*100)+'%'}><input type="range" min="0" max="1" step=".05" value={l.opacity} onChange={e=>alter(l.id,{opacity:Number(e.target.value)})}/></Field>

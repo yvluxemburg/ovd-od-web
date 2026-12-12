@@ -17,6 +17,7 @@ import type {Incident,LocalData} from '../src/storage'
 import {coordinateLabel,distance,downwind,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {analysisOutline,boundaryGeometry,boundarySize,pointInResearchArea,polygonGeometry,readResearchArea,readSearchBoundary} from '../src/features/researchArea'
 import {createLayer,geojson} from '../src/features/map/layers'
+import {describeMapObject} from '../src/features/map/objectInfo'
 import {DrawingHistory,exportDrawing,validDrawing} from '../src/features/map/drawings'
 import {parseLocalMapFile} from '../src/features/map/localFiles'
 import {fileSearchAreas} from '../src/features/map/fileSearchAreas'
@@ -28,6 +29,29 @@ import {environmentMapCount,summarizeEnvironment} from '../src/features/summariz
 import {normalizeWindGrid} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
 import {forgetChangedLayers,forgetSource,getSourceStatus,observeSource,recordSource,subscribeSourceStatus} from '../src/services/sourceStatus'
+
+describe('kenmerken in de kaartpop-up',()=>{
+  const source=(id:string)=>({id,name:'Kaartlaag',credit:'Testbron'})
+  it('gebruikt de officiële BAG- en BRK-attributen met verschillende oppervlaktebetekenissen',()=>{
+    const pand=describeMapObject(source('bag'),{bouwjaar:'1982',identificatie:'0344100000039864',oppervlakte_min:'75',status:'Pand in gebruik'})
+    expect(pand?.fields).toEqual(expect.arrayContaining([
+      {label:'Oorspronkelijk bouwjaar',value:'1982'},{label:'BAG-pandnummer',value:'0344100000039864'},
+      {label:'Kleinste gebruiksoppervlakte (verblijfsobject)',value:'75 m²'},
+    ]))
+    const perceel=describeMapObject(source('parcel'),{kadastraleGemeenteWaarde:'Utrecht',sectie:'B',perceelnummer:'23',
+      kadastraleGrootteWaarde:'1250.0',soortGrootteWaarde:'Vastgesteld',perceelnummerPlaatscoordinaatX:'136777'})
+    expect(perceel?.title).toBe('Utrecht B 23')
+    expect(perceel?.fields).toContainEqual({label:'Geregistreerde perceeloppervlakte',value:'1.250 m²'})
+    expect(JSON.stringify(perceel)).not.toContain('136777')
+  })
+  it('verbergt persoonsgegevens uit het REV en behandelt ontbrekende AHN-cellen als leeg',()=>{
+    const fields=describeMapObject(source('rev'),{bedrijfsnaam:'Voorbeeldbedrijf',naam_exploitant:'Privépersoon',
+      eigenaar:'Privépersoon',telefoon:'0612345678',labels:'["Opslag","LPG"]'})?.fields
+    expect(fields).toEqual([{label:'Geregistreerde inrichting',value:'Voorbeeldbedrijf'},{label:'Activiteiten',value:'Opslag, LPG'}])
+    expect(describeMapObject(source('ahn'),{value_list:'3.402823466e+38'})).toBeNull()
+    expect(describeMapObject(source('ahn'),{value_list:'-0.8'})?.fields).toEqual([{label:'Maaiveldhoogte',value:'-0,8 m NAP'}])
+  })
+})
 
 describe('kaarttekeningen',()=>{
   it('bewaart de laatst uitgevoerde handeling en wist de volgende stappen na een nieuwe wijziging',()=>{

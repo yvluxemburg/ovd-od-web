@@ -25,8 +25,7 @@ import type {Config,Coordinate,Layer} from '../../config'
 import {createLayer,geojson} from './layers'
 import type {AreaGeometry} from '../researchArea'
 import {ring} from '../geometry'
-import {fetchBounded} from '../../services/network'
-import {observeSource,recordSource} from '../../services/sourceStatus'
+import {recordSource} from '../../services/sourceStatus'
 import {surfaceWaterSource,waterinfoSource,waterworksSource,type WaterOverlay} from '../../services/waterIncident'
 import type {WindVector} from '../weather/windField'
 import {createWindLayer} from '../weather/windLayer'
@@ -42,6 +41,8 @@ import type {IncidentSample} from '../incidents/incidentSamples'
 import {SampleMapCard} from './SampleMapCard'
 import {drawingLabel,drawingPolygon,drawingVertices,DrawingHistory,exportDrawing,validDrawing,type DrawingControls,type DrawTool} from './drawings'
 import type {LocalMapFile} from './localFiles'
+import {MapObjectCard} from './MapObjectCard'
+import {describeMapObject,describeWaterObject,inspectWms,objectGroupText,wmsFeatureCount,type ObjectGroup,type WaterMapObject} from './objectInfo'
 export type Tool=DrawTool|'edit'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number;rotation:number}; gps:(onLocated?:()=>void)=>void;
@@ -153,6 +154,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const localLayers=useRef(new globalThis.Map<string,VectorLayer<VectorSource>>())
   const selectedRef=useRef<Coordinate|null>(null)
   const inspector=useRef<AbortController|null>(null)
+  const tapInspector=useRef<AbortController|null>(null)
   const chooseDrawing=(feature?:Feature)=>{
     const previous=drawingSelection.current.item(0)
     if(previous===feature)return
@@ -178,10 +180,80 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const [pickedP2000,setPickedP2000]=useState<{id:string;nearby:string[]}>()
   const [pickedRoof,setPickedRoof]=useState<RoofSelection>()
   const [pickedSample,setPickedSample]=useState<{id:string;nearby:string[]}>()
+  const [pickedObjects,setPickedObjects]=useState<{groups:ObjectGroup[];busy:boolean}>()
   const vehicle=pickedVehicle?props.vehicles.find(item=>vehicleKey(item)===pickedVehicle):undefined
   const p2000Alert=pickedP2000?props.p2000Alerts.find(item=>item.id===pickedP2000.id):undefined
   const sample=props.samples?.find(item=>item.id===pickedSample?.id)
   const environmentObject=pickedEnvironment&&pickedEnvironment.at===props.analysisAt?pickedEnvironment:undefined
+  const clearPickedObjects=()=>{
+    tapInspector.current?.abort()
+    setPickedObjects(undefined)
+  }
+  const hitObjects=(map:Map,pixel:number[])=>{
+    const groups=new globalThis.Map<BaseLayer,ObjectGroup>()
+    map.forEachFeatureAtPixel(pixel,(feature,layer)=>{
+      if(!layer||layer.getOpacity()===0)return
+      const id=layer.get('sourceId')
+      const localFileName=layer.get('localFileName') as string|undefined
+      const waterObject=feature.get('waterObject') as WaterMapObject|undefined
+      const source=values.current.config.layers.find(item=>item.id===id&&!item.base&&item.active)??
+        (localFileName?{id:localFileName,name:localFileName,credit:'Lokaal kaartbestand'}:undefined)
+      if(waterObject){
+        if(groups.size>=9&&!groups.has(layer))return
+        const waterGroup:ObjectGroup=groups.get(layer)??{source:{id:'water-results',name:'Waterincidentanalyse',credit:''},objects:[],state:'success'}
+        if(waterGroup.objects.length>=wmsFeatureCount){waterGroup.state='partial';return}
+        waterGroup.objects.push(describeWaterObject(waterObject))
+        groups.set(layer,waterGroup)
+        return
+      }
+      if(!source||groups.size>=9&&!groups.has(layer))return
+      const group:ObjectGroup=groups.get(layer)??{source,objects:[],state:'success'}
+      if(group.objects.length>=wmsFeatureCount){group.state='partial';return}
+      const object=describeMapObject(source,feature.getProperties())
+      if(object){group.objects.push(object);groups.set(layer,group)}
+    },{hitTolerance:6})
+    return [...groups.values()]
+  }
+  const queryObjects=(map:Map,coordinate:number[],control:AbortController)=>{
+    const view=map.getView()
+    const resolution=view.getResolution()
+    if(!resolution)return []
+    return [...layers.current.entries()].flatMap(([id,entry])=>{
+      const spec=values.current.config.layers.find(layer=>layer.id===id&&layer.active&&!layer.base)
+      const layer=entry.layer
+      const source=layer instanceof TileLayer?layer.getSource():null
+      if(!spec||!(source instanceof TileWMS)||!(layer instanceof TileLayer)||!layer.isVisible(view)||layer.getOpacity()===0)return []
+      const url=source.getFeatureInfoUrl(coordinate,resolution,view.getProjection(),{INFO_FORMAT:'application/json',FEATURE_COUNT:wmsFeatureCount})
+      return url?[{spec,url,signal:AbortSignal.any([control.signal,entry.control.signal])}]:[]
+    }).reverse()
+  }
+  const showClickedObjects=(map:Map,pixel:number[],coordinate:number[])=>{
+    const control=new AbortController()
+    tapInspector.current=control
+    const vectorGroups=hitObjects(map,pixel)
+    const requests=queryObjects(map,coordinate,control)
+    const waterSelected=vectorGroups.some(group=>group.source.id==='water-results')
+    if(!waterSelected)values.current.onSelect(toLonLat(coordinate) as Coordinate)
+    if(!vectorGroups.length&&!requests.length)return
+    setPickedObjects({groups:vectorGroups,busy:requests.length>0})
+    if(vectorGroups.length)values.current.onEnvironmentPopup()
+    if(!requests.length)return
+    // Keep fast replies visible while other sources finish independently.
+    const groups:(ObjectGroup|null)[]=requests.map(()=>null)
+    let remaining=requests.length
+    let revealed=vectorGroups.length>0
+    requests.forEach(({spec,url,signal},index)=>void inspectWms(spec,url,signal).then(group=>{
+      if(control.signal.aborted)return
+      groups[index]=group
+      remaining--
+      if(!revealed&&group?.objects.length){
+        revealed=true
+        values.current.onEnvironmentPopup()
+      }
+      const visible=[...vectorGroups,...groups.filter((item):item is ObjectGroup=>!!item&&item.state!=='empty')]
+      setPickedObjects(visible.length||remaining?{groups:visible,busy:remaining>0}:undefined)
+    }))
+  }
   const watch=useRef<number|undefined>(undefined)
   const gpsRequest=useRef(0)
   const go=(p:Coordinate,z?:number)=>{
@@ -283,6 +355,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     showEnvironmentObject:(item)=>{
       const at=values.current.analysisAt
       if(!at)return
+      clearPickedObjects()
       setPickedVehicle(undefined)
       setPickedP2000(undefined)
       setPickedRoof(undefined)
@@ -293,6 +366,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     showEnvironmentArea:()=>{
       const outline=values.current.researchOutline
       if(!outline)return
+      clearPickedObjects()
       setPickedEnvironment(undefined)
       setPickedVehicle(undefined)
       setPickedP2000(undefined)
@@ -305,6 +379,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     },
     showP2000:(alert)=>{
       if(!alert.position)return
+      clearPickedObjects()
       setPickedVehicle(undefined)
       setPickedEnvironment(undefined)
       setPickedRoof(undefined)
@@ -313,6 +388,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       go(alert.position,15)
     },
     showSample:(sample)=>{
+      clearPickedObjects()
       setPickedVehicle(undefined)
       setPickedEnvironment(undefined)
       setPickedRoof(undefined)
@@ -353,37 +429,15 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       const pixel=map.getPixelFromCoordinate(fromLonLat(point))
       const results:string[]=[]
       map.forEachFeatureAtPixel(pixel,(feature,layer)=>{
+        if(layer?.getOpacity()===0)return
         const vehicle=feature.get('vehicle') as Vehicle|undefined
         if(vehicle&&results.length<12)results.push(vehicle.label+' · '+(vehicle.mode==='bus'?vehicle.positionSource??'OVapi':'NDOV / NS')+' · '+new Date(vehicle.at).toLocaleTimeString('nl-NL'))
-        const id=layer?.get('sourceId')
-        const title=layer?.get('localFileName')??(id&&(values.current.config.layers.find(item=>item.id===id)?.name??id))
-        if(!title||results.length>=12)return
-        const properties=Object.entries(feature.getProperties()).filter(([k,v])=>k!=='geometry' && ['string','number','boolean'].includes(typeof v))
-        results.push(title+': '+(properties.slice(0,12).map(([k,v])=>k+' '+String(v).slice(0,250)).join(' · ')||'kaartobject'))
       },{hitTolerance:5})
-      const requests=[...layers.current.entries()].flatMap(([id,entry])=>{
-        const source=entry.layer instanceof TileLayer?entry.layer.getSource():null
-        if(!(source instanceof TileWMS))return []
-        const url=source.getFeatureInfoUrl(fromLonLat(point),map.getView().getResolution()!,map.getView().getProjection(),{INFO_FORMAT:'application/json',FEATURE_COUNT:5})
-        if(!url)return []
-        const title=values.current.config.layers.find(item=>item.id===id)?.name??id
-        return [{id,title,url,signal:AbortSignal.any([control.signal,entry.control.signal])}]
-      }).slice(0,5)
-      const replies=await Promise.all(requests.map(async ({id,title,url,signal})=>{
-        try{
-          const response=await observeSource('inspect:'+id,signal,async()=>{
-            const data=JSON.parse(await fetchBounded(url,signal,200_000,0))
-            if(!Array.isArray(data?.features))return null
-            const objects=data.features.slice(0,5) as {properties?:Record<string,unknown>}[]
-            const text=objects.map(f=>Object.entries(f.properties??{}).slice(0,9)
-              .map(([k,v])=>k+' '+String(v).slice(0,200)).join(' · ')).join(' | ')
-            return {text,found:objects.length,partial:Number(data.numberMatched??data.totalFeatures)>objects.length}
-          },response=>!response?'failure':response.partial?'partial':response.found?'success':'empty')
-          return title+': '+(response?(response.text||'geen object in de respons'):'antwoord bevat geen objectinformatie.')
-        }catch{return signal.aborted?null:title+': objectinformatie onbereikbaar of formaat niet ondersteund.'}
-      }))
-      control.signal.throwIfAborted()
-      return [...results,...replies.filter(reply=>reply!==null)]
+      const local=hitObjects(map,pixel)
+      const replies=await Promise.all(queryObjects(map,fromLonLat(point),control).map(({spec,url,signal})=>inspectWms(spec,url,signal)))
+      if(control.signal.aborted)return []
+      return [...results,...local.concat(replies.filter((group):group is ObjectGroup=>!!group))
+        .map(group=>group.source.name+': '+objectGroupText(group))]
     },
   }),[])
   useEffect(()=>{
@@ -403,6 +457,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     map.on('click',e=>{
       if(values.current.tool||!values.current.onPlaceIncident)return
       placementEvent=e.originalEvent
+      clearPickedObjects()
       setPickedVehicle(undefined)
       setPickedEnvironment(undefined)
       setPickedP2000(undefined)
@@ -419,6 +474,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         return
       }
       if(values.current.tool||values.current.onPlaceIncident||e.originalEvent===placementEvent)return
+      clearPickedObjects()
       const nearby:EnvironmentMarker[]=[]
       const paging:string[]=[]
       const sampleIds:string[]=[]
@@ -465,13 +521,14 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         values.current.onEnvironmentPopup()
         return
       }
-      if(!vehicle)values.current.onSelect(toLonLat(e.coordinate) as Coordinate)
+      if(!vehicle)showClickedObjects(map,e.pixel,e.coordinate)
     })
     map.on('moveend',()=>{const v=map.getView();setRotation(v.getRotation());values.current.onView(toLonLat(v.getCenter()!) as Coordinate)})
     return ()=>{
       gpsRequest.current++
       if(watch.current!==undefined)navigator.geolocation?.clearWatch(watch.current)
       inspector.current?.abort()
+      tapInspector.current?.abort()
       for(const entry of layers.current.values())entry.control.abort()
       for(const layer of localLayers.current.values())layer.dispose()
       localLayers.current.clear()
@@ -655,6 +712,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         group.objects.slice(0,4).forEach(item=>{
           const point=new Feature(new Point(fromLonLat(item.position)))
           point.setStyle(waterStyles[group.kind])
+          point.set('waterObject',{group,item})
           source.addFeature(point)
         })
       })
@@ -708,6 +766,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const zoomBy=(step:number)=>{const v=mapRef.current?.getView();if(v)v.setZoom((v.getZoom()??10)+step)}
   return <div className="map-shell">
     <div ref={node} className={'map'+(props.onPlaceIncident?' placing-incident':'')} aria-label="Interactieve kaart" tabIndex={0}/>
+    {pickedObjects&&!props.tool&&!props.onPlaceIncident&&<MapObjectCard groups={pickedObjects.groups} busy={pickedObjects.busy} close={clearPickedObjects}/>}
     {environmentObject&&<EnvironmentObjectCard item={environmentObject.item} nearby={environmentObject.nearby} units={props.config.units}
       select={item=>setPickedEnvironment({...environmentObject,item})} close={()=>setPickedEnvironment(undefined)}/>}
     {pickedRoof&&!offline&&specs.some(layer=>layer.id===asbestosLayerId&&layer.url===asbestosService&&layer.active)&&

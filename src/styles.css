@@ -80,6 +80,14 @@ h3{font-size:14px}h4{font-size:11px}
 .vehicle-card{position:absolute;z-index:3;left:15px;bottom:112px;width:min(290px,calc(100% - 78px));padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);box-shadow:var(--shadow);overflow-wrap:anywhere}
 .vehicle-card header{display:flex;align-items:center;gap:8px}.vehicle-card header button{margin-left:auto;min-width:36px}
 .vehicle-card p{margin:4px 0}.vehicle-card small{color:var(--sub)}
+.map-object-card{width:min(380px,calc(100% - 78px));max-height:48%;overflow:auto;overscroll-behavior:contain}
+.map-object-card>header{position:sticky;top:-10px;background:var(--surface);padding-bottom:4px}
+.map-object-group{border-top:1px solid var(--border);padding-top:8px;margin-top:8px}
+.map-object-group h3,.map-object-group h4{margin:2px 0 5px}
+.map-object-group article+article{border-top:1px solid var(--border);margin-top:8px;padding-top:5px}
+.map-object-group dl{margin:5px 0;font-size:.86rem}
+.map-object-group dl div{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:3px 0}
+.map-object-group dt{color:var(--sub)}.map-object-group dd{margin:0;font-weight:600}
 .environment-object-card{bottom:112px;width:min(330px,calc(100% - 78px));max-height:calc(100% - 178px);overflow:auto;font-size:13px}
 .environment-object-card header strong{min-width:0}
 .environment-nearby{display:grid;gap:4px;margin:9px 0;font-weight:650}
