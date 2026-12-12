@@ -44,6 +44,7 @@ import type {LocalMapFile} from './localFiles'
 import {MapObjectCard} from './MapObjectCard'
 import {describeMapObject,describeWaterObject,inspectWms,objectGroupText,wmsFeatureCount,type ObjectGroup,type WaterMapObject} from './objectInfo'
 import type {MapObjectTarget} from './MapObjectCard'
+import {addAerialLayer,aerialCredit,aerialPhotos,type AerialComparison,type AerialPair,type AerialTileStatus} from './aerialComparison'
 export type Tool=DrawTool|'edit'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number;rotation:number}; gps:(onLocated?:()=>void)=>void;
@@ -68,7 +69,8 @@ type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>vo
   objectTarget?:MapObjectTarget;
   windField?:WindVector[]; windPaused:boolean;
   status:(s:string)=>void; onHealth:(id:string,status:string)=>void; onPanel:()=>void; panelOpen:boolean; reload:number;
-  onView:(p:Coordinate)=>void}
+  onView:(p:Coordinate)=>void;
+  aerial:AerialComparison|null;aerialRevision:number;setAerialSplit:(split:number)=>void;stopAerial:()=>void}
 const style=(color:string,fill:string)=>new Style({stroke:new Stroke({color,width:2}),fill:new Fill({color:fill}),image:new Dot({radius:6,fill:new Fill({color}),stroke:new Stroke({color:'#fff',width:2})})})
 const userStyle=style('#087f70','#087f7038')
 function projectResearchGeometry(area:AreaGeometry){
@@ -110,7 +112,7 @@ const waterStyles={water:style('#0673b5','#0673b533'),works:style('#b65013','#b6
 const waterRadiusStyle=new Style({stroke:new Stroke({color:'#0673b5',width:2,lineDash:[7,4]}),fill:new Fill({color:'#0673b514'})})
 const areaColors=[['#cf6516','#f593573e'],['#9b37aa','#aa50bd3e'],['#ba3d57','#aa3d573e']]
 function vector(){return new VectorSource()}
-function exportImage(map:Map, credits:string){
+function exportImage(map:Map, credits:string,aerial:AerialComparison|null){
   return new Promise<string>((resolve,reject)=>{
     const stop=setTimeout(()=>reject(Error('De kaart kon binnen 5 seconden niet worden geëxporteerd.')),5000)
     map.once('postrender',()=>{
@@ -131,6 +133,13 @@ function exportImage(map:Map, credits:string){
           if(canvas.closest('.map-dark')) ctx.filter='invert(1) hue-rotate(180deg) saturate(.72)'
           ctx.drawImage(canvas,0,0);ctx.restore()
         }
+        if(aerial){
+          const x=size[0]*aerial.split/100
+          ctx.fillStyle='#fff';ctx.fillRect(x-1,0,2,size[1])
+          ctx.fillStyle='#142b3e';ctx.fillRect(0,0,size[0],24)
+          ctx.fillStyle='#fff';ctx.font='12px system-ui'
+          ctx.fillText('Links '+aerialPhotos[aerial.left].label+' · rechts '+aerialPhotos[aerial.right].label,10,16,size[0]-20)
+        }
         ctx.fillStyle='#142b3e';ctx.fillRect(0,size[1]-27,size[0],27)
         ctx.fillStyle='white';ctx.font='12px system-ui';ctx.fillText(credits,10,size[1]-9,size[0]-20)
         resolve(output.toDataURL())
@@ -144,6 +153,8 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const mapRef=useRef<Map|null>(null)
   const values=useRef(props)
   values.current=props
+  const [aerialHealth,setAerialHealth]=useState<Record<keyof AerialPair,AerialTileStatus>>({left:'loading',right:'loading'})
+  const aerialHealthRef=useRef(aerialHealth)
   const drawings=useRef(vector())
   const drawingHistory=useRef(new DrawingHistory())
   const drawingTypes=useRef(new WeakMap<Feature,DrawTool>())
@@ -413,6 +424,13 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         return Promise.reject(Error('Zet de twee hydrografielagen uit voor kaartbeeldexport. De bron stelt beperkingen aan hergebruik.'))
       }
       const credits=displayed.filter(l=>l.id!==asbestosLayerId||l.url!==asbestosService).map(l=>[l.credit,l.license].filter(Boolean).join(' · '))
+      const {aerial}=values.current
+      if(aerial){
+        if(!navigator.onLine||aerialHealthRef.current.left!=='ready'||aerialHealthRef.current.right!=='ready'){
+          return Promise.reject(Error('Voor export van de vergelijking moeten beide luchtfoto’s beschikbaar zijn.'))
+        }
+        credits.unshift(aerialCredit)
+      }
       if(values.current.windField?.length||values.current.weather.length)credits.unshift('Open-Meteo · CC BY 4.0')
       if(values.current.vehicles.length)credits.unshift('OV-posities · OVapi / NDOV / NS')
       if(values.current.facilityAttribution)credits.unshift('© OpenStreetMap-bijdragers · ODbL')
@@ -422,7 +440,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       if(values.current.waterOverlay?.result.groups.some(group=>group.objects.length&&group.kind==='measurement')){
         credits.unshift('Rijkswaterstaat WaterWebservices · CC0')
       }
-      return exportImage(mapRef.current,credits.join(' | '))
+      return exportImage(mapRef.current,credits.join(' | '),aerial)
     },
     async inspect(){
       inspector.current?.abort()
@@ -563,6 +581,20 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   },[props.localFiles])
   const {baseline, layers:specs}=props.config
   const offline=!navigator.onLine
+  const aerialLeft=props.aerial?.left,aerialRight=props.aerial?.right
+  useEffect(()=>{
+    const map=mapRef.current
+    if(!map||offline||!aerialLeft||!aerialRight)return
+    const update=(next:Record<keyof AerialPair,AerialTileStatus>)=>{
+      aerialHealthRef.current=next;setAerialHealth(next)
+    }
+    update({left:'loading',right:'loading'})
+    const split=()=>values.current.aerial?.split??50
+    const removeLeft=addAerialLayer(map,aerialLeft,'left',split,status=>update({...aerialHealthRef.current,left:status}))
+    const removeRight=addAerialLayer(map,aerialRight,'right',split,status=>update({...aerialHealthRef.current,right:status}))
+    return ()=>{removeLeft();removeRight()}
+  },[aerialLeft,aerialRight,offline,props.aerialRevision])
+  useEffect(()=>{mapRef.current?.render()},[props.aerial?.split])
   useEffect(()=>{
     const map=mapRef.current
     if(!map)return
@@ -768,8 +800,23 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     return ()=>{stop();map.removeLayer(layer)}
   },[props.windField,props.windPaused])
   const zoomBy=(step:number)=>{const v=mapRef.current?.getView();if(v)v.setZoom((v.getZoom()??10)+step)}
+  const aerialStatus=offline?'Offline · luchtfoto’s vereisen internet':
+    [aerialHealth.left,aerialHealth.right].some(status=>status==='failure'||status==='partial')?'Een of meer luchtfototegels zijn niet beschikbaar.':
+      aerialHealth.left==='ready'&&aerialHealth.right==='ready'?'':'Luchtfoto’s worden geladen…'
   return <div className="map-shell">
     <div ref={node} className={'map'+(props.onPlaceIncident?' placing-incident':'')} aria-label="Interactieve kaart" tabIndex={0}/>
+    {props.aerial&&<>
+      {!offline&&<div className="aerial-divider" style={{left:props.aerial.split+'%'}} aria-hidden="true"/>}
+      <section className="aerial-controls" aria-label="Luchtfotovergelijking">
+        <div>
+          <strong>Links {aerialPhotos[props.aerial.left].label} · rechts {aerialPhotos[props.aerial.right].label}</strong>
+          <button className="plain" aria-label="Luchtfotovergelijking sluiten" onClick={props.stopAerial}><X size={16}/></button>
+        </div>
+        <input aria-label="Scheidslijn luchtfoto’s" type="range" min="5" max="95" step="1" value={props.aerial.split}
+          disabled={offline} onChange={event=>props.setAerialSplit(Number(event.target.value))}/>
+        {aerialStatus&&<small role="status">{aerialStatus}</small>}
+      </section>
+    </>}
     {pickedObjects&&!props.tool&&!props.onPlaceIncident&&<MapObjectCard {...pickedObjects} target={props.objectTarget} close={clearPickedObjects}/>}
     {environmentObject&&<EnvironmentObjectCard item={environmentObject.item} nearby={environmentObject.nearby} units={props.config.units}
       select={item=>setPickedEnvironment({...environmentObject,item})} close={()=>setPickedEnvironment(undefined)}/>}

@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.23
+
+- Vergelijk twee PDOK-luchtfotojaargangen op één kaart met een verschuifbare scheidslijn. Sla de vergelijking desgewenst op als kaartbeeld met beide jaargangen en bronvermelding.
+
 ## 3.0.0-dev.22
 
 - Kies welke bronnen de omgevingsanalyse bevraagt. De analyse maakt onderscheid tussen bewust overgeslagen bronnen, uitval en zoekopdrachten zonder treffers. Het onderscheid gaat mee in exports en bronmomentopnamen.
