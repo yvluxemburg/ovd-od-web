@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.20
+
+- Toon P2000-meldingen tot 48 uur terug. De provinciekeuze haalt op aanvraag openbare, geolokaliseerde meldingen op, met ruimte voor 120 per provincie. De landelijke live-laag vult geladen provincies aan.
+
 ## 3.0.0-dev.19
 
 - Voeg een offline doorzoekbare juridische kennisbank toe bij Informatiebronnen. De vindwijzer bevat uitsluitend officiële links naar wetgeving, het Informatiepunt Leefomgeving, het Omgevingsloket en de Rijksoverheid.

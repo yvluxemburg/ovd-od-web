@@ -15,6 +15,7 @@ const serviceNames={
   air:'Luchtmeetnet · stations en metingen',
   water:'Rijkswaterstaat · watermetingen',
   p2000:'Zwaailicht.nl · openbare P2000-meldingen',
+  'p2000-province':'Zwaailicht.nl · provinciale P2000-meldingen',
   'transit:bus':'Live OV · bussen',
   'transit:train':'Live OV · treinen',
 }
