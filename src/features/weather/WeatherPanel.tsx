@@ -54,6 +54,6 @@ export function WeatherPanel({weather,index,setIndex,refresh,loading,error,units
       <label className="field"><span>Verwachtingstijdlijn</span><input type="range" min="0" max={samples.length-1} value={index} onChange={e=>setIndex(Number(e.target.value))}/></label>
       <p className="help"><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> · CC BY 4.0 · opgehaald {dateTime(weather.received)}</p>
     </>}
-    <WeatherHistoryPanel key={position.join(',')} position={position} available={wind.available} units={units}/>
+    <WeatherHistoryPanel key={position.map(value=>value.toFixed(3)).join(',')} position={position} available={wind.available} units={units}/>
   </>
 }

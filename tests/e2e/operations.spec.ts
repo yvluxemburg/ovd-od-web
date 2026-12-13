@@ -2035,6 +2035,8 @@ test('historisch modelweer scheidt ontbrekende en toekomstige uren en exporteert
       relative_humidity_2m:time.map(()=>70),
     }}})
   })
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.09, 5.12')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
   await page.getByRole('button',{name:'Meteorologie',exact:true}).click()
   await expect(page.getByRole('link',{name:'Officiële KNMI-weerwaarschuwingen'})).toHaveAttribute('href','https://www.knmi.nl/nederland-nu/weer/waarschuwingen')
   await expect(page.getByRole('link',{name:'KNMI-neerslagradar'})).toBeVisible()
