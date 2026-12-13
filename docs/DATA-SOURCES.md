@@ -24,3 +24,13 @@ De vergelijkingskaart gebruikt uitsluitend de RGB-WMTS van PDOK. De app laadt de
 ## Hoogteprofiel
 
 Het profiel bevraagt het actuele AHN-maaiveldraster (`dtm_05m`) bij PDOK via WMS 1.3.0 `GetFeatureInfo`, JSON met `value_list` en RD New. Een openbare proef in Utrecht gaf een numerieke waarde in meter NAP en een permissieve CORS-header. Op uitdrukkelijk verzoek gaat voor ieder steekproefpunt alleen het benodigde RD-venster naar PDOK. Er gaan maximaal vier verzoeken tegelijk en 21 in totaal. De geopende app houdt het resultaat tijdelijk in het geheugen. Grafiek en CSV geven bronvermelding. De actuele dienst kan kaartbladen met verschillende inwindata en AHN-versies bevatten. [PDOK-webdienst](https://www.pdok.nl/ogc-webservices/-/article/actueel-hoogtebestand-nederland-ahn), [AHN5-hergebruik](https://www.ahn.nl/eerste-deel-van-ahn-5-is-beschikbaar), [AHN6-licentie](https://www.ahn.nl/eerste-deel-ahn-6-beschikbaar).
+
+## Bronnen voor de uitgebreide omgevingsanalyse
+
+- **Bevolking** gebruikt de CBS-vierkantstatistieken, met de bestaande RD-berekening en BAG-weging waar bruikbaar. De dekking wordt per cijfer getoond. [Databronnen bevolkingsanalyse](POPULATION-ANALYSIS-DATASOURCES.md)
+- **BAG-verblijfsobjecten** gebruikt het openbare OGC-eindpunt. De app telt unieke verblijfsobjecten in gebruik binnen het zoekgebied en splitst uit naar alle opgegeven gebruiksdoelen. Een gebruiksdoel telt per locatie eenmaal. [Kadaster BAG OGC API](https://www.kadaster.nl/zakelijk/producten/adressen-en-gebouwen/bag-ogc-api-s)
+- **Grondwaterbeschermingszones** gebruikt `w01_2_grondwater:Grondwaterbeschermingszones` via de WFS van Provincie Utrecht, met de velden `TYPE` en `WINNING`. Deze analysebron heeft provinciale dekking. De landelijke INSPIRE-laag blijft als kaartlaag beschikbaar. [Provinciale metadata met WFS](https://data.overheid.nl/dataset/82249-grondwaterbeschermingszones)
+- **Asbestdaken** gebruikt de openbare ODU-inventarisatie en de daadwerkelijk gepubliceerde waarden van `cat_dak`. Het aantal bevestigde asbestdaken is onbekend. [ODU-kaartmetadata](https://geo.odu.nl/portal/home/item.html?id=bd1f9011a1904859a7e96e21e9907801) · [IPLO](https://iplo.nl/thema/asbest/asbestdaken/kaarten-asbestverdachte-daken/)
+- **Kadastrale percelen en provinciale bodemvlakken** gebruiken de openbare WFS-versies van de bestaande kaartlagen. Een bodemkaart of loodverwachtingskaart geeft gebiedskenmerken en verwachtingen.
+
+De analyse begrenst verzoeken geografisch. Een endpoint kan een deelresultaat opleveren door een bronlimiet, pagineringslimiet of uitval tijdens een paginareeks. Kaartlagen zonder aangesloten ruimtelijke gegevensdienst staan als alleen kaartweergave bij de brondekking.

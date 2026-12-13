@@ -20,6 +20,11 @@
 .environment-count{font-variant-numeric:tabular-nums;margin:5px 0}
 .environment-details>.result-row{justify-content:flex-start}
 .environment-details>.result-row span:not(.environment-dot){flex:1}
+.environment-population .population-lead{padding:10px}
+.environment-population .population-metrics div{padding:6px 8px}
+.environment-breakdown{list-style:none;padding:0;margin:6px 0;display:grid;gap:3px}
+.environment-breakdown li{display:flex;gap:4px 10px;justify-content:space-between;align-items:baseline;flex-wrap:wrap;border-bottom:1px solid var(--border);padding:3px 0}
+.environment-breakdown li small{color:var(--sub)}
 body{margin:0}
 button,input,textarea,select{font:inherit}
 button,a.button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:7px 11px;text-decoration:none;cursor:pointer;font-weight:650;font-size:13px;line-height:1.2}

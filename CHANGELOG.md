@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.30
+
+- Omgevingsanalyse bevat automatisch bevolkingscijfers, BAG-locaties per gebruiksdoel, Utrechtse grondwaterzones en ODU-asbestcategorieën. Bronbeperkingen blijven zichtbaar.
+- Analyseer en log met één knop bij een lopend incident. De logregel verwijst naar de momentopname met uitsplitsingen, bevolkingscijfers en bronstatussen.
+
 ## 3.0.0-dev.29
 
 - Bussen en treinen hebben eigen schuifjes onder Mobiliteit. Achtergrondkaart staat bovenaan en operationele kaartprofielen staan onder Eigen kaartlaag toevoegen.
