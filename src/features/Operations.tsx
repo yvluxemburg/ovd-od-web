@@ -7,7 +7,7 @@ import type {DrawingControls} from './map/drawings'
 import {analysisLayerLimit,analysisLayers,type Analysis,type AnalysisSourceSelection,type WindSector} from './environment'
 import {describeAnalysisArea,type ResearchArea,type SearchBoundary} from './researchArea'
 import {coordinateLabel,displayDistance,downwind,toRD} from './geometry'
-import {analysisFeatures,asCsv,asJson,clickDownload,dateTime,resultRows} from './reports'
+import {analysisFeatures,asCsv,asJson,clickDownload,dateTime,environmentPrintText,printTextReport,resultRows} from './reports'
 import {isStale,type Weather} from '../services/sources'
 import {LocationContext} from './LocationContext'
 import {EnvironmentOverview} from './EnvironmentOverview'
@@ -62,6 +62,7 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
   const [mode,setMode]=useState(researchArea?'polygon':suggestion?.mode??'circle')
   const [angle,setAngle]=useState(suggestion?.angle??60)
   const [selection,setSelection]=useState<AnalysisSourceSelection>()
+  const [printError,setPrintError]=useState('')
   const available=analysisLayers(config.layers)
   const chosen=mode==='upwind'?undefined:selection
   const emptySelection=chosen&&!chosen.facilities&&!chosen.layerIds.some(id=>available.some(layer=>layer.id===id))
@@ -139,7 +140,13 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
       </section>}
       <EnvironmentOverview key={analysis.at} analysis={analysis} units={config.units} focus={focus} showArea={showArea}
         expandedMapGroups={expandedMapGroups} toggleMapGroup={toggleMapGroup}/>
-      <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage,sector:analysis.sector,population:analysis.population})}>GeoJSON</button></ActionRow>
+      <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage,sector:analysis.sector,population:analysis.population})}>GeoJSON</button>
+        <button onClick={()=>{
+          try{printTextReport('Omgevingsanalyse',environmentPrintText(analysis,config.units,incidentSnapshot?.number));setPrintError('')}
+          catch(error){setPrintError(error instanceof Error?error.message:'Het afdrukvenster is niet beschikbaar.')}
+        }}>Omgevingsanalyse afdrukken / PDF</button>
+      </ActionRow>
+      {printError&&<Notice>{printError}</Notice>}
       <details className="card"><summary>Brondekking en beperkingen</summary>
         {analysis.coverage.map((c,index)=><p key={c.layerId+'-'+index}>{c.source} <small>{c.status}</small></p>)}
         <p className="help">De status per bron laat zien waar de analyse een deelresultaat heeft, waar een bron uitviel en welke bronnen alleen een kaartbeeld bieden.</p>

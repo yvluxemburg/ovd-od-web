@@ -25,7 +25,7 @@ import {Fill,Stroke,Style,Circle as Dot,RegularShape,Text} from 'ol/style'
 import {fromLonLat,toLonLat,transformExtent} from 'ol/proj'
 import type {Config,Coordinate,Layer} from '../../config'
 import {createLayer,geojson} from './layers'
-import type {AreaGeometry} from '../researchArea'
+import {areaVertices,type AreaGeometry} from '../researchArea'
 import {ring} from '../geometry'
 import {recordSource} from '../../services/sourceStatus'
 import {surfaceWaterSource,waterinfoSource,waterworksSource,type WaterOverlay} from '../../services/waterIncident'
@@ -51,6 +51,7 @@ import {populationDisplay,type PopulationMapMode} from '../population/mapDisplay
 import type {GridCell} from '../population/profile.worker'
 import type {ScenarioChange} from '../population/scenarios'
 import {cbsSource,reportYear} from '../population/catalog'
+import {selectSpatialObjects,type SpatialObject,type SpatialSelection} from './spatialSelection'
 export type Tool=DrawTool|'edit'|'research-edit'|'elevation-line'|'population-polygon'|'population-rectangle'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number;rotation:number}; gps:(onLocated?:()=>void)=>void;
@@ -61,6 +62,7 @@ export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{pos
   readResearchEdit:()=>AreaGeometry|undefined;
   clear:()=>void; resetDrawings:()=>void; removeDrawing:()=>void; undoDrawing:()=>void; redoDrawing:()=>void;
   fitLocalFile:(extent:Extent)=>void;
+  selectObjects:(area:AreaGeometry)=>SpatialSelection; highlightObjects:(objects:SpatialObject[])=>void;
   exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
   onDrawingControls:(value:DrawingControls)=>void;
@@ -93,6 +95,7 @@ function projectResearchGeometry(area:AreaGeometry){
   return (area.type==='Polygon'?new Polygon(area.coordinates):new MultiPolygon(area.coordinates)).transform('EPSG:4326','EPSG:3857')
 }
 const localFileStyle=style('#5941ad','#5941ad30')
+const spatialSelectionStyle=style('#e86412','#e8641242')
 const researchEditStyle=[
   style('#6d41b8','#6d41b824'),
   new Style({image:new Dot({radius:5,fill:new Fill({color:'#cf346f'}),stroke:new Stroke({color:'#fff',width:2})}),
@@ -192,6 +195,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const p2000LayerSource=useRef(new VectorSource<Feature<Point>>())
   const layers=useRef(new globalThis.Map<string,{signature:string;control:AbortController;layer?:BaseLayer}>())
   const localLayers=useRef(new globalThis.Map<string,VectorLayer<VectorSource>>())
+  const spatialHighlights=useRef(vector())
   const selectedRef=useRef<Coordinate|null>(null)
   const inspector=useRef<AbortController|null>(null)
   const tapInspector=useRef<AbortController|null>(null)
@@ -453,6 +457,30 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       const selected=areasOnly?combined.filter(f=>f.get('kind')==='aandachtsgebied'):combined
       return geojson.writeFeaturesObject(selected.map(exportDrawing),{featureProjection:'EPSG:3857'})
     },
+    selectObjects(area){
+      const map=mapRef.current
+      if(!map)throw Error('Kaart niet beschikbaar.')
+      if(areaVertices(area).length>2000)throw Error('Gebruik voor objectselectie een vlak met maximaal 2.000 coördinaten.')
+      const extent=projectResearchGeometry(area).getExtent()
+      const view=map.getView()
+      const remote=values.current.config.layers.filter(spec=>spec.active&&!spec.base)
+        .map(spec=>({spec,layer:layers.current.get(spec.id)?.layer}))
+      const local=values.current.localFiles.filter(file=>file.visible)
+        .map(file=>({spec:{id:file.id,name:file.name,credit:'Lokaal kaartbestand'},layer:localLayers.current.get(file.id)}))
+      const sources=[...remote,...local].flatMap(({spec,layer})=>{
+        if(!(layer instanceof VectorLayer)||!layer.isVisible(view)||layer.getOpacity()===0)return []
+        const source=layer.getSource()
+        return source?[{spec,features:source.getFeaturesInExtent(extent)}]:[]
+      })
+      return selectSpatialObjects(area,sources)
+    },
+    highlightObjects(objects){
+      spatialHighlights.current.clear(true)
+      spatialHighlights.current.addFeatures(objects.flatMap(item=>{
+        const geometry=geojson.readGeometry(item.geometry,{featureProjection:'EPSG:3857'})
+        return geometry?[new Feature(geometry)]:[]
+      }))
+    },
     screenshot:()=>{
       if(!mapRef.current)return Promise.reject(Error('Kaart niet beschikbaar.'))
       const {baseline,layers}=values.current.config
@@ -513,6 +541,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       controls:controls({zoom:false,rotate:false,attributionOptions:{collapsible:false}}).extend([new ScaleLine()]),
       interactions:interactions({altShiftDragRotate:true,pinchRotate:true}),
       layers:[new VectorLayer({source:overlays.current,zIndex:300}),drawingLayer,new VectorLayer({source:gpsSource.current,style:gpsStyle,zIndex:320}),
+        new VectorLayer({source:spatialHighlights.current,zIndex:299,style:spatialSelectionStyle,className:'ol-layer spatial-selection-layer'}),
         new VectorLayer({source:p2000LayerSource.current,zIndex:302,className:'ol-layer p2000-layer'}),
         new VectorLayer({source:transitSource.current,style:feature=>transitStyles[(feature.get('vehicle') as Vehicle).mode],zIndex:301,minZoom:6})]})
     mapRef.current=map

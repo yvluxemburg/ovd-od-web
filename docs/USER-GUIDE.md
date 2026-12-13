@@ -12,7 +12,11 @@ Kies bovenaan de achtergrondkaart. Onder **Mobiliteit** zet je **Bussen** en **T
 
 Open **Kaarttools → Gebiedsoverlap** om twee vlakken te combineren. Kies bijvoorbeeld een aandachtsgebied, een getekend vlak of een geïmporteerde contour. **Overlap berekenen** toont de gedeelde oppervlakte. Download de uitkomst als GeoJSON of kies **Gebruik overlap als zoekgebied** bij een vastgezette incidentlocatie. Een gedeelde rand heeft geen oppervlakte. Kaartbestanden en de uitkomst blijven lokaal.
 
+Open **Kaarttools → Objecten selecteren in een gebied** voor geladen objecten in zichtbare vectorlagen en lokale kaartbestanden. Kies een vlak en selecteer de objecten. De kaart markeert de treffers; je kunt erheen zoomen of de volledige objectgeometrieën als GeoJSON bewaren. Voor een bredere bronbevraging gebruik je de Omgevingsanalyse.
+
 Zet de incidentlocatie vast en open **Omgevingsanalyse**. Kies de zoekafstand of het zoekgebied en start de analyse. Het overzicht groepeert bevolking, kwetsbare locaties, risico’s, leefomgeving, bebouwing en asbest. De BAG-telling betreft unieke locaties in gebruik. Eén locatie kan bij meerdere gebruiksdoelen voorkomen. De asbestkaart toont verdenkingen in Utrecht. **Brondekking en beperkingen** toont welke bronnen zijn bevraagd, deelresultaten gaven of alleen kaartbeeld bieden.
+
+Kies **Omgevingsanalyse afdrukken / PDF** voor een zelfstandig tekstoverzicht met de zoekgrens of -afstand, de bevolkingscijfers, uitsplitsingen en bronstatussen. Via het afdrukvenster van de browser kun je het rapport als PDF opslaan.
 
 Bij een lopend incident gebruikt **Analyseer en log bij incident** het ingestelde zoekgebied en bewaart de uitkomst direct lokaal. Een al uitgevoerde analyse kun je bewaren met **Analyse bewaren bij incident**. De logregel bevat de bevindingen. Onder **Werkruimte → Momentopnamen** staan de bevolkingscijfers, uitsplitsingen, brondekking en maximaal twaalf kaartpunten per categorie. Voor alle ontvangen objecten gebruik je de analyse-export.
 

@@ -10,6 +10,7 @@ import {populationLine,populationMetric,type EnvironmentPopulation} from './envi
 import {sampleFeatures,sampleNotice,sampleRD,sampleRows} from './incidents/incidentSamples'
 import {incidentMapFeatures} from './incidents/incidentMapObjects'
 import {populationFeatures,populationRows} from './population/report'
+import {classificationCounts,summarizeEnvironment} from './summarizeEnvironment'
 import {p2000ContextLabel,p2000LinkedAlerts,p2000Notice,p2000Services,p2000Title,type P2000Attachment} from '../services/p2000'
 export function download(name:string,data:BlobPart,type:string){
   const href=URL.createObjectURL(new Blob([data],{type}))
@@ -71,6 +72,43 @@ export const resultRows=(analysis:Analysis)=>[
   ['Type','Naam','Afstand (m)','Lengtegraad','Breedtegraad','Bron','Actualiteit','Bron-ID','Classificaties'],
   ...analysis.results.map(r=>[r.type,r.name,r.meters,...r.position,r.source,r.updated,r.reference,r.classifications?.join(' · ')]),
   [],['Dekking','Bron','Status'],...analysis.coverage.map(c=>['Bronstatus',c.source,c.status])]
+export function environmentPrintText(analysis:Analysis,units:Config['units'],incidentNumber?:string){
+  const {attention,context}=summarizeEnvironment(analysis)
+  const population=analysis.population
+  const counts=[...attention,...context].flatMap(group=>{
+    const total=group.objects.length
+    if(!total)return []
+    const breakdown=classificationCounts(group.objects).map(row=>row.label+' '+row.count)
+    const showBreakdown=breakdown.length>1||breakdown.length===1&&['bag','asbestos','groundwater','vulnerable','other'].includes(group.id)
+    return [group.label+' · '+total+(group.coverage==='partial'?' in het deelresultaat':''),
+      ...(showBreakdown?[breakdown.join(' · ')]:[])]
+  })
+  return [
+    'OMGEVINGSANALYSE',
+    incidentNumber?'Incident '+incidentNumber:'',
+    'Onderzocht op '+dateTime(analysis.at),
+    'Onderzoeksgebied '+describeAnalysisArea(analysis,units)+' · WGS84 '+coordinateLabel(analysis.center),
+    analysis.sector?'Indicatieve '+(analysis.sector.mode==='upwind'?'herkomstsector':'verspreidingssector')+' naar '+analysis.sector.direction+'°, openingshoek '+analysis.sector.angle+'°. Modeltijd '+dateTime(analysis.sector.weatherAt)+'.':'',
+    '',
+    'Bevolking',
+    populationLine(population)||'Geen bevolkingsanalyse beschikbaar.',
+    ...(population?.status==='available'?[
+      'CBS Vierkantstatistieken · peildatum 1 januari '+population.year+' · '+population.resolution+' m',
+      'Geregistreerde woonbevolking op de peildatum. Het aantal aanwezige personen is onbekend.',
+      ...population.fields.filter(field=>field.key!=='aantalInwoners').map(field=>{
+        const {label,value,coverage}=populationMetric(field)
+        return label+' · '+value+' · '+coverage+' dekking'
+      }),
+    ]:population?.status==='unavailable'?[population.message]:[]),
+    '',
+    'Bevindingen',
+    ...(counts.length?counts:['Geen treffers in de ontvangen bronselectie. Raadpleeg de brondekking.']),
+    'De Utrechtse ODU-inventarisatie toont verdenkingen. Het aantal bevestigde asbestdaken is onbekend.',
+    '',
+    'Brondekking en beperkingen',
+    ...analysis.coverage.map(source=>source.source+' · '+source.status),
+  ].join('\n')
+}
 function p2000Rows(attachment:P2000Attachment){
   return [
     ['P2000-bronstatus',p2000ContextLabel(attachment),attachment.at,attachment.cluster?.url??attachment.alert.url],

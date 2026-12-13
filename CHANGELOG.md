@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.32
+
+- Selecteer en markeer geladen kaartobjecten die een gekozen vlak raken. Exporteer de selectie als GeoJSON vanuit Kaarttools.
+- Druk een omgevingsanalyse zelfstandig af of bewaar deze via het afdrukvenster als PDF, met bevolkingsschatting, bevindingen en brondekking.
+
 ## 3.0.0-dev.31
 
 - Bereken via Kaarttools de overlap van twee kaartvlakken in RD New. Download de overlap als GeoJSON of gebruik die direct als zoekgebied.

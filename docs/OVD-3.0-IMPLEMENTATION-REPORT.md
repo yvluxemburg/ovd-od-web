@@ -26,10 +26,10 @@ De kaartengine, bronintegraties en applicatiecodebase zijn hergebruikt. De analy
 
 ## Nog te doen voor stabiel 3.0
 
-1. **GIS en locatiecontext.** Onderzoeksgrenzen kunnen rechtstreeks op de kaart worden bewerkt. Via Kaarttools is de doorsnede van twee vlakken te berekenen, te exporteren en als zoekgebied te gebruiken. Verdere ruimtelijke selectie van losse kaartobjecten buiten de analyseprocessen blijft open.
+1. **GIS en locatiecontext.** Onderzoeksgrenzen, gebiedsoverlap en ruimtelijke selectie met export van geladen vectorobjecten zijn beschikbaar. Verdere GIS-uitbreiding, waaronder GeoTIFF en bredere bronondersteuning, blijft open.
 2. **Operationele profielen en analyses.** Incidenttypen ondersteunen een eigen analysevoorstel en een gebruiker kan per omgevingsanalyse kiezen welke bronnen worden bevraagd. Verder staan uitgebreidere profielinstellingen, bredere bron- en objectdekking en verschillende bronselecties per deel binnen één samengesteld gebied open. Afzonderlijke toetsen voor grensgevallen van geometrieën en overlappende datasets.
 3. **Bronuitbreiding.** De juridische kennisbank is beschikbaar met officiële bronnen en verificatiedata. Officiële weerwaarschuwingen, radar en historische weergegevens staan open waar de toegang geschikt is. Stroomafwaartse analyse vereist verifieerbare hydrologische netwerkdata.
-4. **Incidentmanagement en uitvoer.** Voorwaarden voor bijlagen en foto's, verdere rapporttypen en formaten en overdrachtsacceptatie met gebruikers.
+4. **Incidentmanagement en uitvoer.** Een zelfstandig omgevingsrapport is afdrukbaar en via het browservenster als PDF te bewaren. Voorwaarden voor bijlagen en foto's, verdere formaten en overdrachtsacceptatie met gebruikers staan open.
 5. **Betrouwbaarheid en gebruik.** Resterende broncontrole, bijvoorbeeld inzicht in alternatieven en langdurige storingshistorie. Herhaalde prestatiemetingen en stresstests, visuele en operationele acceptatie, fysieke PWA-tests en gegevensherstel na onderbreking.
 6. **Kandidaat, vrijgave en herstel.** Volledige acceptatie van het exacte productieartifact, release-notities, proef van de productiepublicatie en -rollback, en expliciete vrijgave door de eigenaar.
 
