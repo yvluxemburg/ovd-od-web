@@ -34,3 +34,9 @@ Het profiel bevraagt het actuele AHN-maaiveldraster (`dtm_05m`) bij PDOK via WMS
 - **Kadastrale percelen en provinciale bodemvlakken** gebruiken de openbare WFS-versies van de bestaande kaartlagen. Een bodemkaart of loodverwachtingskaart geeft gebiedskenmerken en verwachtingen.
 
 De analyse begrenst verzoeken geografisch. Een endpoint kan een deelresultaat opleveren door een bronlimiet, pagineringslimiet of uitval tijdens een paginareeks. Kaartlagen zonder aangesloten ruimtelijke gegevensdienst staan als alleen kaartweergave bij de brondekking.
+
+## Historisch modelweer en KNMI
+
+Historische voltooide modeluren komen bij Open-Meteo uit `/v1/forecast` met `past_days=7`, UTC en afgeronde locatiecoördinaten. Uren met ontbrekende waarden en uren vanaf het lopende modeluur worden overgeslagen. Een browserproef bij Utrecht leverde 192 bronuren met CORS, waarvan de app maximaal 168 voltooide uren verwerkt. [Open-Meteo Forecast API](https://open-meteo.com/en/docs)
+
+De openbare KNMI-datacatalogus documenteert CAP en JSON met een API-sleutel. De Nederlandse MeteoAlarm Atom-feed antwoordde zonder CORS-header voor GitHub Pages. De app biedt daarom rechtstreekse links naar de officiële KNMI-waarschuwingen, neerslagradar en stationsmetingen. [KNMI-waarschuwingsdataset](https://dataplatform.knmi.nl/dataset/knmi-public-weather-warnings-1-0) · [MeteoAlarm-feeds](https://feeds.meteoalarm.org/)

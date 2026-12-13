@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.33
+
+- Bekijk en exporteer de laatste zeven dagen aan historische modeluren op een gekozen locatie. Open officiële waarschuwingen en de neerslagradar rechtstreeks vanuit Weer.
+
 ## 3.0.0-dev.32
 
 - Selecteer en markeer geladen kaartobjecten die een gekozen vlak raken. Exporteer de selectie als GeoJSON vanuit Kaarttools.
