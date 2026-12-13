@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.28
+
+- Pas de bestaande grens van een getekend of geïmporteerd zoekgebied rechtstreeks op de kaart aan. Annuleren bewaart het oorspronkelijke gebied en resultaat. Een opgeslagen grenswijziging vraagt om een nieuwe analyse.
+
 ## 3.0.0-dev.27
 
 - Maak vanuit een geïmporteerde GPX-, KML- of GeoJSON-route rechtstreeks een AHN-hoogteprofiel. Bij een spoor met losse delen kies je het gewenste deeltraject.

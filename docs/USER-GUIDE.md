@@ -46,6 +46,8 @@ Zet eerst de incidentlocatie vast. Open **Omgevingsanalyse** en kies bij **Analy
 
 De resultaten bevatten objecten binnen of met een overlap met het vlak. Bij wegen en vlakken loopt de afstand van de incidentlocatie tot het getoonde kaartpunt. Bekijk **Brondekking en beperkingen** voor deelresultaten en onbereikbare bronnen. Via GeoJSON of een bronmomentopname bewaar je ook de grens van het zoekgebied.
 
+Kies **Zoekgebied bewerken** bij de analysevorm voor een vlak. Bij een bestaand resultaat staat die optie onder **Nieuwe analyse instellen**. Versleep een hoekpunt of versleep een punt op een grenslijn om daar een hoekpunt toe te voegen. Kies **Zoekgebied opslaan** of **Bewerken annuleren**. Een gewijzigde grens vereist een nieuwe analyse. De incidentlocatie, het oorspronkelijke kaartbestand en eerdere bronmomentopnamen behouden hun eigen gegevens.
+
 ### Bronstatus raadplegen
 
 Open **Bronnen → Bronstatus in deze sessie**. Open **Kaartlagen** of **Omgevingsanalyse** om de gevolgde opvragen per bron te bekijken. Bij een mislukte opvraag staat, indien bekend, wanneer de bron eerder een bruikbaar antwoord gaf. Bij weer en wind staat ook het modeltijdstip. Tijdens uitval van je internetverbinding blijft het overzicht vanuit dezelfde sessie leesbaar.

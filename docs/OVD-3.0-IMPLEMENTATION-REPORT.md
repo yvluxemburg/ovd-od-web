@@ -26,7 +26,7 @@ De kaartengine, bronintegraties en applicatiecodebase zijn hergebruikt. De analy
 
 ## Nog te doen voor stabiel 3.0
 
-1. **GIS en locatiecontext.** Bewerken van onderzoeksgrenzen valt vooralsnog onder opnieuw tekenen. Kaartobjecten uit de ingebouwde publieke lagen kunnen bij een testincident worden bewaard.
+1. **GIS en locatiecontext.** Onderzoeksgrenzen kunnen rechtstreeks op de kaart worden bewerkt. Verder open zijn onder meer gecontroleerde ruimtelijke selectie en intersecties buiten de bestaande analyseprocessen.
 2. **Operationele profielen en analyses.** Incidenttypen ondersteunen een eigen analysevoorstel en een gebruiker kan per omgevingsanalyse kiezen welke bronnen worden bevraagd. Verder staan uitgebreidere profielinstellingen, bredere bron- en objectdekking en verschillende bronselecties per deel binnen één samengesteld gebied open. Afzonderlijke toetsen voor grensgevallen van geometrieën en overlappende datasets.
 3. **Bronuitbreiding.** De juridische kennisbank is beschikbaar met officiële bronnen en verificatiedata. Officiële weerwaarschuwingen, radar en historische weergegevens staan open waar de toegang geschikt is. Stroomafwaartse analyse vereist verifieerbare hydrologische netwerkdata.
 4. **Incidentmanagement en uitvoer.** Voorwaarden voor bijlagen en foto's, verdere rapporttypen en formaten en overdrachtsacceptatie met gebruikers.
