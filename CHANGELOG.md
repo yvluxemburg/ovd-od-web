@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.29
+
+- Bussen en treinen hebben eigen schuifjes onder Mobiliteit. Achtergrondkaart staat bovenaan en operationele kaartprofielen staan onder Eigen kaartlaag toevoegen.
+
 ## 3.0.0-dev.28
 
 - Pas de bestaande grens van een getekend of geïmporteerd zoekgebied rechtstreeks op de kaart aan. Annuleren bewaart het oorspronkelijke gebied en resultaat. Een opgeslagen grenswijziging vraagt om een nieuwe analyse.

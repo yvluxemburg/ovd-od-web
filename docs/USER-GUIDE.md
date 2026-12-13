@@ -4,6 +4,10 @@ Gebruik de [bestaande kaart- en incidenthandleiding](gebruik.md) voor GPS, zoeke
 
 **DEVELOPMENT** in de kop toont welke proefbuild je gebruikt. Exporteer onder **Beheer → Lokale back-up** desgewenst instellingen en testregistraties. Open de doelomgeving, kies het bestand, controleer de telling en klik **Back-up toepassen**. Vink de optie voor instellingen alleen aan als je de doelconfiguratie bewust wilt vervangen.
 
+## Kaartlagen
+
+Kies bovenaan de achtergrondkaart. Onder **Mobiliteit** zet je **Bussen** en **Treinen** afzonderlijk aan. Daar vind je ook de uitklapbare instellingen en bronnen van de OV-datadienst. **Operationele kaartprofielen** staat onderaan, direct onder **Eigen kaartlaag toevoegen**.
+
 ## Incidentwerkruimte
 
 Open een incident en kies **Werkruimte**. Leg onder **Acties** een actie vast met een verantwoordelijke organisatie of functie, prioriteit en eventueel een deadline. Aanmaken, wijzigen, afronden en heropenen worden gekoppeld aan het bestaande logboek. Het actie-CSV bevat ook afgeronde acties.

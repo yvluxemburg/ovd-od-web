@@ -5,10 +5,11 @@ import {query} from '../../services/network'
 import {asbestosLayerId,asbestosService,roofCategories} from '../../services/asbestos'
 import {ActionRow,Empty,Field,Notice} from '../../components/common'
 import {informationLayerLimit,type MapProfileRestore} from './mapProfiles'
+import {hasTransitLayers,TransitLayers,type useTransit} from '../transit'
 import {populationLegend} from '../population/catalog'
-type Props={config:Config;update:(config:Config)=>void;health:Record<string,string>;offline:boolean;
+type Props={config:Config;update:(config:Config)=>void;health:Record<string,string>;offline:boolean;transit:ReturnType<typeof useTransit>;
   profileRestore?:MapProfileRestore;activate:(profile:Profile)=>void;finish:(restore:boolean)=>void}
-export function LayerPanel({config,update,health,offline,profileRestore,activate,finish}:Props){
+export function LayerPanel({config,update,health,offline,transit,profileRestore,activate,finish}:Props){
   const [filter,setFilter]=useState('')
   const [favorites,setFavorites]=useState(false)
   const [selected,setSelected]=useState('')
@@ -30,54 +31,31 @@ export function LayerPanel({config,update,health,offline,profileRestore,activate
     ;[list[i],list[j]]=[list[j],list[i]]
     update({...config,layers:list})
   }
-  const visible=layers.filter(l=>!l.base&&(!favorites||l.favorite)&&[l.name,l.category,l.credit].join(' ').toLowerCase().includes(filter.toLowerCase()))
+  const search=filter.trim().toLowerCase()
+  const showTransit=!favorites&&hasTransitLayers(search)
+  const visible=layers.filter(l=>!l.base&&(!favorites||l.favorite)&&[l.name,l.category,l.credit].join(' ').toLowerCase().includes(search))
+  const categories=new Set(visible.map(l=>l.category))
+  if(showTransit)categories.add('Mobiliteit')
   const active=layers.filter(l=>!l.base&&l.active).length
   const base=layers.find(l=>l.id===config.baseline)
   const saved=config.mapProfiles??[]
   const profile=[...operationalProfiles,...saved].find(item=>item.id===profileId)
   return <>
-    <section className="card form-stack">
-      <h3>Operationele kaartprofielen</h3>
-      <Field label="Kaartprofiel"><select aria-label="Kaartprofiel" value={profileId} onChange={e=>setProfileId(e.target.value)}>
-        <option value="">Kies een profiel</option>
-        {[...operationalProfiles,...saved].map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-      </select></Field>
-      {profile&&<p className="help">{profile.layers.map(id=>layers.find(layer=>layer.id===id)?.name).filter(Boolean).join(' · ')||'Geen beschikbare lagen in dit profiel.'}</p>}
-      <ActionRow><button disabled={!profile} onClick={()=>{if(profile)activate(profile)}}>Activeer profiel</button>
-      {saved.some(p=>p.id===profileId)&&<button onClick={()=>{update({...config,mapProfiles:saved.filter(p=>p.id!==profileId)});setProfileId('')}}>Eigen profiel verwijderen</button>}</ActionRow>
-      {profileRestore&&<div className="form-stack">
-        <p className="help">Laatst toegepast profiel · {profileRestore.name}. Herstel de achtergrondkaart, laagvolgorde, zichtbaarheid en dekking van vóór het eerste profiel.</p>
-        <ActionRow>
-          <button onClick={()=>finish(true)}><Undo2 size={16}/> Vorige kaartinstellingen herstellen</button>
-          <button onClick={()=>finish(false)}>Huidige kaartinstellingen behouden</button>
-        </ActionRow>
-      </div>}
-      <form className="form-stack" onSubmit={e=>{
-        e.preventDefault()
-        const name=profileName.trim()
-        if(!name||!active||saved.length>=50)return
-        const id=crypto.randomUUID()
-        update({...config,mapProfiles:[...saved,{id,name,steps:[],layers:layers.filter(l=>!l.base&&l.active).slice(0,informationLayerLimit).map(l=>l.id)}]})
-        setProfileName('');setProfileId(id)
-      }}>
-        <Field label="Naam eigen kaartprofiel"><input maxLength={100} value={profileName} onChange={e=>setProfileName(e.target.value)}/></Field>
-        <button disabled={!profileName.trim()||!active||saved.length>=50}>Bewaar actieve lagen als profiel</button>
-      </form>
-    </section>
     <section className="card"><div className="card-heading"><Layers3 size={17}/><h3>Achtergrondkaart</h3></div>
       <select aria-label="Achtergrondkaart" value={config.baseline} onChange={e=>update({...config,baseline:e.target.value})}>
         {layers.filter(l=>l.base).map(l=><option key={l.id} value={l.id}>{l.name}</option>)}
       </select>
       <p className="help">{base?.credit} · {offline?'offline':health[config.baseline]??'Wordt geladen'}</p>
     </section>
-    <div className="section-line"><h3>Informatielagen</h3><span>{active} actief</span></div>
+    <div className="section-line"><h3>Informatielagen</h3><span>{active+Number(transit.active.bus)+Number(transit.active.train)} actief</span></div>
     <div className="layer-filters">
       <label className="inline-input"><Search size={16}/><input aria-label="Zoek kaartlaag" placeholder="Zoek kaartlaag" value={filter} onChange={e=>setFilter(e.target.value)}/></label>
       <button aria-pressed={favorites} aria-label="Alleen favorieten" className={favorites?'is-active':''} onClick={()=>setFavorites(!favorites)}><Star size={16}/></button>
     </div>
-    {visible.length===0&&<Empty>Geen kaartlagen gevonden.</Empty>}
-    {Array.from(new Set(visible.map(l=>l.category))).map(category=><section className="layer-group" key={category}>
+    {!categories.size&&<Empty>Geen kaartlagen gevonden.</Empty>}
+    {Array.from(categories).map(category=><section className="layer-group" key={category}>
       <h4>{category||'Algemeen'}</h4>
+      {category==='Mobiliteit'&&showTransit&&<TransitLayers transit={transit} offline={offline} filter={search}/>}
       {visible.filter(l=>l.category===category).map(l=><div key={l.id} className={'layer-row'+(l.active?' enabled':'')}>
         <div className="layer-line">
           <button role="switch" aria-checked={l.active} aria-label={l.name} className="switch" disabled={!l.active&&active>=informationLayerLimit} onClick={()=>alter(l.id,{active:!l.active})}><i/></button>
@@ -128,5 +106,33 @@ export function LayerPanel({config,update,health,offline,profileRestore,activate
       <Field label="Analysetype (optioneel voor GeoJSON, WFS en OGC API)"><input name="analysisType" maxLength={150}/></Field>
       {error&&<Notice>{error}</Notice>}<button className="primary">Kaartlaag toevoegen</button>
     </form>}
+    <section className="card form-stack">
+      <h3>Operationele kaartprofielen</h3>
+      <Field label="Kaartprofiel"><select aria-label="Kaartprofiel" value={profileId} onChange={e=>setProfileId(e.target.value)}>
+        <option value="">Kies een profiel</option>
+        {[...operationalProfiles,...saved].map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+      </select></Field>
+      {profile&&<p className="help">{profile.layers.map(id=>layers.find(layer=>layer.id===id)?.name).filter(Boolean).join(' · ')||'Geen beschikbare lagen in dit profiel.'}</p>}
+      <ActionRow><button disabled={!profile} onClick={()=>{if(profile)activate(profile)}}>Activeer profiel</button>
+      {saved.some(p=>p.id===profileId)&&<button onClick={()=>{update({...config,mapProfiles:saved.filter(p=>p.id!==profileId)});setProfileId('')}}>Eigen profiel verwijderen</button>}</ActionRow>
+      {profileRestore&&<div className="form-stack">
+        <p className="help">Laatst toegepast profiel · {profileRestore.name}. Herstel de achtergrondkaart, laagvolgorde, zichtbaarheid en dekking van vóór het eerste profiel.</p>
+        <ActionRow>
+          <button onClick={()=>finish(true)}><Undo2 size={16}/> Vorige kaartinstellingen herstellen</button>
+          <button onClick={()=>finish(false)}>Huidige kaartinstellingen behouden</button>
+        </ActionRow>
+      </div>}
+      <form className="form-stack" onSubmit={e=>{
+        e.preventDefault()
+        const name=profileName.trim()
+        if(!name||!active||saved.length>=50)return
+        const id=crypto.randomUUID()
+        update({...config,mapProfiles:[...saved,{id,name,steps:[],layers:layers.filter(l=>!l.base&&l.active).slice(0,informationLayerLimit).map(l=>l.id)}]})
+        setProfileName('');setProfileId(id)
+      }}>
+        <Field label="Naam eigen kaartprofiel"><input maxLength={100} value={profileName} onChange={e=>setProfileName(e.target.value)}/></Field>
+        <button disabled={!profileName.trim()||!active||saved.length>=50}>Bewaar actieve lagen als profiel</button>
+      </form>
+    </section>
   </>
 }

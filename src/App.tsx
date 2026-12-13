@@ -44,7 +44,7 @@ import {GripPushPanel} from './features/GripPushPanel'
 import {fetchP2000Alert,fetchP2000Attachment,mergeP2000,p2000Notice,p2000ProvinceTarget,p2000Refresh,recentP2000,type P2000Alert,type P2000Province,type P2000Service} from './services/p2000'
 import {forgetPushToken,unregisterPush} from './services/push'
 import type {WaterOverlay} from './services/waterIncident'
-import {TransitPanel,useTransit} from './features/transit'
+import {useTransit} from './features/transit'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
 import {analyze,type Analysis,type AnalysisSourceSelection,type WindSector} from './features/environment'
 import {analysisBoundary,analysisOutline,areaVertices,boundaryGeometry,polygonGeometry,readSearchBoundary,type AreaGeometry,type ResearchArea,type SearchBoundary} from './features/researchArea'
@@ -678,12 +678,11 @@ export default function App(){
           <button className="plain icon-btn close-panel" aria-label="Paneel sluiten" onClick={()=>setOpen(false)}><X size={21}/></button>
         </div>
         <div className="panel-body" key={tab}>
-          {tab==='layers'&&<><TransitPanel transit={transit} offline={offline}/>
-            <LayerPanel config={cfg} update={update} health={health} offline={offline} profileRestore={data.mapProfileRestore}
+          {tab==='layers'&&<LayerPanel transit={transit} config={cfg} update={update} health={health} offline={offline} profileRestore={data.mapProfileRestore}
               activate={profile=>setData(prev=>activateMapProfile(prev,profile,'replace'))} finish={restore=>{
                 setData(prev=>finishMapProfile(prev,restore))
                 setStatus(restore?'Vorige kaartinstellingen hersteld':'Huidige kaartinstellingen behouden')
-              }}/></>}
+              }}/>}
           {tab==='tools'&&<ToolsPanel location={selected} address={address} tool={tool} setTool={drawing} measurement={measurement}
             drawingControls={drawingControls} onDrawingChange={message=>{setMeasurement('');setStatus(message)}}
             map={mapApi} status={setStatus} areas={areas} openAreas={()=>openTab('areas')}>
