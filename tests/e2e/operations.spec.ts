@@ -921,6 +921,42 @@ test('getekend zoekgebied selecteert binnen de grens en bewaart de grens in een 
   expect(snapshot.features.find((feature:{properties:{kind:string}})=>feature.properties.kind==='Onderzoeksgebied').geometry).toEqual(area.geometry)
   await expect(page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})).toHaveAttribute('title',/52\.09000, 5\.12000/)
 })
+test('geïmporteerde vlakken leveren een exporteerbare overlap en een nieuw zoekgebied',async({page})=>{
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.092, 5.121')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
+  await page.getByRole('button',{name:'Kaarttools',exact:true}).click()
+  const files=page.locator('details.local-map-files')
+  await files.locator('summary').click()
+  const rect=(west:number,south:number,east:number,north:number)=>[[west,south],[east,south],[east,north],[west,north],[west,south]]
+  const items={type:'FeatureCollection',features:[
+    {type:'Feature',properties:{name:'Oefencontour A'},geometry:{type:'Polygon',coordinates:[
+      rect(5.120,52.090,5.127,52.097),rect(5.123,52.092,5.124,52.093)]}},
+    {type:'Feature',properties:{name:'Oefencontour B'},geometry:{type:'Polygon',coordinates:[rect(5.122,52.091,5.129,52.099)]}},
+  ]}
+  await files.getByLabel('Kies GeoJSON, KML of GPX').evaluate((element,content)=>{
+    const input=element as HTMLInputElement
+    const transfer=new DataTransfer()
+    transfer.items.add(new File([content],'Oefening.geojson',{type:'application/json'}))
+    input.files=transfer.files
+    input.dispatchEvent(new Event('change',{bubbles:true}))
+  },JSON.stringify(items))
+  await page.getByText('Gebiedsoverlap',{exact:true}).click()
+  await page.getByLabel('Eerste gebied').selectOption({label:'Oefening.geojson · Oefencontour A'})
+  await page.getByLabel('Tweede gebied').selectOption({label:'Oefening.geojson · Oefencontour A'})
+  await expect(page.getByRole('button',{name:'Overlap berekenen'})).toBeDisabled()
+  await page.getByLabel('Tweede gebied').selectOption({label:'Oefening.geojson · Oefencontour B'})
+  await page.getByRole('button',{name:'Overlap berekenen'}).click()
+  const download=page.waitForEvent('download')
+  await page.getByRole('button',{name:'Overlap als GeoJSON'}).click()
+  const exported=JSON.parse(await downloadedText(await download))
+  expect(exported.features[0].geometry.coordinates[0]).toHaveLength(2)
+  expect(exported.features[0].properties.oppervlakte_m2).toBeGreaterThan(1)
+  await page.getByRole('button',{name:'Gebruik overlap als zoekgebied'}).click()
+  await expect(page.getByRole('combobox',{name:'Analysevorm'})).toHaveValue('polygon')
+  await expect(page.getByText(/^Overlap · Oefening.geojson · Oefencontour A en /)).toBeVisible()
+  await expect(page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})).toHaveAttribute('title',/52\.09200, 5\.12100/)
+})
 test('een bestaand cirkelgebied is vanuit Gebieden als zoekgebied beschikbaar',async({page})=>{
   await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.09, 5.12')
   await page.getByRole('button',{name:'Zoeken',exact:true}).click()

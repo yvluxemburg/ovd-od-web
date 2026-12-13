@@ -19,7 +19,7 @@ import {elevationUrl,readElevation,sampleElevationLine} from '../src/features/ma
 import {fileElevationRoutes} from '../src/features/map/fileElevationRoutes'
 import {fieldKeys,readPublished} from '../src/features/population/catalog'
 import {indexHomes,overlapWithCell,projectPopulationArea,summarizePopulation} from '../src/features/population/calculate'
-import {compareAreas} from '../src/features/population/scenarios'
+import {compareAreas,intersectAreas} from '../src/features/population/scenarios'
 import {gridBounds,revCategory,type Cell} from '../src/features/population/sources'
 import type {Coordinate} from '../src/config'
 import type {AreaGeometry} from '../src/features/researchArea'
@@ -82,6 +82,15 @@ describe('bevolkingsanalyse met CBS-vierkanten',()=>{
     const zone=summarizePopulation('Zone',outer,inner,100,'area',{items:[cell],state:'complete'},new Map(),{state:'skipped',items:[]})
     expect(zone.fields.aantalInwoners.estimate).toBeCloseTo(66.4,2)
     expect(zone.area).toBeCloseTo(8300,1)
+  })
+  it('geeft een overlap met een gat en telt een gedeelde rand niet als oppervlak',()=>{
+    const first=projectPopulationArea(area([rect(0,0,100,100),rect(35,35,65,65)]))
+    const second=projectPopulationArea(area([rect(25,0,125,100)]))
+    const overlap=intersectAreas(first,second)
+    expect(overlap.area).toBeCloseTo(6600,1)
+    expect(overlap.geometry.coordinates).toHaveLength(1)
+    expect(overlap.geometry.coordinates[0]).toHaveLength(2)
+    expect(intersectAreas(first,projectPopulationArea(area([rect(100,0,120,100)]))).area).toBeLessThan(.01)
   })
 })
 

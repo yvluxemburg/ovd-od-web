@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.31
+
+- Bereken via Kaarttools de overlap van twee kaartvlakken in RD New. Download de overlap als GeoJSON of gebruik die direct als zoekgebied.
+
 ## 3.0.0-dev.30
 
 - Omgevingsanalyse bevat automatisch bevolkingscijfers, BAG-locaties per gebruiksdoel, Utrechtse grondwaterzones en ODU-asbestcategorieën. Bronbeperkingen blijven zichtbaar.

@@ -68,6 +68,7 @@ type Tab=typeof nav[number][0]|'legal'|'aerial'|'elevation'|'population'
 const initial:LocalData={config:defaults,incidents:[],complaints:[]}
 const LegalKnowledgePanel=lazy(()=>import('./features/legal/LegalKnowledgePanel'))
 const PopulationPanel=lazy(()=>import('./features/population/PopulationPanel').then(module=>({default:module.PopulationPanel})))
+const AreaOverlapPanel=lazy(()=>import('./features/map/AreaOverlapPanel').then(module=>({default:module.AreaOverlapPanel})))
 const equal=(a:Coordinate|null|undefined,b:Coordinate|null|undefined)=>!!a&&!!b&&a[0]===b[0]&&a[1]===b[1]
 export default function App(){
   const [data,setData]=useState(initial)
@@ -375,11 +376,11 @@ export default function App(){
     catch(e){if(!request.signal.aborted)setAnalysisError(message(e))}
     finally{if(!request.signal.aborted)setAnalysisBusy(false)}
   }
-  const setResearchOutline=(outline:SearchBoundary,label?:string)=>{
+  const setResearchOutline=(outline:SearchBoundary,label?:string,source?:ResearchArea['source'])=>{
     if(!incidentPosition)throw Error('Zet eerst de incidentlocatie vast op de kaart.')
     const area=readSearchBoundary(outline,incidentPosition)
     analysisJob.current?.abort()
-    setAnalysisBusy(false);setAnalysisError('');setAnalysis(null);setResearchArea(label?{...area,label}:area)
+    setAnalysisBusy(false);setAnalysisError('');setAnalysis(null);setResearchArea({...area,label,source})
     openTab('environment')
   }
   const chooseResearchArea=(outline:Coordinate[])=>{
@@ -396,7 +397,7 @@ export default function App(){
     const outline=mapApi?.readResearchEdit()
     if(!outline){openTab('environment');return}
     try{
-      setResearchOutline(outline,researchArea?.label)
+      setResearchOutline(outline,researchArea?.label,researchArea?.source)
       setStatus('Zoekgebied aangepast. Voer de analyse opnieuw uit.')
     }catch(error){setStatus(message(error))}
   }
@@ -697,6 +698,17 @@ export default function App(){
             <button className="outline-wide" onClick={()=>openTab('aerial')}>Luchtfoto’s vergelijken</button>
             <button className="outline-wide" onClick={()=>openTab('elevation')}>Hoogteprofiel</button>
             <button className="outline-wide" onClick={()=>openPopulation()}>Bevolkingsanalyse</button>
+            <Suspense fallback={null}><AreaOverlapPanel choices={[
+              ...populationChoices.filter(area=>!area.id.startsWith('drawn-effect-')),
+              ...(incidentAnalysis&&!incidentAnalysis.sector&&!researchArea?[{
+                id:'analysis-circle',name:'Cirkel uit omgevingsanalyse',geometry:analysisBoundary(incidentAnalysis.center,incidentAnalysis.radius),
+              }]:[]),
+            ]} readDrawings={()=>{
+              const sketches=mapApi?.exportFeatures() as GeoJSONFeatureCollection|undefined
+              return sketches?fileSearchAreas(sketches).areas
+                .filter(item=>!sketches.features[item.index]?.properties?.radius)
+                .map(item=>({id:'kaarttekening-'+item.index,name:'Getekend vlak '+(item.index+1),geometry:item.shape})):[]
+            }} location={incidentPosition} useArea={(area,label)=>setResearchOutline(area,label,'overlap')}/></Suspense>
             <LocalMapFilesPanel files={localFiles} add={file=>{
               setLocalFiles(previous=>[...previous,file]);setTool(null);setPlacingIncident(false);mapApi?.fitLocalFile(file.extent)
             }} toggle={id=>setLocalFiles(previous=>previous.map(file=>file.id===id?{...file,visible:!file.visible}:file))}
