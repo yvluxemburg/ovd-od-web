@@ -77,21 +77,40 @@ function poll(url:string,mode:Mode,active:boolean,offline:boolean,update:(value:
   return ()=>{controller.abort();clearTimeout(timer)}
 }
 
-export function TransitPanel({transit,offline}:{transit:ReturnType<typeof useTransit>;offline:boolean}){
+export function TransitLayers({transit,offline,filter}:{transit:ReturnType<typeof useTransit>;offline:boolean;filter:string}){
   const [draft,setDraft]=useState(transit.base)
-  return <section className="card form-stack">
-    <h3>Live openbaar vervoer</h3>
-    <form className="form-stack" onSubmit={event=>{event.preventDefault();transit.setBase(draft.trim())}}>
-      <label className="field"><span>Adres van de OV-datadienst</span><input type="url" value={draft} onChange={event=>setDraft(event.target.value)} placeholder="https://…" /></label>
-      <button>Datadienst instellen</button>
-    </form>
-    {!transit.configured&&<p className="help">Sluit een OV-datadienst aan om voertuigposities op deze kaart te tonen.</p>}
-    {modes.map(mode=><div key={mode}>
-      <label><input type="checkbox" checked={transit.active[mode]} disabled={!transit.configured} onChange={()=>transit.toggle(mode)}/> {labels[mode]} <span className="help">({mode==='bus'?'B · NDOV/OVapi':'T · NDOV/NS'})</span></label>
-      {transit.active[mode]&&<p className="help" role="status">{offline?'Offline':transit[mode].status}</p>}
+  const visible=modes.filter(mode=>transitLayerMatches(mode,filter))
+  if(!visible.length)return null
+  return <>
+    {visible.map(mode=><div key={mode} className={'layer-row'+(transit.active[mode]?' enabled':'')}>
+      <div className="layer-line">
+        <button type="button" role="switch" aria-checked={transit.active[mode]} aria-label={labels[mode]} className="switch"
+          disabled={!transit.configured} onClick={()=>transit.toggle(mode)}><i/></button>
+        <div className="transit-layer-label">{labels[mode]}
+          {transit.active[mode]&&<small role="status">{offline?'Offline':transit[mode].status}</small>}
+        </div>
+      </div>
     </div>)}
-    {(transit.active.bus||transit.active.train)&&<p className="help">De kaart controleert elke 5 seconden op nieuwe posities. Tik op een voertuig voor ritinformatie.</p>}
-    <a href="https://mapgear.nl/en/mapservices/tools/ov-live-kaart" target="_blank" rel="noreferrer">Open externe buskaart</a>
-    <a href="https://mapgear.nl/mapservices/tools/live-treinen" target="_blank" rel="noreferrer">Open externe treinkaart</a>
-  </section>
+    <details className="transit-settings">
+      <summary>OV-datadienst en bronnen</summary>
+      <form className="form-stack" onSubmit={event=>{event.preventDefault();transit.setBase(draft.trim())}}>
+        <label className="field"><span>Adres van de OV-datadienst</span><input type="url" value={draft} onChange={event=>setDraft(event.target.value)} placeholder="https://…" /></label>
+        <button>Datadienst instellen</button>
+      </form>
+      {!transit.configured&&<p className="help">Stel een OV-datadienst in om de schuifjes te gebruiken.</p>}
+      <p className="help">Bussen · NDOV/OVapi. Treinen · NDOV/NS. De kaart controleert elke 5 seconden op nieuwe posities. Tik op een voertuig voor ritinformatie.</p>
+      <div className="form-stack">
+        <a href="https://mapgear.nl/en/mapservices/tools/ov-live-kaart" target="_blank" rel="noreferrer">Open externe buskaart</a>
+        <a href="https://mapgear.nl/mapservices/tools/live-treinen" target="_blank" rel="noreferrer">Open externe treinkaart</a>
+      </div>
+    </details>
+  </>
+}
+
+function transitLayerMatches(mode:Mode,filter:string){
+  return `${labels[mode]} Mobiliteit Live openbaar vervoer NDOV ${mode==='bus'?'OVapi':'NS'}`.toLowerCase().includes(filter)
+}
+
+export function hasTransitLayers(filter:string){
+  return modes.some(mode=>transitLayerMatches(mode,filter))
 }
