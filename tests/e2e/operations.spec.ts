@@ -673,8 +673,8 @@ test('een kaarttekening is verplaatsbaar en herstelbaar met behoud van de incide
   expect(await exportMap()).toEqual(shifted)
   await expect.poll(async()=> (await localData(page))?.mapIncident).toMatchObject({location:[5.121,52.092]})
 })
-test('geïmporteerd zoekgebied bepaalt de resultaten en exportgrens rond de vaste incidentlocatie',async({page})=>{
-  test.setTimeout(60_000)
+test('geïmporteerd zoekgebied bepaalt de resultaten en exportgrens rond de vaste incidentlocatie',async({page},testInfo)=>{
+  test.setTimeout(90_000)
   const config={...defaults,layers:defaults.layers.map(layer=>({...layer,active:false,
     analysisType:layer.id==='vulnerable'?layer.analysisType:undefined,
   }))}
@@ -729,6 +729,62 @@ test('geïmporteerd zoekgebied bepaalt de resultaten en exportgrens rond de vast
   expect(names).not.toContain('Oefenpunt in gat')
   expect(names).not.toContain('Oefenpunt buiten begrenzing')
   expect(names).toContain('Oefenpunt in tweede deel')
+  const startEditing=async()=>{
+    await page.getByText('Nieuwe analyse instellen',{exact:true}).click()
+    await page.getByRole('button',{name:'Zoekgebied bewerken',exact:true}).click()
+    await expect(page.getByRole('button',{name:'Zoekgebied opslaan'})).toBeVisible()
+  }
+  const moveCorner=async()=>{
+    const canvas=page.locator('.research-edit-layer canvas')
+    await expect.poll(()=>canvas.evaluate(node=>{
+      const screen=node as HTMLCanvasElement
+      const pixels=screen.getContext('2d')?.getImageData(0,0,screen.width,screen.height).data
+      return !!pixels?.some((value,i)=>i%4===0&&value===207&&pixels[i+1]===52&&pixels[i+2]===111&&pixels[i+3]===255)
+    })).toBe(true)
+    const corner=await canvas.evaluate(node=>{
+      const screen=node as HTMLCanvasElement
+      const ctx=screen.getContext('2d')!
+      const {data}=ctx.getImageData(0,0,screen.width,screen.height)
+      const index=data.findIndex((value,i)=>i%4===0&&value===207&&data[i+1]===52&&data[i+2]===111&&data[i+3]===255)/4
+      if(index<0)throw Error('Hoekpunten ontbreken.')
+      const point=new DOMMatrix(screen.style.transform).transformPoint(new DOMPoint(index%screen.width,Math.floor(index/screen.width)+3))
+      const frame=screen.closest('.ol-viewport')!.getBoundingClientRect()
+      return {x:point.x+frame.left,y:point.y+frame.top}
+    })
+    if(testInfo.project.use.hasTouch){
+      const cdp=await page.context().newCDPSession(page)
+      try{
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[corner]})
+        for(const offset of [7,14,21])await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:corner.x+offset,y:corner.y+offset}]})
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+      }finally{await cdp.detach()}
+    }else{
+      await page.mouse.move(corner.x,corner.y)
+      await page.mouse.down()
+      await page.mouse.move(corner.x+21,corner.y+21,{steps:5})
+      await page.mouse.up()
+    }
+  }
+  const beforeEdit=queries
+  await startEditing()
+  await moveCorner()
+  await page.getByRole('button',{name:'Bewerken annuleren'}).click()
+  await expect(page.getByText('Oefenpunt binnen begrenzing',{exact:true})).toBeVisible()
+  expect(queries).toBe(beforeEdit)
+  await startEditing()
+  await moveCorner()
+  await page.getByRole('button',{name:'Zoekgebied opslaan'}).click()
+  await expect(page.getByRole('status')).toContainText('Zoekgebied aangepast')
+  await expect(page.getByRole('button',{name:'GeoJSON',exact:true})).toHaveCount(0)
+  expect(queries).toBe(beforeEdit)
+  await page.getByRole('button',{name:'Omgeving analyseren',exact:true}).click()
+  const updatedEvent=page.waitForEvent('download')
+  await page.getByRole('button',{name:'GeoJSON',exact:true}).click()
+  const updated=JSON.parse(await downloadedText(await updatedEvent)).features[0].geometry
+  const round=(value:number[][][][])=>value.map(poly=>poly.map(line=>line.map(point=>point.map(number=>Number(number.toFixed(7))))))
+  expect(updated.type).toBe('MultiPolygon')
+  expect(round(updated.coordinates)).not.toEqual(geometry.coordinates)
+  expect(round(updated.coordinates)[0][1]).toEqual(hole)
   await expect(page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})).toHaveAttribute('title',/52\.09200, 5\.12100/)
 })
 test('getekend zoekgebied selecteert binnen de grens en bewaart de grens in een bronmomentopname',async({page},testInfo)=>{

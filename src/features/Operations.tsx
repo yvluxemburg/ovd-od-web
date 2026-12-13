@@ -50,10 +50,10 @@ export function ToolsPanel({location,address,tool,setTool,measurement,drawingCon
     <button className="outline-wide" onClick={openAreas}>Indicatieve aandachtsgebieden ({areas.length})</button>
   </>
 }
-export function AnalysisPanel({location,address,config,analysis,busy,error,run,cancel,focus,showArea,expandedMapGroups,toggleMapGroup,weather,refreshWeather,weatherLoading,weatherError,researchArea,drawResearchArea,incidentSnapshot,suggestion}:{location:Coordinate|null;address:string;config:Config;analysis:Analysis|null;
+export function AnalysisPanel({location,address,config,analysis,busy,error,run,cancel,focus,showArea,expandedMapGroups,toggleMapGroup,weather,refreshWeather,weatherLoading,weatherError,researchArea,drawResearchArea,editResearchArea,incidentSnapshot,suggestion}:{location:Coordinate|null;address:string;config:Config;analysis:Analysis|null;
   busy:boolean;error:string;run:(m:number,sector?:WindSector,polygon?:SearchBoundary,selection?:AnalysisSourceSelection)=>void;cancel:()=>void;focus:(item:EnvironmentMarker)=>void;
   showArea:()=>void;expandedMapGroups:EnvironmentGroupId[];toggleMapGroup:(id:EnvironmentGroupId)=>void;
-  researchArea:ResearchArea|null;drawResearchArea:()=>void;
+  researchArea:ResearchArea|null;drawResearchArea:()=>void;editResearchArea:()=>void;
   suggestion?:ProfileAnalysis;
   incidentSnapshot?:{number:string;saved:boolean;full:boolean;writable:boolean;save:()=>void};
   weather:Weather|null;refreshWeather:()=>void;weatherLoading:boolean;weatherError:string}){
@@ -89,6 +89,7 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
         <p className="help">{researchArea?describeAnalysisArea({radius:researchArea.radius,polygon:researchArea.outline},config.units):
           'Teken een zoekgebied binnen 20 km van de incidentlocatie. Tik achtereenvolgens op de hoekpunten en dubbeltik om af te ronden.'}</p>
         <button type="button" disabled={busy} onClick={drawResearchArea}>{researchArea?'Teken een ander zoekgebied':'Teken zoekgebied op kaart'}</button>
+        {researchArea&&<button type="button" disabled={busy} onClick={editResearchArea}>Zoekgebied bewerken</button>}
       </>}
       {usesWind&&<>
         <Notice>Indicatieve selectie voor eerste beeldvorming. Geen gevalideerde verspreidingsberekening of vaststelling van de emissiebron. De herkomstsector zoekt geregistreerde REV-activiteiten. De verspreidingssector zoekt objecten in de aangesloten vectorbronnen.</Notice>

@@ -207,7 +207,7 @@ export default function App(){
     const id=setTimeout(()=>setStatus(''),5500)
     return ()=>clearTimeout(id)
   },[status])
-  const openTab=(next:Tab)=>{setTab(next);setOpen(true);setPlacingIncident(false);if(next!=='tools')setTool(null)}
+  const openTab=(next:Tab)=>{setTab(next);setOpen(true);setPlacingIncident(false);if(next!=='tools'||tool==='research-edit')setTool(null)}
   const select=(position:Coordinate,label='')=>{
     setSelected(position);setAddress(label)
     if(!equal(position,selected))setWaterOverlay(null)
@@ -332,7 +332,7 @@ export default function App(){
   function changeAnalysisOrigin(next:Coordinate|null){
     if(equal(incidentPosition,next))return
     analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');setAnalysis(null);setResearchArea(null)
-    if(tool==='research-polygon')setTool(null)
+    if(tool==='research-polygon'||tool==='research-edit')setTool(null)
     if(equal(weatherTarget,incidentPosition))resetWeatherRequest()
   }
   async function fetchWeather(position:Coordinate){
@@ -377,6 +377,20 @@ export default function App(){
   const chooseResearchArea=(outline:Coordinate[])=>{
     if(!incidentPosition)return
     try{setResearchOutline(outline)}catch(error){setAnalysisError(message(error));openTab('environment')}
+  }
+  const researchEdit=useMemo(()=>tool==='research-edit'&&researchArea?boundaryGeometry(researchArea.outline):null,[tool,researchArea])
+  const editResearchArea=()=>{
+    if(!researchArea||!mapApi)return
+    setOpen(false);setPlacingIncident(false);setTool('research-edit')
+    mapApi.fitLocalFile(boundingExtent(areaVertices(boundaryGeometry(researchArea.outline))))
+  }
+  const finishResearchEdit=()=>{
+    const outline=mapApi?.readResearchEdit()
+    if(!outline){openTab('environment');return}
+    try{
+      setResearchOutline(outline,researchArea?.label)
+      setStatus('Zoekgebied aangepast. Voer de analyse opnieuw uit.')
+    }catch(error){setStatus(message(error))}
   }
   async function refreshIncident(incident:Incident,settings:ProfileAnalysis){
     if(!equal(selected,incident.location))go(incident.location,incident.address)
@@ -598,8 +612,8 @@ export default function App(){
             setPopulationPreferred(id);setPopulationRevision(value=>value+1);setPopulationOutline(geometry);openTab('population')
           }}
           populationGrid={populationResult?.grid} populationMode={populationMode} populationChange={populationChange}
-          areas={areas} researchOutline={analysisOverlay.outline} onResearchOutline={chooseResearchArea}
-          analysisAt={draftingIncident?undefined:incidentAnalysis?.at} results={analysisOverlay.results} onEnvironmentPopup={revealEnvironmentMap}
+          areas={areas} researchOutline={researchEdit?null:analysisOverlay.outline} researchEdit={researchEdit} onResearchOutline={chooseResearchArea}
+          analysisAt={draftingIncident||researchEdit?undefined:incidentAnalysis?.at} results={researchEdit?[]:analysisOverlay.results} onEnvironmentPopup={revealEnvironmentMap}
           p2000Alerts={p2000Alerts} onP2000Popup={revealEnvironmentMap} attachP2000={alert=>void attachP2000(alert)}
           canAttachP2000={!!editableIncident&&!draftingIncident&&!storageReadFailed} p2000Attaching={p2000Attaching} p2000Stale={clock-p2000Updated>2*p2000Refresh}
           facilityAttribution={!draftingIncident&&(incidentAnalysis?.results.some(item=>['schools','childcare','care'].includes(item.layerId))??false)}
@@ -643,6 +657,10 @@ export default function App(){
           <span>{drawingControls.selected?'Versleep een punt. Bij een cirkel versleep je het midden of de rand.':'Tik op een tekening om die te bewerken.'}</span>
           {drawingControls.selected&&<button onClick={()=>{mapApi?.removeDrawing();setStatus('Tekening verwijderd')}}>Verwijder tekening</button>}
           <button onClick={()=>setTool(null)}>Klaar</button>
+        </div>:tool==='research-edit'?<div className="drawing-banner drawing-edit">
+          <span>Versleep een hoekpunt of een punt op een grenslijn.</span>
+          <button onClick={finishResearchEdit}>Zoekgebied opslaan</button>
+          <button onClick={()=>openTab('environment')}>Bewerken annuleren</button>
         </div>:tool==='elevation-line'?<div className="drawing-banner drawing-edit">
           <span>Tik op de punten van de lijn.</span>
           <button onClick={()=>mapApi?.finishSketch()}>Lijn afronden</button>
@@ -769,7 +787,7 @@ export default function App(){
               save:saveAnalysisSnapshot,
             }:undefined}
             run={(radius,sector,polygon,selection)=>void runAnalysis(incidentPosition,radius,sector,polygon,selection)}
-            researchArea={researchArea} drawResearchArea={()=>drawing('research-polygon')}
+            researchArea={researchArea} drawResearchArea={()=>drawing('research-polygon')} editResearchArea={editResearchArea}
             weather={incidentWeather} refreshWeather={()=>{if(incidentPosition)void fetchWeather(incidentPosition)}}
             weatherLoading={incidentWeatherRequested&&weatherLoading} weatherError={incidentWeatherRequested?weatherError:''}
             cancel={()=>{analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('Analyse geannuleerd.')}} focus={showEnvironmentObject}

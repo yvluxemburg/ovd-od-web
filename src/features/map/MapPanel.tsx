@@ -10,6 +10,7 @@ import Point from 'ol/geom/Point'
 import LineString from 'ol/geom/LineString'
 import Polygon from 'ol/geom/Polygon'
 import MultiPolygon from 'ol/geom/MultiPolygon'
+import MultiPoint from 'ol/geom/MultiPoint'
 import Circle from 'ol/geom/Circle'
 import Draw,{createBox} from 'ol/interaction/Draw'
 import Modify from 'ol/interaction/Modify'
@@ -50,13 +51,14 @@ import {populationDisplay,type PopulationMapMode} from '../population/mapDisplay
 import type {GridCell} from '../population/profile.worker'
 import type {ScenarioChange} from '../population/scenarios'
 import {cbsSource,reportYear} from '../population/catalog'
-export type Tool=DrawTool|'edit'|'elevation-line'|'population-polygon'|'population-rectangle'|null
+export type Tool=DrawTool|'edit'|'research-edit'|'elevation-line'|'population-polygon'|'population-rectangle'|null
 export type Area={id:string;center:Coordinate;radius:number;direction:number;angle:number}
 export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{position:Coordinate;zoom:number;rotation:number}; gps:(onLocated?:()=>void)=>void;
   windPoints:()=>Coordinate[];
   showEnvironmentObject:(item:EnvironmentMarker)=>void; showEnvironmentArea:()=>void; showP2000:(alert:P2000Alert)=>void;
   showSample:(sample:IncidentSample)=>void;
   finishSketch:()=>void;
+  readResearchEdit:()=>AreaGeometry|undefined;
   clear:()=>void; resetDrawings:()=>void; removeDrawing:()=>void; undoDrawing:()=>void; redoDrawing:()=>void;
   fitLocalFile:(extent:Extent)=>void;
   exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
@@ -69,6 +71,7 @@ type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>vo
   incidentLocation?:Coordinate; incidentPreview:boolean; onPlaceIncident?:(position:Coordinate)=>void;
   samples?:IncidentSample[]; onSamplePopup:()=>void;
   areas:Area[]; researchOutline:AreaGeometry|null; onResearchOutline:(outline:Coordinate[])=>void;
+  researchEdit:AreaGeometry|null;
   analysisAt?:string; results:EnvironmentMarker[]; onEnvironmentPopup:()=>void; weather:{position:Coordinate;direction:number;speed:string}[];
   stationMarker?:{position:Coordinate;label:string}|null;
   waterOverlay?:WaterOverlay|null;
@@ -90,6 +93,15 @@ function projectResearchGeometry(area:AreaGeometry){
   return (area.type==='Polygon'?new Polygon(area.coordinates):new MultiPolygon(area.coordinates)).transform('EPSG:4326','EPSG:3857')
 }
 const localFileStyle=style('#5941ad','#5941ad30')
+const researchEditStyle=[
+  style('#6d41b8','#6d41b824'),
+  new Style({image:new Dot({radius:5,fill:new Fill({color:'#cf346f'}),stroke:new Stroke({color:'#fff',width:2})}),
+    geometry:feature=>{
+      const shape=feature.getGeometry()
+      const rings=shape instanceof Polygon?shape.getCoordinates():shape instanceof MultiPolygon?shape.getCoordinates().flat():[]
+      return new MultiPoint(rings.flatMap(ring=>ring.slice(0,-1)))
+    }}),
+]
 const drawnAreaStyle=style('#ba3d57','#aa3d573e')
 const circleStyle=new Style({stroke:userStyle.getStroke()!,fill:userStyle.getFill()!,geometry:feature=>{
   const geometry=feature.getGeometry()
@@ -163,6 +175,7 @@ function exportImage(map:Map, credits:string,aerial:AerialComparison|null){
 }
 export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const finishableDraw=useRef<Draw|null>(null)
+  const researchDraft=useRef<{shape:Polygon|MultiPolygon;modified:boolean}|null>(null)
   const node=useRef<HTMLDivElement>(null)
   const mapRef=useRef<Map|null>(null)
   const values=useRef(props)
@@ -334,6 +347,12 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     }catch{status('De browser kon de locatieopvraag niet starten. Open OvD-OD rechtstreeks en probeer opnieuw.')}
   }
   useImperativeHandle(ref,()=>({
+    readResearchEdit:()=>{
+      const draft=researchDraft.current
+      if(!draft?.modified)return
+      const shape=draft.shape.clone().transform('EPSG:3857','EPSG:4326')
+      return shape instanceof Polygon?{type:'Polygon',coordinates:shape.getCoordinates()}:{type:'MultiPolygon',coordinates:shape.getCoordinates()}
+    },
     finishSketch:()=>{
       const feature=finishableDraw.current?.finishDrawing()
       if(!feature)values.current.status('Tik eerst op de kaart om de vorm te tekenen.')
@@ -662,6 +681,27 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     const map=mapRef.current
     if(!map||!props.tool)return
     const tool=props.tool
+    if(tool==='research-edit'){
+      if(!props.researchEdit)return
+      const shape=projectResearchGeometry(props.researchEdit)
+      const draft={shape,modified:false}
+      researchDraft.current=draft
+      const feature=new Feature(shape)
+      const source=new VectorSource({features:[feature]})
+      const layer=new VectorLayer({source,style:researchEditStyle,className:'ol-layer research-edit-layer',zIndex:315})
+      const modify=new Modify({features:new Collection([feature]),pixelTolerance:13})
+      modify.on('modifyend',()=>{draft.modified=true})
+      map.addLayer(layer)
+      map.addInteraction(modify)
+      return ()=>{
+        map.removeInteraction(modify)
+        map.removeLayer(layer)
+        modify.dispose()
+        layer.dispose()
+        source.dispose()
+        researchDraft.current=null
+      }
+    }
     if(tool==='edit'){
       const modify=new Modify({features:drawingSelection.current,pixelTolerance:12})
       let before:{feature:Feature;geometry:Geometry;label:string}|undefined
@@ -739,7 +779,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       if(finishableDraw.current===draw)finishableDraw.current=null
       map.removeInteraction(draw)
     }
-  },[props.tool])
+  },[props.tool,props.researchEdit])
   useEffect(()=>{
     const map=mapRef.current
     if(!map||!props.populationGrid||props.populationMode==='off')return
