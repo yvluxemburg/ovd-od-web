@@ -16,6 +16,7 @@ import {createIncidentRecord,newIncidentDraft} from '../src/features/incidents/i
 import type {Incident,LocalData} from '../src/storage'
 import {coordinateLabel,distance,downwind,fromRD,parseCoordinate,ring,toRD} from '../src/features/geometry'
 import {elevationUrl,readElevation,sampleElevationLine} from '../src/features/map/elevationProfile'
+import {fileElevationRoutes} from '../src/features/map/fileElevationRoutes'
 import {fieldKeys,readPublished} from '../src/features/population/catalog'
 import {indexHomes,overlapWithCell,projectPopulationArea,summarizePopulation} from '../src/features/population/calculate'
 import {compareAreas} from '../src/features/population/scenarios'
@@ -85,6 +86,19 @@ describe('bevolkingsanalyse met CBS-vierkanten',()=>{
 })
 
 describe('AHN-hoogteprofiel',()=>{
+  it('houdt geïmporteerde lijnstukken afzonderlijk en gebruikt alleen horizontale coördinaten',()=>{
+    const file=parseLocalMapFile('routes.geojson',JSON.stringify({type:'FeatureCollection',features:[
+      {type:'Feature',properties:{},geometry:{type:'Point',coordinates:[5.2,52.09]}},
+      {type:'Feature',properties:{name:'Spatiëring'},geometry:{type:'GeometryCollection',geometries:[
+        {type:'LineString',coordinates:[[5.12,52.09,45],[5.121,52.091,46]]},
+        {type:'MultiLineString',coordinates:[[[5.2,52.09],[5.21,52.09]],[[5.3,52.09],[5.31,52.09]]]},
+      ]}},
+    ]}))
+    const routes=fileElevationRoutes(file.data)
+    expect(routes.map(route=>route.id)).toEqual(['1:0','1:1','1:2'])
+    expect(routes[0]).toMatchObject({label:'Spatiëring · object 2 · deel 1',line:[[5.12,52.09],[5.121,52.091]]})
+    expect(sampleElevationLine(routes[1].line).at(-1)?.meters).toBeLessThan(800)
+  })
   it('bemonstert de hele lijn in RD in volgorde, ook na een bocht',()=>{
     const points=sampleElevationLine([fromRD([150000,460000]),fromRD([150100,460000]),fromRD([150100,460100])])
     expect(points).toHaveLength(21)

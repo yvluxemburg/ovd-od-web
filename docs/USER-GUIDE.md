@@ -107,6 +107,8 @@ Open **Kaarttools → Luchtfoto’s vergelijken**. Kies links en rechts een jaar
 
 ## Hoogteprofiel
 
+Een route uit een bestand gebruik je via **Kaarttools → Lokale kaartbestanden → Gebruik voor hoogteprofiel**. Kies bij een spoor met meerdere losse delen het gewenste traject. **Hoogtes opvragen** haalt maximaal 21 maaiveldwaarden bij AHN op en gebruikt uitsluitend de geografische positie van de steekproefpunten. Een gekozen route blijft als tijdelijke lijn beschikbaar in het profiel.
+
 Open **Kaarttools → Hoogteprofiel → Lijn tekenen**. Tik op minstens twee kaartpunten en kies **Lijn afronden**. Kies **Hoogtes opvragen** om de grafiek in meter NAP te zien. Onder **Punten bekijken** kun je naar afzonderlijke steekproefpunten gaan. Met **Hoogteprofiel downloaden (CSV)** bewaar je ook de status per punt en de bron. Gebruik de hoogtegegevens voor terreinverkenning. Tussen de opgevraagde punten kunnen plaatselijke verschillen optreden. De app berekent hiermee geen waterdiepte of afstromingsroute.
 
 ## Bevolkingsanalyse

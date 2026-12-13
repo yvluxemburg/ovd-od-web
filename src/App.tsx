@@ -676,6 +676,11 @@ export default function App(){
               setLocalFiles(previous=>[...previous,file]);setTool(null);setPlacingIncident(false);mapApi?.fitLocalFile(file.extent)
             }} toggle={id=>setLocalFiles(previous=>previous.map(file=>file.id===id?{...file,visible:!file.visible}:file))}
               remove={id=>setLocalFiles(previous=>previous.filter(file=>file.id!==id))} zoom={file=>mapApi?.fitLocalFile(file.extent)}
+              useRoute={(line,label)=>{
+                elevation.change(line,label)
+                mapApi?.fitLocalFile(boundingExtent(line))
+                openTab('elevation')
+              }}
               useArea={incidentPosition?(outline,label)=>{
                 setResearchOutline(outline,label)
                 mapApi?.fitLocalFile(boundingExtent([...areaVertices(boundaryGeometry(outline)),incidentPosition]))

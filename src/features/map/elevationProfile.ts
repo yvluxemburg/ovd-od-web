@@ -6,21 +6,21 @@ import {fromRD,toRD} from '../geometry'
 export const elevationService='https://service.pdok.nl/rws/actueel-hoogtebestand-nederland/wms/v1_0'
 export const elevationSourcePage='https://www.pdok.nl/ogc-webservices/-/article/actueel-hoogtebestand-nederland-ahn'
 export const elevationCredit='AHN · maaiveld (DTM 0,5 m) · Rijkswaterstaat / PDOK'
-type Sample={meters:number;rd:Coordinate}
-export type ElevationPoint=Sample&({state:'height';height:number}|{state:'missing'|'failed'})
+export type ElevationSample={meters:number;rd:Coordinate}
+export type ElevationPoint=ElevationSample&({state:'height';height:number}|{state:'missing'|'failed'})
 export type ElevationResult={points:ElevationPoint[];at:string}
 
-export function sampleElevationLine(line:Coordinate[]):Sample[]{
+export function sampleElevationLine(line:Coordinate[]):ElevationSample[]{
   const vertices=line.map(toRD)
   if(vertices.some(([x,y])=>!Number.isFinite(x)||!Number.isFinite(y)||x< -20000||x>320000||y<280000||y>650000)){
-    throw Error('Teken de lijn binnen het Nederlandse kaartgebied.')
+    throw Error('Kies een lijn binnen het Nederlandse kaartgebied.')
   }
   const segments=vertices.slice(1).map((end,i)=>{
     const start=vertices[i]
     return {start,end,length:Math.hypot(end[0]-start[0],end[1]-start[1])}
   }).filter(segment=>segment.length>0)
   const total=segments.reduce((sum,segment)=>sum+segment.length,0)
-  if(total<10||total>10000)throw Error('Teken een lijn van 10 meter tot 10 kilometer.')
+  if(total<10||total>10000)throw Error('Kies een lijn van 10 meter tot 10 kilometer.')
   const intervals=Math.min(20,Math.ceil(total/10))
   let segmentIndex=0, previous=0
   return Array.from({length:intervals+1},(_,i)=>{
@@ -52,7 +52,7 @@ export function readElevation(input:unknown):number|null{
   return Number.isFinite(parsed)&&parsed>=-100&&parsed<=500?parsed:null
 }
 
-export async function fetchElevationProfile(samples:Sample[],signal:AbortSignal):Promise<ElevationResult>{
+export async function fetchElevationProfile(samples:ElevationSample[],signal:AbortSignal):Promise<ElevationResult>{
   return observeSource('ahn-profile',signal,async()=>{
     const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(30000)])
     const points:ElevationPoint[]=new Array(samples.length)

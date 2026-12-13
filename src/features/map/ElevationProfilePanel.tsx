@@ -3,24 +3,27 @@ import type {Coordinate} from '../../config'
 import {Notice} from '../../components/common'
 import {asCsv} from '../reports'
 import {displayDistance,fromRD} from '../geometry'
-import {elevationCredit,elevationRows,elevationSourcePage,fetchElevationProfile,sampleElevationLine,type ElevationResult} from './elevationProfile'
+import {elevationCredit,elevationRows,elevationSourcePage,fetchElevationProfile,sampleElevationLine,type ElevationResult,type ElevationSample} from './elevationProfile'
 
 const loadingMessage='Maaiveldhoogtes worden opgehaald…'
 
 export function useElevationProfile(){
-  const [line,setLine]=useState<Coordinate[]|null>(null)
+  const [selection,setSelection]=useState<{line:Coordinate[];label?:string;samples?:ElevationSample[]}|null>(null)
   const [result,setResult]=useState<ElevationResult|null>(null)
   const [progress,setProgress]=useState('')
   const request=useRef<AbortController|null>(null)
   useEffect(()=>()=>request.current?.abort(),[])
   const stop=()=>{request.current?.abort();request.current=null;setProgress('')}
-  const change=(next:Coordinate[]|null)=>{stop();setLine(next);setResult(null)}
+  const change=(line:Coordinate[]|null,label?:string)=>{
+    const samples=line&&label?sampleElevationLine(line):undefined
+    stop();setSelection(line?{line,label,samples}:null);setResult(null)
+  }
   const load=async()=>{
-    if(!line||request.current)return
+    if(!selection||request.current)return
     const control=new AbortController()
     request.current=control
     try{
-      const samples=sampleElevationLine(line)
+      const samples=selection.samples??sampleElevationLine(selection.line)
       setProgress(loadingMessage)
       setResult(null)
       const next=await fetchElevationProfile(samples,control.signal)
@@ -31,7 +34,7 @@ export function useElevationProfile(){
       if(request.current===control)request.current=null
     }
   }
-  return {line,result,progress,busy:progress===loadingMessage,stop,change,load}
+  return {line:selection?.line??null,label:selection?.label,result,progress,busy:progress===loadingMessage,stop,change,load}
 }
 
 function ElevationChart({result}:{result:ElevationResult}){
@@ -62,13 +65,14 @@ function ElevationChart({result}:{result:ElevationResult}){
 }
 
 export function ElevationProfilePanel({profile,offline,draw,locate}:{profile:ReturnType<typeof useElevationProfile>;offline:boolean;draw:()=>void;locate:(point:Coordinate)=>void}){
-  const {line,result,progress,busy,stop,change,load}=profile
+  const {line,label,result,progress,busy,stop,change,load}=profile
   const heights=result?.points.flatMap(point=>point.state==='height'?[point.height]:[])??[]
   const missing=result?.points.filter(point=>point.state==='missing').length??0
   const failed=result?.points.filter(point=>point.state==='failed').length??0
   const formattedHeight=(height:number)=>height.toLocaleString('nl-NL',{maximumFractionDigits:2})+' m NAP'
   return <section className="card form-stack" aria-label="Maaiveld langs een lijn">
-    <p className="help">Teken een lijn van 10 meter tot 10 kilometer. De app vraagt hoogtes op voor maximaal 21 punten langs die lijn.</p>
+    <p className="help">Teken een lijn of kies een route onder Lokale kaartbestanden. Een profiel volgt een lijn van 10 meter tot 10 kilometer met maximaal 21 steekproefpunten.</p>
+    {label&&<p><strong>Route</strong> · {label}</p>}
     <button className="outline-wide" onClick={draw}>{line?'Nieuwe lijn tekenen':'Lijn tekenen'}</button>
     {line&&<div className="action-row">
       {busy?<button onClick={stop}>Opvraag annuleren</button>:<button className="primary" disabled={offline} onClick={()=>void load()}>{result?'Hoogtes opnieuw opvragen':'Hoogtes opvragen'}</button>}

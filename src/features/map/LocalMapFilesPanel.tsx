@@ -1,13 +1,16 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
-import {Download,FolderOpen,ScanLine,Trash2} from 'lucide-react'
+import {Activity,Download,FolderOpen,ScanLine,Trash2} from 'lucide-react'
 import {ActionRow,Field,Notice} from '../../components/common'
 import {asJson} from '../reports'
 import type {AreaGeometry} from '../researchArea'
 import {message as describeError} from '../../services/network'
 import {fileSearchAreas} from './fileSearchAreas'
+import {fileElevationRoutes} from './fileElevationRoutes'
+import type {Coordinate} from '../../config'
 import {localFileLimit,localFileSlots,parseLocalMapFile,type LocalMapFile} from './localFiles'
 
 type ResearchAction=(outline:AreaGeometry,label:string)=>void
+type ElevationAction=(line:Coordinate[],label:string)=>void
 const withoutAltitude=(polygon:number[][][])=>polygon.map(ring=>ring.map(([x,y])=>[x,y]))
 
 function FileResearchControl({file,useArea}:{file:LocalMapFile;useArea?:ResearchAction}){
@@ -33,9 +36,30 @@ function FileResearchControl({file,useArea}:{file:LocalMapFile;useArea?:Research
   </>
 }
 
-export function LocalMapFilesPanel({files,add,toggle,remove,zoom,useArea}:{files:LocalMapFile[];
+function FileElevationControl({file,useRoute}:{file:LocalMapFile;useRoute:ElevationAction}){
+  const routes=useMemo(()=>fileElevationRoutes(file.data),[file.data])
+  const [picked,setPicked]=useState('')
+  const [error,setError]=useState('')
+  const route=routes.length===1?routes[0]:routes.find(item=>item.id===picked)
+  if(!routes.length)return null
+  return <>
+    {routes.length>1&&<Field label="Route voor hoogteprofiel"><select value={picked} onChange={event=>{setPicked(event.target.value);setError('')}}>
+      <option value="">Kies een route of deeltraject</option>
+      {routes.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
+    </select></Field>}
+    <button disabled={!route} onClick={()=>{
+      if(!route)return
+      setError('')
+      try{useRoute(route.line,file.name+' · '+route.label)}catch(error){setError(describeError(error))}
+    }}><Activity size={16}/> Gebruik voor hoogteprofiel</button>
+    {error&&<Notice><span role="alert">{error}</span></Notice>}
+  </>
+}
+
+export function LocalMapFilesPanel({files,add,toggle,remove,zoom,useArea,useRoute}:{files:LocalMapFile[];
   add:(file:LocalMapFile)=>void;toggle:(id:string)=>void;remove:(id:string)=>void;zoom:(file:LocalMapFile)=>void;
   useArea?:ResearchAction;
+  useRoute:ElevationAction;
 }){
   const [busy,setBusy]=useState(false)
   const [message,setMessage]=useState('')
@@ -87,6 +111,7 @@ export function LocalMapFilesPanel({files,add,toggle,remove,zoom,useArea}:{files
           <button onClick={()=>{remove(file.id);setMessage(file.name+' van de kaart verwijderd')}}><Trash2 size={16}/> Verwijder bestand</button>
         </ActionRow>
         <FileResearchControl file={file} useArea={useArea}/>
+        <FileElevationControl file={file} useRoute={useRoute}/>
       </section>)}
     </div>
   </details>

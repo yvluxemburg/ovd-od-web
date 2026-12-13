@@ -104,6 +104,50 @@ test('hoogteprofiel tekent en bevraagt een afzonderlijke lijn en exporteert bron
   await profile.getByRole('button',{name:'Profiel wissen'}).click()
   await expect(profile.getByRole('img')).toHaveCount(0)
 })
+test('een geïmporteerd GPX-spoor levert een profiel voor het gekozen deeltraject',async({page})=>{
+  let requests=0
+  await page.route(/actueel-hoogtebestand-nederland\/wms\/v1_0\?/,route=>{
+    requests++
+    return route.fulfill({json:{type:'FeatureCollection',features:[{properties:{value_list:'12.75'}}]}})
+  })
+  await page.getByRole('combobox',{name:'Zoek adres, postcode of coördinaten'}).fill('52.092, 5.121')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
+  await page.getByRole('button',{name:'Kaarttools',exact:true}).click()
+  await page.getByText('Lokale kaartbestanden',{exact:true}).click()
+  await page.getByLabel('Kies GeoJSON, KML of GPX').evaluate((element,content)=>{
+    const transfer=new DataTransfer()
+    transfer.items.add(new File([content],'route.gpx',{type:'application/gpx+xml'}))
+    Object.assign(element,{files:transfer.files})
+    element.dispatchEvent(new Event('change',{bubbles:true}))
+  },
+    '<gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Testspoor</name>'+
+    '<trkseg><trkpt lat="52.093" lon="5.10"/><trkpt lat="52.093" lon="5.10001"/></trkseg>'+
+    '<trkseg><trkpt lat="52.092" lon="5.13"><ele>777</ele></trkpt><trkpt lat="52.092" lon="5.131"><ele>778</ele></trkpt></trkseg>'+
+    '</trk></gpx>',
+  )
+  const file=page.getByRole('region',{name:'route.gpx',exact:true})
+  const route=file.getByRole('combobox',{name:/Route voor hoogteprofiel/})
+  const open=file.getByRole('button',{name:'Gebruik voor hoogteprofiel'})
+  await expect(open).toBeDisabled()
+  await route.selectOption('0:0')
+  await open.click()
+  await expect(file.getByRole('alert')).toContainText('10 meter tot 10 kilometer')
+  await route.selectOption('0:1')
+  await open.click()
+  const profile=page.getByRole('region',{name:'Maaiveld langs een lijn'})
+  await expect(profile).toContainText('Testspoor · object 1 · deel 2')
+  expect(requests).toBe(0)
+  await profile.getByRole('button',{name:'Hoogtes opvragen',exact:true}).click()
+  await expect(profile).toContainText('Laagste gevonden hoogte 12,75 m NAP')
+  const exportEvent=page.waitForEvent('download')
+  await profile.getByRole('button',{name:'Hoogteprofiel downloaden (CSV)'}).click()
+  const rows=await downloadedText(await exportEvent)
+  expect(rows).toContain('"5.13";"52.092"')
+  expect(rows).not.toContain('"5.1";"52.093"')
+  expect(requests).toBeLessThanOrEqual(21)
+  await expect(page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})).toHaveAttribute('title',/52\.09200, 5\.12100/)
+})
 test('bevolkingsanalyse toont deelgegevens, zones en een offline incidentmomentopname',async({page,context})=>{
   test.setTimeout(75_000)
   let cbsQueries=0
