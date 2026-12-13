@@ -61,12 +61,12 @@ export function createSnapshot(incident:Incident,context:{
   return snapshot
 }
 
-export function recordSnapshot(incident:Incident,snapshot:IncidentSnapshot,logId:string):Incident{
+export function recordSnapshot(incident:Incident,snapshot:IncidentSnapshot,logId:string,includeAnalysisInLog=false):Incident{
   const saved=incident.snapshots??[]
   if(saved.length>=snapshotLimit||saved.some(item=>item.id===snapshot.id)||!samePosition(incident.location,snapshot.location))return incident
   const label=snapshot.label?'Bronmomentopname vastgelegd · '+snapshot.label:'Bronmomentopname vastgelegd'
   return {...incident,snapshots:[...saved,snapshot],log:[...incident.log,{
-    id:logId,at:snapshot.at,category:'Waarneming',text:snapshot.analysis?.population?[label,snapshotRange(snapshot.analysis),
+    id:logId,at:snapshot.at,category:'Waarneming',text:includeAnalysisInLog&&snapshot.analysis?.population?[label,snapshotRange(snapshot.analysis),
       ...environmentLogLines(snapshot.analysis)].join('\n').slice(0,40_000):label,snapshotId:snapshot.id,
   }]}
 }

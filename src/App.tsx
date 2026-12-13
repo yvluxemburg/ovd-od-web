@@ -566,7 +566,7 @@ export default function App(){
     if(!snapshot.analysis)return
     const logId=crypto.randomUUID()
     changeIncident(target.id,incident=>incident.status==='Afgesloten'||incident.snapshots?.some(item=>item.analysis?.at===result.at)
-      ?incident:recordSnapshot(incident,snapshot,logId))
+      ?incident:recordSnapshot(incident,snapshot,logId,true))
   }
   const pdf=async()=>{
     if(!active)return
