@@ -299,6 +299,13 @@ test('omgevingsbeeld verzamelt bevolking, BAG, grondwater en asbest en logt ze m
     expect(stored?.log[0].text).toContain(finding)
   }
   expect(stored?.snapshots?.[0].analysis?.population).toMatchObject({status:'available',year:2024})
+  const popup=page.waitForEvent('popup')
+  await page.getByRole('button',{name:'Omgevingsanalyse afdrukken / PDF'}).click()
+  const report=await popup
+  await expect(report.locator('pre')).toContainText('40 geregistreerde inwoners')
+  await expect(report.locator('pre')).toContainText('Boringsvrije zone 1')
+  await expect(report.locator('pre')).toContainText('Brondekking en beperkingen')
+  await report.close()
 })
 test('configureert een analysevoorstel per incidenttype en wijzigt de keuze voor één analyse',async({page})=>{
   test.setTimeout(60_000)
@@ -956,6 +963,42 @@ test('geïmporteerde vlakken leveren een exporteerbare overlap en een nieuw zoek
   await expect(page.getByRole('combobox',{name:'Analysevorm'})).toHaveValue('polygon')
   await expect(page.getByText(/^Overlap · Oefening.geojson · Oefencontour A en /)).toBeVisible()
   await expect(page.getByRole('button',{name:'Incidentlocatie verplaatsen',exact:true})).toHaveAttribute('title',/52\.09200, 5\.12100/)
+})
+test('ruimtelijke objectselectie vindt raakvlakken en exporteert zonder bronverzoeken',async({page})=>{
+  await page.getByRole('button',{name:'Kaarttools',exact:true}).click()
+  const files=page.locator('details.local-map-files')
+  await files.locator('summary').click()
+  const items={type:'FeatureCollection',features:[
+    {type:'Feature',properties:{name:'Selectievlak'},geometry:{type:'Polygon',coordinates:[
+      [[5.120,52.090],[5.127,52.090],[5.127,52.097],[5.120,52.097],[5.120,52.090]]]}},
+    {type:'Feature',properties:{name:'Oefenpunt binnen'},geometry:{type:'Point',coordinates:[5.123,52.095]}},
+    {type:'Feature',properties:{name:'Oefenpunt buiten'},geometry:{type:'Point',coordinates:[5.135,52.098]}},
+    {type:'Feature',properties:{name:'Oefenlijn raakt'},geometry:{type:'LineString',coordinates:[[5.119,52.095],[5.122,52.095]]}},
+  ]}
+  await files.getByLabel('Kies GeoJSON, KML of GPX').evaluate((element,content)=>{
+    const input=element as HTMLInputElement
+    const transfer=new DataTransfer()
+    transfer.items.add(new File([content],'Selectie.geojson',{type:'application/json'}))
+    input.files=transfer.files
+    input.dispatchEvent(new Event('change',{bubbles:true}))
+  },JSON.stringify(items))
+  await page.getByText('Objecten selecteren in een gebied',{exact:true}).click()
+  const tool=page.locator('details').filter({has:page.getByText('Objecten selecteren in een gebied',{exact:true})})
+  await tool.getByLabel('Selectiegebied').selectOption({label:'Selectie.geojson · Selectievlak'})
+  const spatialRequests:string[]=[]
+  page.on('request',request=>{if(/(?:\/wfs|\/items|\/query)\b/.test(request.url()))spatialRequests.push(request.url())})
+  await tool.getByRole('button',{name:'Selecteer kaartobjecten'}).click()
+  await expect(tool.getByRole('status')).toContainText('3 objecten geselecteerd')
+  await expect(page.locator('.spatial-selection-layer canvas')).toBeVisible()
+  const download=page.waitForEvent('download')
+  await tool.getByRole('button',{name:'Objectselectie als GeoJSON'}).click()
+  const exported=JSON.parse(await downloadedText(await download))
+  expect(exported.features.map((feature:{properties:{naam?:string}})=>feature.properties.naam).filter(Boolean).sort()).toEqual(
+    ['Oefenlijn raakt','Oefenpunt binnen','Selectievlak'],
+  )
+  expect(spatialRequests).toEqual([])
+  await tool.getByRole('button',{name:'Selectie wissen'}).click()
+  await expect(tool.getByRole('status')).toHaveCount(0)
 })
 test('een bestaand cirkelgebied is vanuit Gebieden als zoekgebied beschikbaar',async({page})=>{
   await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.09, 5.12')

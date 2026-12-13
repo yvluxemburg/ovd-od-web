@@ -14,6 +14,7 @@ import {ElevationProfilePanel,useElevationProfile} from './features/map/Elevatio
 import type {AerialComparison} from './features/map/aerialComparison'
 import type {LocalMapFile} from './features/map/localFiles'
 import {fileSearchAreas} from './features/map/fileSearchAreas'
+import {SpatialSelectionPanel,type SelectedObjects} from './features/map/SpatialSelectionPanel'
 import type {AreaChoice} from './features/population/PopulationPanel'
 import {populationForEnvironment} from './features/environmentPopulation'
 import type {GeoJSONFeatureCollection} from 'ol/format/GeoJSON'
@@ -109,6 +110,7 @@ export default function App(){
   const [populationOutline,setPopulationOutline]=useState<AreaGeometry|null>(null)
   const [populationAreas,setPopulationAreas]=useState<AreaChoice[]>([])
   const [populationDrawings,setPopulationDrawings]=useState<AreaChoice[]>([])
+  const [spatialSelection,setSpatialSelection]=useState<SelectedObjects|null>(null)
   const [populationPreferred,setPopulationPreferred]=useState('')
   const [populationIncidentId,setPopulationIncidentId]=useState('')
   const [drawingControls,setDrawingControls]=useState(initialDrawingControls)
@@ -529,6 +531,7 @@ export default function App(){
     elevation.change(null)
     setPopulationResult(null);setPopulationOutline(null);setPopulationAreas([]);setPopulationPreferred('');setPopulationIncidentId('')
     setPopulationMode('off');setPopulationChange(null);setPopulationDrawings([])
+    setSpatialSelection(null);mapApi?.highlightObjects([])
     analysisJob.current?.abort();setAnalysisBusy(false);setAnalysisError('');resetWeatherRequest()
     forgetChangedLayers(cfg.layers,initial.config.layers)
     setData(initial);setFocused('');cancelIncidentDraft();setAreas([]);setAnalysis(null);setResearchArea(null);setTool(null);setMeasurement('');setSelected(null);setAddress('');setWeather(null);mapApi?.resetDrawings();mapApi?.go(defaults.center,defaults.zoom)
@@ -558,6 +561,18 @@ export default function App(){
         {type:'MultiPolygon' as const,coordinates:area.shape.coordinates.map(poly=>poly.map(ring=>ring.map(([x,y])=>[x,y])))},
     }))),
   ],[analysis,researchArea,areas,populationAreas,populationDrawings,localFiles])
+  const toolAreas=[
+    ...populationChoices.filter(area=>!area.id.startsWith('drawn-effect-')),
+    ...(incidentAnalysis&&!incidentAnalysis.sector&&!researchArea?[{
+      id:'analysis-circle',name:'Cirkel uit omgevingsanalyse',geometry:analysisBoundary(incidentAnalysis.center,incidentAnalysis.radius),
+    }]:[]),
+  ]
+  const readToolDrawings=()=>{
+    const sketches=mapApi?.exportFeatures() as GeoJSONFeatureCollection|undefined
+    return sketches?fileSearchAreas(sketches).areas
+      .filter(item=>!sketches.features[item.index]?.properties?.radius)
+      .map(item=>({id:'kaarttekening-'+item.index,name:'Getekend vlak '+(item.index+1),geometry:item.shape})):[]
+  }
   const analysisSaved=!!(incidentAnalysis&&analysisIncident?.snapshots?.some(snapshot=>snapshot.analysis?.at===incidentAnalysis.at))
   const analysisCapacity=(analysisIncident?.snapshots?.length??0)<snapshotLimit
   const saveAnalysisSnapshot=(result=incidentAnalysis,target=analysisIncident)=>{
@@ -698,17 +713,16 @@ export default function App(){
             <button className="outline-wide" onClick={()=>openTab('aerial')}>Luchtfoto’s vergelijken</button>
             <button className="outline-wide" onClick={()=>openTab('elevation')}>Hoogteprofiel</button>
             <button className="outline-wide" onClick={()=>openPopulation()}>Bevolkingsanalyse</button>
-            <Suspense fallback={null}><AreaOverlapPanel choices={[
-              ...populationChoices.filter(area=>!area.id.startsWith('drawn-effect-')),
-              ...(incidentAnalysis&&!incidentAnalysis.sector&&!researchArea?[{
-                id:'analysis-circle',name:'Cirkel uit omgevingsanalyse',geometry:analysisBoundary(incidentAnalysis.center,incidentAnalysis.radius),
-              }]:[]),
-            ]} readDrawings={()=>{
-              const sketches=mapApi?.exportFeatures() as GeoJSONFeatureCollection|undefined
-              return sketches?fileSearchAreas(sketches).areas
-                .filter(item=>!sketches.features[item.index]?.properties?.radius)
-                .map(item=>({id:'kaarttekening-'+item.index,name:'Getekend vlak '+(item.index+1),geometry:item.shape})):[]
-            }} location={incidentPosition} useArea={(area,label)=>setResearchOutline(area,label,'overlap')}/></Suspense>
+            <Suspense fallback={null}><AreaOverlapPanel choices={toolAreas} readDrawings={readToolDrawings}
+              location={incidentPosition} useArea={(area,label)=>setResearchOutline(area,label,'overlap')}/></Suspense>
+            <SpatialSelectionPanel choices={toolAreas} readDrawings={readToolDrawings} result={spatialSelection}
+              run={({geometry,name})=>{
+                if(!mapApi)throw Error('Kaart niet beschikbaar.')
+                const selection=mapApi.selectObjects(geometry)
+                setSpatialSelection({area:geometry,name,selection})
+                mapApi.highlightObjects(selection.objects)
+              }} clear={()=>{setSpatialSelection(null);mapApi?.highlightObjects([])}}
+              focus={item=>{mapApi?.fitLocalFile(item.extent);setOpen(false)}}/>
             <LocalMapFilesPanel files={localFiles} add={file=>{
               setLocalFiles(previous=>[...previous,file]);setTool(null);setPlacingIncident(false);mapApi?.fitLocalFile(file.extent)
             }} toggle={id=>setLocalFiles(previous=>previous.map(file=>file.id===id?{...file,visible:!file.visible}:file))}

@@ -33,6 +33,7 @@ import {incidentAnalysisMode,profileWindSector,withAnalysisRadius} from '../src/
 import {DrawingHistory,exportDrawing,validDrawing} from '../src/features/map/drawings'
 import {parseLocalMapFile} from '../src/features/map/localFiles'
 import {fileSearchAreas} from '../src/features/map/fileSearchAreas'
+import {selectSpatialObjects,spatialSelectionGeo} from '../src/features/map/spatialSelection'
 import {activateMapProfile,finishMapProfile,informationLayerLimit,readMapProfileRestore} from '../src/features/map/mapProfiles'
 import {isStale} from '../src/services/sources'
 import {airFreshness,latestAirMeasurement} from '../src/services/air'
@@ -41,6 +42,28 @@ import {environmentMapCount,summarizeEnvironment} from '../src/features/summariz
 import {normalizeWindGrid} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
 import {forgetChangedLayers,forgetSource,getSourceStatus,observeSource,recordSource,subscribeSourceStatus} from '../src/services/sourceStatus'
+
+describe('ruimtelijke objectselectie',()=>{
+  it('selecteert echte raakvlakken en bewaart de volledige geometrie zonder vrije bronvelden',()=>{
+    const area:AreaGeometry={type:'Polygon',coordinates:[
+      [[5.12,52.09],[5.13,52.09],[5.13,52.10],[5.12,52.10],[5.12,52.09]],
+      [[5.123,52.093],[5.127,52.093],[5.127,52.097],[5.123,52.097],[5.123,52.093]],
+    ]}
+    const shapes=[
+      {type:'Point',coordinates:[5.125,52.095]},
+      {type:'LineString',coordinates:[[5.119,52.091],[5.131,52.091]]},
+      {type:'Point',coordinates:[5.11,52.09]},
+    ]
+    const features=geojson.readFeatures({type:'FeatureCollection',features:shapes.map((geometry,index)=>({
+      type:'Feature',geometry,properties:{naam:'Proef '+index,privé:'Wordt niet geëxporteerd'},
+    }))},{featureProjection:'EPSG:3857'})
+    const selection=selectSpatialObjects(area,[{spec:{id:'proef',name:'Proeflaag',credit:'Testbron'},features}])
+    expect(selection.objects.map(item=>item.title)).toEqual(['Proef 1'])
+    expect(selection.objects[0].extent[0]).toBeCloseTo(5.119,5)
+    const exported=spatialSelectionGeo(area,selection)
+    expect(exported.features[1].properties).toEqual({naam:'Proef 1',kaartlaag:'Proeflaag',bron:'Testbron'})
+  })
+})
 
 describe('bevolkingsanalyse met CBS-vierkanten',()=>{
   const [x,y]=[136000,455000]
