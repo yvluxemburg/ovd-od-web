@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.0.0-dev.27
+
+- Maak vanuit een geïmporteerde GPX-, KML- of GeoJSON-route rechtstreeks een AHN-hoogteprofiel. Bij een spoor met losse delen kies je het gewenste deeltraject.
+
 ## 3.0.0-dev.26
 
 - De PWA toont wanneer een update klaarstaat en houdt lopende sessies beschikbaar. De vrijgaveproef controleert een onderbroken installatie, een update over meerdere open vensters, offline dossiers en het veilig terugzetten van een compatibele versie.
