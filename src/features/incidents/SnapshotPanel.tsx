@@ -4,6 +4,7 @@ import type {Config} from '../../config'
 import type {Weather} from '../../services/sources'
 import type {Incident} from '../../storage'
 import type {Analysis} from '../environment'
+import {EnvironmentPopulationOverview} from '../EnvironmentOverview'
 import {coordinateLabel,displayDistance} from '../geometry'
 import {asJson,dateTime} from '../reports'
 import type {IncidentChange} from './incidentWork'
@@ -69,6 +70,7 @@ function SnapshotDetails({snapshot,units}:{snapshot:IncidentSnapshot;units:Confi
     {analysis?<div className="form-stack">
       <strong>Omgevingsanalyse · {snapshotRange(analysis)}</strong>
       <small>Uitgevoerd {dateTime(analysis.at)} · {snapshotAnalysisSummary(analysis)}</small>
+      {analysis.population&&<EnvironmentPopulationOverview population={analysis.population}/>}
       {analysis.sector&&<small>Modeltijd zoeksector {dateTime(analysis.sector.weatherAt)} · eerste beeldvorming</small>}
       <details>
         <summary>Brondekking bij vastleggen</summary>
@@ -78,6 +80,7 @@ function SnapshotDetails({snapshot,units}:{snapshot:IncidentSnapshot;units:Confi
       </details>
       {analysis.categories.map(category=><details key={category.id}>
         <summary>{category.label} · {category.total} gevonden</summary>
+        {!!category.breakdown?.length&&<ul className="environment-breakdown">{category.breakdown.map(row=><li key={row.label}><span>{row.label}</span><strong>{row.count}</strong></li>)}</ul>}
         <ul>{category.points.map((point,index)=><li key={index}>
           {point.name||point.type} · {displayDistance(point.meters,units)} · {point.source}
           <small>{coordinateLabel(point.position)} · actualiteit {point.updated}</small>

@@ -214,10 +214,13 @@ test('omgevingsanalyse vraagt alleen gekozen bronnen op en exporteert overgeslag
   }]}
   await page.route(/rev-portaal\.nl\/geoserver\/wfs\?/,route=>{
     const type=new URL(route.request().url()).searchParams.get('typeNames')??''
-    received.push(type)
+    received.push(new URL(route.request().url()).searchParams.get('srsName')==='EPSG:28992'?'REV voor CBS':type)
     return type==='rev_public:kgl_public'?route.fulfill({json:fixture}):route.fulfill({status:403})
   })
-  await page.route(/api\.pdok\.nl\/.*\/items\?/,route=>{received.push('PDOK');return route.abort()})
+  await page.route(/api\.pdok\.nl\/.*\/items\?/,route=>{
+    received.push(new URL(route.request().url()).pathname.includes('/verblijfsobject/')?'BAG voor CBS':'PDOK')
+    return route.abort()
+  })
   await page.route('https://ovp.dresel.systems/**',route=>{received.push('OSM');return route.abort()})
   await restoreLocalData(page,{config,incidents:[],complaints:[]},true)
   await page.getByRole('button',{name:'Paneel sluiten',exact:true}).click()
@@ -234,7 +237,7 @@ test('omgevingsanalyse vraagt alleen gekozen bronnen op en exporteert overgeslag
   await page.getByRole('checkbox',{name:'Risicovolle activiteiten (REV)',exact:true}).check()
   await run.click()
   await expect(page.getByText('Synthetische kwetsbare locatie',{exact:true})).toBeVisible({timeout:15000})
-  expect(received).toEqual(['rev_public:kgl_public','rev_public:ev_locatie_activiteiten'])
+  expect(received.sort()).toEqual(['BAG voor CBS','REV voor CBS','rev_public:ev_locatie_activiteiten','rev_public:kgl_public'].sort())
   await expect(page.getByText(/Een deel van de bronnen is bewust overgeslagen/)).toBeVisible()
   await expect(page.getByText('Bron niet beschikbaar',{exact:true})).toHaveCount(1)
   const download=page.waitForEvent('download')
@@ -246,6 +249,56 @@ test('omgevingsanalyse vraagt alleen gekozen bronnen op en exporteert overgeslag
     expect.objectContaining({layerId:'buildings',coverage:'skipped'}),
     expect.objectContaining({layerId:'schools',coverage:'skipped'}),
   ]))
+})
+test('omgevingsbeeld verzamelt bevolking, BAG, grondwater en asbest en logt ze met één knop',async({page})=>{
+  const collection=(features:unknown[],extra:Record<string,unknown>={})=>({type:'FeatureCollection',features,...extra})
+  const feature=(properties:Record<string,unknown>,coordinates=[5.20,52.09])=>({type:'Feature',properties,geometry:{type:'Point',coordinates}})
+  await page.route(/vierkantstatistieken100m\/2024\/wfs\/v1_0\?/,route=>{
+    const url=new URL(route.request().url())
+    if(url.searchParams.get('resultType')==='hits')return route.fulfill({body:'<wfs:FeatureCollection numberMatched="1"/>',contentType:'text/xml'})
+    // RD grid cell containing the selected test point at 52.09, 5.20.
+    return route.fulfill({json:collection([{type:'Feature',properties:{crs28992res100m:'E1421N4557',aantalInwoners:40,aantalWoningen:25}}])})
+  })
+  await page.route(/bag\/ogc\/v2\/collections\/verblijfsobject\/items\?/,route=>{
+    const url=new URL(route.request().url())
+    const home=feature({identificatie:'bag-1',gebruiksdoel:'woonfunctie,kantoorfunctie',status:'Verblijfsobject in gebruik'})
+    const school=feature({identificatie:'bag-2',gebruiksdoel:'onderwijsfunctie',status:'Verblijfsobject in gebruik'})
+    if(url.searchParams.has('cursor'))return route.fulfill({json:collection([home,school])})
+    const outside=feature({identificatie:'bag-3',gebruiksdoel:'sportfunctie',status:'Verblijfsobject in gebruik'},[5.20,52.11])
+    url.searchParams.set('cursor','fixture')
+    return route.fulfill({json:collection([home,outside],{links:[{rel:'next',href:url.href}]})})
+  })
+  await page.route(/geodata-utrecht\.nl\/geoserver\/w01_2_grondwater\/wfs\?/,route=>route.fulfill({
+    json:collection([feature({TYPE:'Boringsvrije zone',WINNING:'Synthetische winning'})]),
+  }))
+  await page.route(/geo\.odu\.nl\/arcgis\/rest\/services\/Hosted\/Asbest\/FeatureServer\/0\/query\?/,route=>route.fulfill({
+    json:collection([feature({objectid:1,cat_dak:'1,000000000000000'}),feature({objectid:2,cat_dak:'0'})]),
+  }))
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.09, 5.20')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
+  await page.getByRole('button',{name:'Incidenten',exact:true}).click()
+  await page.getByRole('button',{name:'Nieuw incident'}).click()
+  await page.getByRole('button',{name:'Incident registreren'}).click()
+  await page.getByRole('button',{name:'Omgevingsanalyse',exact:true}).click()
+  await page.getByRole('button',{name:/Analyseer en log bij incident/}).click()
+  await expect(page.getByRole('heading',{name:'Bevolking',exact:true})).toBeVisible({timeout:20000})
+  await expect(page.locator('.environment-population .population-lead strong')).toHaveText('40')
+  const bag=page.locator('.environment-item').filter({hasText:'BAG-locaties in gebruik'})
+  await expect(bag).toContainText('2 gevonden')
+  await expect(bag).toContainText('Onderwijs')
+  await expect(bag).toContainText('Kantoor')
+  await expect(bag).not.toContainText('Sport')
+  await expect(page.getByText('Boringsvrije zone',{exact:true})).toBeVisible()
+  await expect(page.getByText('Asbestverdacht',{exact:true})).toBeVisible()
+  await expect(page.getByText('Aantal bevestigde asbestdaken onbekend.')).toBeVisible()
+  await expect.poll(async()=> (await localData(page))?.incidents[0]?.snapshots?.length).toBe(1)
+  const stored=(await localData(page))?.incidents[0]
+  expect(stored?.log).toHaveLength(1)
+  for(const finding of ['40 geregistreerde inwoners','BAG-locaties in gebruik · 2','Boringsvrije zone 1','Asbestverdacht 1']){
+    expect(stored?.log[0].text).toContain(finding)
+  }
+  expect(stored?.snapshots?.[0].analysis?.population).toMatchObject({status:'available',year:2024})
 })
 test('configureert een analysevoorstel per incidenttype en wijzigt de keuze voor één analyse',async({page})=>{
   test.setTimeout(60_000)
@@ -858,7 +911,7 @@ test('getekend zoekgebied selecteert binnen de grens en bewaart de grens in een 
   await expect(saveAnalysis).toHaveCount(0)
   await incidents.click()
   await page.getByRole('button',{name:'Logboek (1)',exact:true}).click()
-  await expect(page.getByText('Bronmomentopname vastgelegd · Omgevingsanalyse',{exact:true})).toBeVisible()
+  await expect(page.getByText(/Bronmomentopname vastgelegd · Omgevingsanalyse/)).toBeVisible()
   await page.getByRole('button',{name:'Werkruimte',exact:true}).click()
   await page.getByRole('button',{name:'Momentopnamen',exact:true}).click()
   await expect(page.getByLabel('Opgeslagen momentopname').locator('option')).toHaveCount(1)

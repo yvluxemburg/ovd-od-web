@@ -6,6 +6,7 @@ import {coordinateLabel} from './geometry'
 import {describeAnalysisArea,boundaryGeometry,boundarySize} from './researchArea'
 import {actionRows,bobFields} from './incidents/incidentWork'
 import {snapshotAnalysisSummary,snapshotGeo,snapshotRange,snapshotWind} from './incidents/incidentSnapshots'
+import {populationLine,populationMetric,type EnvironmentPopulation} from './environmentPopulation'
 import {sampleFeatures,sampleNotice,sampleRD,sampleRows} from './incidents/incidentSamples'
 import {incidentMapFeatures} from './incidents/incidentMapObjects'
 import {populationFeatures,populationRows} from './population/report'
@@ -53,12 +54,22 @@ function snapshotRows(incident:Incident,formatTime:(time:string)=>string){
     ]),
   ]
 }
+function environmentPopulationRows(population:EnvironmentPopulation|undefined){
+  if(!population)return []
+  if(population.status==='unavailable')return [['Bevolking',populationLine(population),population.message],[]]
+  return [['Bevolking','CBS Vierkantstatistieken · PDOK','Peildatum 1 januari '+population.year,population.resolution+' m'],
+    ['Statistiek','Schatting','Geografische dekking'],...population.fields.map(field=>{
+      const {label,value,coverage}=populationMetric(field)
+      return [label,value,coverage]
+    }),[]]
+}
 export const resultRows=(analysis:Analysis)=>[
   ...(analysis.polygon?[['Onderzoeksgebied',Array.isArray(analysis.polygon)?'Getekend zoekgebied':'Samengesteld zoekgebied'],['Oppervlakte (m²)',Math.round(boundarySize(analysis.polygon))],
     ['Afstandsreferentie WGS84',coordinateLabel(analysis.center)],['Grens WGS84 (GeoJSON)',JSON.stringify(boundaryGeometry(analysis.polygon))],[]]:[]),
   ...(analysis.sector?[['Indicatieve sector',analysis.sector.mode==='upwind'?'Herkomst':'Verspreiding'],['Richting naar (°)',analysis.sector.direction],['Openingshoek (°)',analysis.sector.angle],['Open-Meteo modeltijd',analysis.sector.weatherAt],['Doel','Eerste beeldvorming'],[]]:[]),
-  ['Type','Naam','Afstand (m)','Lengtegraad','Breedtegraad','Bron','Actualiteit','Bron-ID'],
-  ...analysis.results.map(r=>[r.type,r.name,r.meters,...r.position,r.source,r.updated,r.reference]),
+  ...environmentPopulationRows(analysis.population),
+  ['Type','Naam','Afstand (m)','Lengtegraad','Breedtegraad','Bron','Actualiteit','Bron-ID','Classificaties'],
+  ...analysis.results.map(r=>[r.type,r.name,r.meters,...r.position,r.source,r.updated,r.reference,r.classifications?.join(' · ')]),
   [],['Dekking','Bron','Status'],...analysis.coverage.map(c=>['Bronstatus',c.source,c.status])]
 function p2000Rows(attachment:P2000Attachment){
   return [

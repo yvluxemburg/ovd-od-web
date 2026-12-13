@@ -2,10 +2,39 @@ import {useEffect,useRef,useState} from 'react'
 import {AlertTriangle,ArrowUpRight} from 'lucide-react'
 import type {Config} from '../config'
 import type {Analysis} from './environment'
-import {environmentMapCount,environmentObjectType,summarizeEnvironment,type EnvironmentGroupId,type EnvironmentMarker,type EnvironmentSection} from './summarizeEnvironment'
+import {classificationCounts,environmentMapCount,environmentObjectType,summarizeEnvironment,type EnvironmentGroupId,type EnvironmentMarker,type EnvironmentSection} from './summarizeEnvironment'
 import {displayDistance} from './geometry'
+import {populationMetric,type EnvironmentPopulation} from './environmentPopulation'
+import {cbsSource} from './population/catalog'
+import {formattedCount,formattedCoverage} from './population/report'
 
-const coverageLabels={returned:'Bron geraadpleegd',partial:'Onvolledig overzicht',unavailable:'Bron niet beschikbaar',skipped:'Bron overgeslagen','outside-scope':'Buiten zoekopdracht'}
+const coverageLabels={returned:'Bron geraadpleegd',partial:'Deelresultaat',unavailable:'Bron niet beschikbaar',skipped:'Bron overgeslagen','map-only':'Alleen kaartweergave','outside-scope':'Buiten zoekopdracht'}
+
+export function EnvironmentPopulationOverview({population}:{population:EnvironmentPopulation}){
+  if(population.status==='unavailable')return <section className="card"><h3>Bevolking</h3><p>Inwoneraantal onbekend</p><p className="help">{population.message}</p></section>
+  const total=population.fields.find(field=>field.key==='aantalInwoners')
+  const primary=population.fields.filter(field=>['aantalInwoners0Tot15Jaar','aantalInwoners65JaarEnOuder','aantalPartHuishoudens','aantalWoningen'].includes(field.key))
+  return <section className="card form-stack environment-population">
+    <h3>Bevolking</h3>
+    <div className="population-lead">
+      <strong>{formattedCount(total?.estimate??null)}</strong>
+      <span>Geregistreerde inwoners · {population.partial||!total||total.coverage<.999999?'Gepubliceerde deelgegevens':'Schatting'}</span>
+      <small>{formattedCoverage(total?.coverage??0)} geografische dekking van inwonercijfers</small>
+    </div>
+    <dl className="population-metrics">{primary.map(field=>{
+      const metric=populationMetric(field)
+      return <div key={field.key}><dt>{metric.label}</dt><dd>{metric.value}</dd><small>{metric.coverage} dekking</small></div>
+    })}</dl>
+    <details><summary>Meer bevolkingscijfers en broninformatie</summary>
+      <ul className="environment-breakdown">{population.fields.filter(field=>field!==total&&!primary.includes(field)).map(field=>{
+        const metric=populationMetric(field)
+        return <li key={field.key}><span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.coverage} dekking</small></li>
+      })}</ul>
+      <p className="help">{cbsSource} · peildatum 1 januari {population.year} · {population.resolution} m · {population.bag} BAG-gewogen randcellen, {population.areaWeighted} oppervlaktegewogen{population.cached?' · hergebruikt uit deze sessie':''}.</p>
+    </details>
+    <p className="help">Geregistreerde woonbevolking op de peildatum. Het aantal aanwezige personen is onbekend.</p>
+  </section>
+}
 
 export function EnvironmentOverview({analysis,units,focus,showArea,expandedMapGroups,toggleMapGroup}:{analysis:Analysis;units:Config['units'];
   focus:(item:EnvironmentMarker)=>void;showArea:()=>void;expandedMapGroups:EnvironmentGroupId[];toggleMapGroup:(id:EnvironmentGroupId)=>void}){
@@ -21,9 +50,9 @@ export function EnvironmentOverview({analysis,units,focus,showArea,expandedMapGr
     const allOnMap=expandedMapGroups.includes(group.id)
     const count=environmentMapCount(group,allOnMap)
     const canToggle=environmentMapCount(group,false)<group.objects.length
+    const breakdown=classificationCounts(group.objects)
     return <article className={'environment-item'+(group.priority&&group.objects.length?' environment-found':'')} key={group.id}>
       <div className="environment-item-title"><strong><span className="environment-dot" aria-hidden="true" style={{backgroundColor:group.color}}/>{group.label}</strong><small>{coverageLabels[group.coverage]}</small></div>
-      <p className="help">{group.description}</p>
       {group.objects.length>0?<p className="environment-count">
         {group.objects.length} {group.coverage==='partial'?'in deelresultaat':'gevonden'}
         {distance!==undefined&&<> · {distance===0?'Raakt onderzoekslocatie':'Dichtstbij '+displayDistance(distance,units)}</>}
@@ -31,6 +60,10 @@ export function EnvironmentOverview({analysis,units,focus,showArea,expandedMapGr
       {group.priority&&group.objects[0]?.name&&<p className="help">{group.objects[0].name}</p>}
       {group.source&&<p className="help">{group.source}{group.updated&&' · bronstand '+new Date(group.updated).toLocaleString('nl-NL')}</p>}
       {group.objects.length>0&&group.coverage!=='returned'&&<p className="help">{group.status}</p>}
+      {!!breakdown.length&&(['bag','asbestos','groundwater','vulnerable','other'].includes(group.id)||breakdown.length>1)&&
+        <ul className="environment-breakdown">{breakdown.map(row=><li key={row.label}><span>{row.label}</span><strong>{row.count}</strong></li>)}</ul>}
+      {group.id==='asbestos'&&<p className="help">Aantal bevestigde asbestdaken onbekend.</p>}
+      {['bag','asbestos','groundwater'].includes(group.id)&&<p className="help">{group.description}</p>}
       {group.objects.length>0&&<>
         <p className="help">{count} van {group.objects.length} op de kaart</p>
         <div className="environment-actions">
@@ -50,6 +83,7 @@ export function EnvironmentOverview({analysis,units,focus,showArea,expandedMapGr
   }
 
   return <>
+    {analysis.population&&<EnvironmentPopulationOverview population={analysis.population}/>}
     <section ref={summary} className={'card environment-summary'+(hasAttention?' environment-found':'')}>
       <div className="card-heading"><AlertTriangle size={18}/><h3>{headline}</h3></div>
       <p>{limited?'Voor sommige categorieën ontbreken gegevens of zijn er maar gedeeltelijke resultaten.':'De getoonde bronnen zijn binnen de zoekopdracht bevraagd.'}</p>
@@ -60,11 +94,14 @@ export function EnvironmentOverview({analysis,units,focus,showArea,expandedMapGr
       <p className="help">Wat dit voor het incident betekent, hangt ook af van de stof en de verspreiding.</p>
       <button onClick={showArea}>Toon onderzoeksgebied op kaart</button>
     </section>
+    <h3>Kwetsbare locaties, risico’s en leefomgeving</h3>
     <div className="environment-groups">{attention.map(section)}</div>
-    {context.length>0&&<details className="card">
-      <summary>Gebouwen, wegen en overige kaartdetails ({context.reduce((total,g)=>total+g.objects.length,0)})</summary>
+    {context.some(group=>['bag','asbestos'].includes(group.id))&&<><h3>Bebouwing en asbest</h3>
+      <div className="environment-groups">{context.filter(group=>['bag','asbestos'].includes(group.id)).map(section)}</div></>}
+    {context.some(group=>!['bag','asbestos'].includes(group.id))&&<details className="card">
+      <summary>Gebouwen, wegen en overige kaartdetails ({context.filter(group=>!['bag','asbestos'].includes(group.id)).reduce((total,g)=>total+g.objects.length,0)})</summary>
       <p className="help">Een wegdeel is een kaartobject. Een BAG-pand kan meerdere woningen omvatten.</p>
-      <div className="environment-groups">{context.map(section)}</div>
+      <div className="environment-groups">{context.filter(group=>!['bag','asbestos'].includes(group.id)).map(section)}</div>
     </details>}
   </>
 }

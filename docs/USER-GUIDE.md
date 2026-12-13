@@ -8,6 +8,12 @@ Gebruik de [bestaande kaart- en incidenthandleiding](gebruik.md) voor GPS, zoeke
 
 Kies bovenaan de achtergrondkaart. Onder **Mobiliteit** zet je **Bussen** en **Treinen** afzonderlijk aan. Daar vind je ook de uitklapbare instellingen en bronnen van de OV-datadienst. **Operationele kaartprofielen** staat onderaan, direct onder **Eigen kaartlaag toevoegen**.
 
+## Omgevingsanalyse
+
+Zet de incidentlocatie vast en open **Omgevingsanalyse**. Kies de zoekafstand of het zoekgebied en start de analyse. Het overzicht groepeert bevolking, kwetsbare locaties, risico’s, leefomgeving, bebouwing en asbest. De BAG-telling betreft unieke locaties in gebruik. Eén locatie kan bij meerdere gebruiksdoelen voorkomen. De asbestkaart toont verdenkingen in Utrecht. **Brondekking en beperkingen** toont welke bronnen zijn bevraagd, deelresultaten gaven of alleen kaartbeeld bieden.
+
+Bij een lopend incident gebruikt **Analyseer en log bij incident** het ingestelde zoekgebied en bewaart de uitkomst direct lokaal. Een al uitgevoerde analyse kun je bewaren met **Analyse bewaren bij incident**. De logregel bevat de bevindingen. Onder **Werkruimte → Momentopnamen** staan de bevolkingscijfers, uitsplitsingen, brondekking en maximaal twaalf kaartpunten per categorie. Voor alle ontvangen objecten gebruik je de analyse-export.
+
 ## Incidentwerkruimte
 
 Open een incident en kies **Werkruimte**. Leg onder **Acties** een actie vast met een verantwoordelijke organisatie of functie, prioriteit en eventueel een deadline. Aanmaken, wijzigen, afronden en heropenen worden gekoppeld aan het bestaande logboek. Het actie-CSV bevat ook afgeronde acties.
@@ -17,8 +23,6 @@ Onder **BOB** leg je feiten, aannames, onzekerheden, oordeel en advies apart vas
 ### Bronmomentopnamen
 
 Actualiseer desgewenst eerst het **Incidentbeeld**. Kies daarna **Werkruimte → Momentopnamen** en **Momentopname vastleggen**. De opname bewaart de locatie, kaartinstellingen, het beschikbare modelweer en de omgevingsanalyse van dat moment. Een ontbrekende bron blijft herkenbaar. Het vastleggen vraagt geen bronnen opnieuw op.
-
-Vanuit een afgeronde **Omgevingsanalyse** kun je ook direct **Analyse bewaren bij incident** kiezen. Controleer het getoonde incidentnummer. De opname verschijnt onder **Werkruimte → Momentopnamen** en krijgt een regel in het logboek. Het zoekgebied, de brondekking en maximaal twaalf kaartpunten per categorie blijven beschikbaar. Voor alle ontvangen resultaten gebruik je de CSV- of GeoJSON-export vanuit de analyse.
 
 Bekijk een opname via **Opgeslagen momentopname** of download JSON of GeoJSON. GeoJSON bevat het oorspronkelijke onderzoeksgebied en maximaal twaalf nabije kaartpunten per categorie. In **SITRAP** kun je een opgeslagen bronmomentopname kiezen voordat je een nieuw concept opstelt. De historische bron en het tijdstip staan dan in de concepttekst.
 

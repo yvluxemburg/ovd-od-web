@@ -1,4 +1,6 @@
 import type {Analysis, Coverage, Result} from './environment'
+import {bagLocations,protectionZones} from './environment'
+import {asbestosLayerId} from '../services/asbestos'
 
 export const environmentGroups=[
   {id:'vulnerable',label:'Geregistreerde kwetsbare plekken',description:'Gebouwen en terreinen met een kwetsbaarheidsklasse in het landelijke register.',layer:'vulnerable',priority:true,color:'#a52971'},
@@ -8,6 +10,9 @@ export const environmentGroups=[
   {id:'risk',label:'Risicovolle activiteiten',description:'Locaties uit het landelijke register, bijvoorbeeld opslag van gevaarlijke stoffen.',layer:'rev',priority:true,color:'#b71f25'},
   {id:'nature',label:'Beschermde natuur',description:'Natuurgebieden met de status Natura 2000.',layer:'nature-vector',priority:true,color:'#48771b'},
   {id:'water',label:'Water in de omgeving',description:'Oppervlaktewater zoals sloten, plassen, kanalen en rivieren.',layer:'water',priority:true,color:'#087ba6'},
+  {id:'groundwater',label:'Grondwaterbescherming',description:'Beschermingszones volgens de provincie Utrecht. De bron heeft regionale dekking.',layer:protectionZones,priority:true,color:'#217a72'},
+  {id:'asbestos',label:'Asbestdaken',description:'ODU-inventarisatie voor Utrecht. De kaart bevat verdenkingen en geen categorie voor bevestigd asbest.',layer:asbestosLayerId,priority:false,color:'#8b5a19'},
+  {id:'bag',label:'BAG-locaties in gebruik',description:'Unieke verblijfsobjecten. Een locatie met meerdere gebruiksdoelen telt mee bij elk van die functies.',layer:bagLocations,priority:false,color:'#7754a5'},
   {id:'housing',label:'Woongebouwen',description:'Panden met een geregistreerde woonfunctie. Eén pand kan meerdere woningen bevatten.',layer:'buildings',priority:true,color:'#805429'},
   {id:'buildings',label:'Overige gebouwen',description:'Panden waarvoor deze bronselectie geen woonfunctie vermeldt.',layer:'buildings',priority:false,color:'#59647b'},
   {id:'roads',label:'Wegen en paden',description:'Stukken weg of pad zoals die op de basiskaart staan.',layer:'bgt',priority:false,color:'#434c55'},
@@ -19,6 +24,13 @@ export type EnvironmentMarker=Result & {markerId:number; group:EnvironmentGroup}
 const initialEnvironmentMarkers=12
 export type EnvironmentSection=EnvironmentGroup&{
   objects:EnvironmentMarker[];coverage:Coverage['coverage']|'outside-scope';status:string;source?:string;updated?:string
+}
+export function classificationCounts(objects:Result[]){
+  const totals=new Map<string,number>()
+  for(const object of objects){
+    for(const name of object.classifications??[])totals.set(name,(totals.get(name)??0)+1)
+  }
+  return [...totals].map(([label,count])=>({label,count})).sort((a,b)=>b.count-a.count||a.label.localeCompare(b.label,'nl'))
 }
 function groupFor(result:Result):EnvironmentGroupId {
   if(result.layerId==='buildings')return result.type==='BAG-pand met woonfunctie'?'housing':'buildings'

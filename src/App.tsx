@@ -15,6 +15,7 @@ import type {AerialComparison} from './features/map/aerialComparison'
 import type {LocalMapFile} from './features/map/localFiles'
 import {fileSearchAreas} from './features/map/fileSearchAreas'
 import type {AreaChoice} from './features/population/PopulationPanel'
+import {populationForEnvironment} from './features/environmentPopulation'
 import type {GeoJSONFeatureCollection} from 'ol/format/GeoJSON'
 import type {PopulationRun} from './features/population/analysis'
 import type {PopulationMapMode} from './features/population/mapDisplay'
@@ -355,14 +356,21 @@ export default function App(){
   function showWeather(position:Coordinate){
     openTab('weather');void fetchWeather(position)
   }
-  async function runAnalysis(position:Coordinate|null,radius:number,sector?:WindSector,polygon?:SearchBoundary,selection?:AnalysisSourceSelection){
+  async function runAnalysis(position:Coordinate|null,radius:number,sector?:WindSector,polygon?:SearchBoundary,selection?:AnalysisSourceSelection,logTarget?:Incident){
     if(!position||!Number.isFinite(radius)||radius<10||radius>20000)return
     analysisJob.current?.abort();setAnalysisError('')
     if(offline){setAnalysisBusy(false);setAnalysisError('Externe analysebronnen vereisen verbinding.');return}
     const request=new AbortController();analysisJob.current=request;setAnalysisBusy(true)
     try{
-      const results=await analyze(position,radius,cfg.layers,request.signal,sector,polygon,selection)
-      if(!request.signal.aborted){setExpandedMapGroups([]);setAnalysis(results)}
+      const [objects,population]=await Promise.all([
+        analyze(position,radius,cfg.layers,request.signal,sector,polygon,selection),
+        populationForEnvironment({center:position,radius,sector,polygon},request.signal),
+      ])
+      if(!request.signal.aborted){
+        const results={...objects,population}
+        setExpandedMapGroups([]);setAnalysis(results)
+        if(logTarget)saveAnalysisSnapshot(results,logTarget)
+      }
     }
     catch(e){if(!request.signal.aborted)setAnalysisError(message(e))}
     finally{if(!request.signal.aborted)setAnalysisBusy(false)}
@@ -551,14 +559,14 @@ export default function App(){
   ],[analysis,researchArea,areas,populationAreas,populationDrawings,localFiles])
   const analysisSaved=!!(incidentAnalysis&&analysisIncident?.snapshots?.some(snapshot=>snapshot.analysis?.at===incidentAnalysis.at))
   const analysisCapacity=(analysisIncident?.snapshots?.length??0)<snapshotLimit
-  const saveAnalysisSnapshot=()=>{
-    if(!analysisIncident||!incidentAnalysis||!ready||storageReadFailed||storageFailed||analysisSaved||!analysisCapacity)return
-    const snapshot=createSnapshot(analysisIncident,{id:crypto.randomUUID(),at:new Date().toISOString(),label:'Omgevingsanalyse',
-      config:cfg,view:mapApi?.center(),weather:snapshotWeather,analysis:incidentAnalysis})
+  const saveAnalysisSnapshot=(result=incidentAnalysis,target=analysisIncident)=>{
+    if(!target||!result||!ready||storageReadFailed||storageFailed||target.status==='Afgesloten')return
+    const snapshot=createSnapshot(target,{id:crypto.randomUUID(),at:new Date().toISOString(),label:'Omgevingsanalyse',
+      config:cfg,view:mapApi?.center(),weather:snapshotWeather,analysis:result})
     if(!snapshot.analysis)return
     const logId=crypto.randomUUID()
-    changeIncident(analysisIncident.id,incident=>incident.snapshots?.some(item=>item.analysis?.at===incidentAnalysis.at)
-      ?incident:recordSnapshot(incident,snapshot,logId))
+    changeIncident(target.id,incident=>incident.status==='Afgesloten'||incident.snapshots?.some(item=>item.analysis?.at===result.at)
+      ?incident:recordSnapshot(incident,snapshot,logId,true))
   }
   const pdf=async()=>{
     if(!active)return
@@ -781,11 +789,11 @@ export default function App(){
             researchArea?'research':incidentAnalysis?.sector?'analysis-wind':'')}>Bevolkingsanalyse voor dit gebied</button><AnalysisPanel key={pinnedIncident?.id??'kaartlocatie'} location={incidentPosition} address={pinned?.address??''}
             config={cfg} analysis={incidentAnalysis} busy={analysisBusy} error={analysisError}
             suggestion={cfg.incidentTypes.find(type=>type.id===pinnedIncident?.type)?.analysis}
-            incidentSnapshot={analysisIncident?{
+            incidentSnapshot={analysisIncident&&analysisIncident.status!=='Afgesloten'?{
               number:analysisIncident.number,saved:analysisSaved,full:!analysisCapacity,writable:ready&&!storageReadFailed&&!storageFailed,
-              save:saveAnalysisSnapshot,
+              save:()=>saveAnalysisSnapshot(),
             }:undefined}
-            run={(radius,sector,polygon,selection)=>void runAnalysis(incidentPosition,radius,sector,polygon,selection)}
+            run={(radius,sector,polygon,selection,log)=>void runAnalysis(incidentPosition,radius,sector,polygon,selection,log?analysisIncident??undefined:undefined)}
             researchArea={researchArea} drawResearchArea={()=>drawing('research-polygon')} editResearchArea={editResearchArea}
             weather={incidentWeather} refreshWeather={()=>{if(incidentPosition)void fetchWeather(incidentPosition)}}
             weatherLoading={incidentWeatherRequested&&weatherLoading} weatherError={incidentWeatherRequested?weatherError:''}
