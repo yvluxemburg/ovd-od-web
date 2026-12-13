@@ -10,7 +10,7 @@ import {displayDistance,distance,ring} from './geometry'
 
 export type AreaGeometry=GeoJSONPolygon|GeoJSONMultiPolygon
 export type SearchBoundary=Coordinate[]|AreaGeometry
-export type ResearchArea={radius:number;outline:SearchBoundary;label?:string}
+export type ResearchArea={radius:number;outline:SearchBoundary;label?:string;source?:'overlap'}
 export const polygonSize=(outline:Coordinate[])=>getArea(new Polygon([outline]),{projection:'EPSG:4326'})
 export const polygonGeometry=(outline:number[][])=>({type:'Polygon' as const,coordinates:[outline]})
 export const boundaryGeometry=(boundary:SearchBoundary):AreaGeometry=>Array.isArray(boundary)?polygonGeometry(boundary):boundary
