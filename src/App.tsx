@@ -759,7 +759,7 @@ export default function App(){
                 setStatus('Bevolkingsanalyse lokaal vastgelegd')
               }:undefined,
             }:undefined} status={setStatus}/></Suspense>}
-          {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={locationWeatherRequested&&weatherLoading} error={locationWeatherRequested?weatherError:''} units={cfg.units}
+          {tab==='weather'&&<WeatherPanel weather={currentWeather} index={weatherIndex} setIndex={setWeatherIndex} refresh={()=>void fetchWeather(selected??center)} loading={locationWeatherRequested&&weatherLoading} error={locationWeatherRequested?weatherError:''} units={cfg.units} position={selected??center}
             wind={{enabled:windOn,available:cfg.weather&&!offline,active:windFrame,times:windGrid?.times??[],status:windStatus,
               toggle:()=>{setWindOn(v=>!v);setWindIndex(0);if(!windOn&&matchMedia('(max-width: 929px)').matches)setOpen(false)},
               setFrame:setWindIndex,refresh:()=>setWindRevision(v=>v+1)}}/>}

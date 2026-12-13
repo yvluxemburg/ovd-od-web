@@ -11,6 +11,7 @@ import {waterIncidentMeasurements,waterObjectSources} from '../services/waterInc
 const serviceNames={
   address:'PDOK Locatieserver',
   weather:'Open-Meteo · weer op locatie',
+  'weather-history':'Open-Meteo · historische modeluren',
   wind:'Open-Meteo · windkaart',
   'ahn-profile':'PDOK · AHN-hoogteprofiel',
   'population:cbs-100':'CBS / PDOK · vierkantstatistieken 100 m',

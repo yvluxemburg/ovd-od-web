@@ -2023,6 +2023,37 @@ test('GPS probeert opnieuw als de eerste locatiebepaling geen positie geeft',asy
   await expect(page.getByText('GPS ±24 m')).toBeVisible()
   await expect(page.locator('.map-breadcrumb')).toContainText('52.10000, 5.12500')
 })
+test('historisch modelweer scheidt ontbrekende en toekomstige uren en exporteert alleen historie',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-01-08T16:30:00Z'))
+  await page.route(/api\.open-meteo\.com\/v1\/forecast\?/,route=>{
+    const url=new URL(route.request().url())
+    if(url.searchParams.get('past_days')!=='7')return route.abort()
+    const time=['2025-12-30T12:00','2026-01-08T13:00','2026-01-08T14:00','2026-01-08T15:00','2026-01-08T16:00','2026-01-08T17:00']
+    return route.fulfill({json:{hourly:{
+      time,wind_speed_10m:[90,11,null,17,99,110],wind_gusts_10m:time.map(()=>20),
+      wind_direction_10m:time.map(()=>270),temperature_2m:time.map(()=>9),precipitation:time.map(()=>0),
+      relative_humidity_2m:time.map(()=>70),
+    }}})
+  })
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.09, 5.12')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await page.getByRole('button',{name:'Meteorologie',exact:true}).click()
+  await expect(page.getByRole('link',{name:'Officiële KNMI-weerwaarschuwingen'})).toHaveAttribute('href','https://www.knmi.nl/nederland-nu/weer/waarschuwingen')
+  await expect(page.getByRole('link',{name:'KNMI-neerslagradar'})).toBeVisible()
+  await page.getByText('Historisch modelweer',{exact:true}).click()
+  await page.getByRole('button',{name:'Historisch modelweer ophalen',exact:true}).click()
+  const hour=page.getByLabel('Historisch modeluur')
+  await expect(hour.locator('option')).toHaveCount(2)
+  await expect(hour).toHaveValue('1')
+  await expect(page.getByText('2 van 168 voltooide modeluren',{exact:false})).toBeVisible()
+  await expect(page.getByText(/Wind uit W \(270°\) · naar O \(90°\)/)).toBeVisible()
+  const download=page.waitForEvent('download')
+  await page.getByRole('button',{name:'Historisch modelweer als CSV'}).click()
+  const report=await downloadedText(await download)
+  expect(report).toContain('2026-01-08T15:00Z')
+  expect(report).not.toContain('2026-01-08T14:00Z')
+  expect(report).not.toContain('2026-01-08T16:00Z')
+})
 test('windkaart laadt meerdere modelpunten en toont de verwachting',async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.reload()

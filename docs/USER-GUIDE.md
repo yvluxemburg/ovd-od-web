@@ -20,6 +20,10 @@ Kies **Omgevingsanalyse afdrukken / PDF** voor een zelfstandig tekstoverzicht me
 
 Bij een lopend incident gebruikt **Analyseer en log bij incident** het ingestelde zoekgebied en bewaart de uitkomst direct lokaal. Een al uitgevoerde analyse kun je bewaren met **Analyse bewaren bij incident**. De logregel bevat de bevindingen. Onder **Werkruimte → Momentopnamen** staan de bevolkingscijfers, uitsplitsingen, brondekking en maximaal twaalf kaartpunten per categorie. Voor alle ontvangen objecten gebruik je de analyse-export.
 
+## Weer
+
+Open onder **Weer** de officiële waarschuwingen of radar bij het KNMI. Onder **Historisch modelweer** kies je na het ophalen een voltooid uur van de afgelopen zeven dagen voor de geselecteerde locatie. De app geeft aan hoeveel bruikbare modeluren ontvangen zijn. Je kunt de reeks lokaal exporteren als CSV.
+
 ## Incidentwerkruimte
 
 Open een incident en kies **Werkruimte**. Leg onder **Acties** een actie vast met een verantwoordelijke organisatie of functie, prioriteit en eventueel een deadline. Aanmaken, wijzigen, afronden en heropenen worden gekoppeld aan het bestaande logboek. Het actie-CSV bevat ook afgeronde acties.

@@ -1,10 +1,11 @@
 import {RefreshCw,Wind} from 'lucide-react'
-import type {Config} from '../../config'
+import type {Config,Coordinate} from '../../config'
 import {compass,downwind} from '../geometry'
-import {isStale,type Weather} from '../../services/sources'
+import {isStale,knmiRadarUrl,knmiWarningsUrl,type Weather} from '../../services/sources'
 import {dateTime} from '../reports'
 import {Notice} from '../../components/common'
 import {windStops} from './windField'
+import {WeatherHistoryPanel} from './WeatherHistoryPanel'
 export const windSpeed=(speed:number,units:Config['units'])=>units==='imperial'?(speed/1.609344).toFixed(1)+' mph':speed.toFixed(1)+' km/u'
 export function WindScale({units}:{units:Config['units']}){
   return <div className="wind-scale" role="img" aria-label={'Windsnelheid van 0 tot '+windSpeed(80,units)}>
@@ -13,11 +14,16 @@ export function WindScale({units}:{units:Config['units']}){
   </div>
 }
 type WindControls={enabled:boolean;available:boolean;active:number;times:string[];status:string;toggle:()=>void;setFrame:(i:number)=>void;refresh:()=>void}
-export function WeatherPanel({weather,index,setIndex,refresh,loading,error,units,wind}:{weather:Weather|null;index:number;setIndex:(i:number)=>void;refresh:()=>void;loading:boolean;error:string;units:Config['units'];wind:WindControls}){
+export function WeatherPanel({weather,index,setIndex,refresh,loading,error,units,wind,position}:{weather:Weather|null;index:number;setIndex:(i:number)=>void;refresh:()=>void;loading:boolean;error:string;units:Config['units'];wind:WindControls;position:Coordinate}){
   const samples=weather?[weather.current,...weather.hours]:[]
   const sample=samples[index]??samples[0]
   return <>
-    <a className="button" href="https://dataverkenner.knmi.nl/metingen/wind" target="_blank" rel="noreferrer">KNMI · actuele metingen van weerstations</a>
+    <section className="card form-stack">
+      <h3>KNMI</h3>
+      <a className="button" href={knmiWarningsUrl} target="_blank" rel="noreferrer">Officiële KNMI-weerwaarschuwingen</a>
+      <a className="button" href={knmiRadarUrl} target="_blank" rel="noreferrer">KNMI-neerslagradar</a>
+      <a className="button" href="https://dataverkenner.knmi.nl/metingen/wind" target="_blank" rel="noreferrer">KNMI · actuele metingen van weerstations</a>
+    </section>
     <section className="card form-stack">
       <div className="card-heading"><Wind size={19}/><h3>Windkaart</h3></div>
       <button className="outline-wide" aria-pressed={wind.enabled} disabled={!wind.available&&!wind.enabled} onClick={wind.toggle}>
@@ -48,5 +54,6 @@ export function WeatherPanel({weather,index,setIndex,refresh,loading,error,units
       <label className="field"><span>Verwachtingstijdlijn</span><input type="range" min="0" max={samples.length-1} value={index} onChange={e=>setIndex(Number(e.target.value))}/></label>
       <p className="help"><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> · CC BY 4.0 · opgehaald {dateTime(weather.received)}</p>
     </>}
+    <WeatherHistoryPanel key={position.map(value=>value.toFixed(3)).join(',')} position={position} available={wind.available} units={units}/>
   </>
 }
