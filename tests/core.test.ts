@@ -8,6 +8,7 @@ import {defaults,updateCatalog,validateConfig,safeUrl} from '../src/config'
 import {combineBackup,makeBackup,parseBackup} from '../src/features/settings/backup'
 import {csv,reportGeo,reportRows} from '../src/features/reports'
 import {createSnapshot,recordSnapshot,savedPointCount,snapshotAnalysisSummary,snapshotGeo,validSnapshot} from '../src/features/incidents/incidentSnapshots'
+import {prepareIncidentDocument,readIncidentDocument} from '../src/features/incidents/incidentDocuments'
 import {openActions,recordAction,sitrepText,type ActionInput} from '../src/features/incidents/incidentWork'
 import {recordSample,sampleFeatures,sampleRows,type SampleInput} from '../src/features/incidents/incidentSamples'
 import {handoverText} from '../src/features/incidents/incidentHandover'
@@ -42,6 +43,21 @@ import {environmentMapCount,summarizeEnvironment} from '../src/features/summariz
 import {normalizeWindGrid} from '../src/features/weather/windField'
 import type {Analysis, Result} from '../src/features/environment'
 import {forgetChangedLayers,forgetSource,getSourceStatus,observeSource,recordSource,subscribeSourceStatus} from '../src/services/sourceStatus'
+
+describe('lokale testdocumenten',()=>{
+  it('bewaart de exacte bytes en toetst bestandstype en inhoud bij herstel',async()=>{
+    const bytes='{"oefening":"synthetisch"}'
+    const document=await prepareIncidentDocument(new File([bytes],'../Test.JSON',{type:'application/json'}))
+    expect(document.name).toBe('_Test.json')
+    expect(new TextDecoder().decode(readIncidentDocument(document))).toBe(bytes)
+    expect(readIncidentDocument({...document,size:1})).toBeUndefined()
+    expect(readIncidentDocument({...document,name:'../../test.json'})).toBeUndefined()
+    expect(readIncidentDocument({...document,content:'<svg>'})).toBeUndefined()
+    await expect(prepareIncidentDocument(new File(['%PDF-1.7\n<script>'],'test.pdf'))).rejects.toThrow('bestandstype')
+    await expect(prepareIncidentDocument(new File(['ongeldige json'],'test.json'))).rejects.toThrow('bestandstype')
+    await expect(prepareIncidentDocument(new File(['oefening'],'test.html'))).rejects.toThrow('Kies een PDF')
+  })
+})
 
 describe('ruimtelijke objectselectie',()=>{
   it('selecteert echte raakvlakken en bewaart de volledige geometrie zonder vrije bronvelden',()=>{

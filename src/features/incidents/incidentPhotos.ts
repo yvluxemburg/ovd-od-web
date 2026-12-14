@@ -1,4 +1,5 @@
 import type {Incident} from '../../storage'
+import {decodeBoundedFile,decodeFile,encodeFile} from './fileEncoding'
 
 export type IncidentPhoto={id:string;title:string;at:string;width:number;height:number;jpeg:string}
 export const photoLimit=4
@@ -8,7 +9,6 @@ const storedLimit=240_000
 const scanMarker=0xda
 const startOfFrame=[0xc0,0xc1,0xc2]
 const invalidPhoto='Gebruik een geldig JPEG- of PNG-bestand.'
-const photoBase64=/^[A-Za-z0-9+/]+={0,2}$/
 
 function jpegHeader(bytes:Uint8Array){
   if(bytes[0]!==0xff||bytes[1]!==0xd8)return
@@ -46,8 +46,7 @@ function imageHeader(bytes:Uint8Array<ArrayBuffer>){
   const header=new DataView(bytes.buffer)
   return {width:header.getUint32(16),height:header.getUint32(20),type:'image/png'}
 }
-const encode=(bytes:Uint8Array)=>btoa(Array.from(bytes,byte=>String.fromCharCode(byte)).join(''))
-export const decodePhoto=(value:string)=>Uint8Array.from(atob(value),char=>char.charCodeAt(0))
+export const decodePhoto=decodeFile
 export const photoUrl=(photo:IncidentPhoto)=>'data:image/jpeg;base64,'+photo.jpeg
 
 export async function prepareIncidentPhoto(file:File,title:string):Promise<IncidentPhoto>{
@@ -77,7 +76,7 @@ export async function prepareIncidentPhoto(file:File,title:string):Promise<Incid
       const stripped=new Uint8Array(header.keep.reduce((size,[start,end])=>size+end-start,0))
       let offset=0
       for(const [start,end] of header.keep){stripped.set(bytes.subarray(start,end),offset);offset+=end-start}
-      const photo={id:crypto.randomUUID(),title:title.trim().slice(0,100),at:new Date().toISOString(),width,height,jpeg:encode(stripped)}
+      const photo={id:crypto.randomUUID(),title:title.trim().slice(0,100),at:new Date().toISOString(),width,height,jpeg:encodeFile(stripped)}
       if(validIncidentPhoto(photo))return photo
       break
     }
@@ -87,10 +86,9 @@ export async function prepareIncidentPhoto(file:File,title:string):Promise<Incid
 
 export function validIncidentPhoto(value:Record<string,unknown>){
   const {title,at,jpeg,width,height}=value
-  if(typeof title!=='string'||!title.trim()||title.length>100||typeof at!=='string'||at.length>40||!Number.isFinite(Date.parse(at))||
-    typeof jpeg!=='string'||jpeg.length>Math.ceil(storedLimit/3)*4||jpeg.length%4!==0||!photoBase64.test(jpeg))return false
-  let bytes:Uint8Array
-  try{bytes=decodePhoto(jpeg)}catch{return false}
+  if(typeof title!=='string'||!title.trim()||title.length>100||typeof at!=='string'||at.length>40||!Number.isFinite(Date.parse(at)))return false
+  const bytes=decodeBoundedFile(jpeg,storedLimit)
+  if(!bytes)return false
   const header=jpegHeader(bytes)
   if(!header||header.width!==width||header.height!==height||header.width>edge||header.height>edge||bytes.length>storedLimit||
     header.keep.reduce((size,[start,end])=>size+end-start,0)!==bytes.length)return false

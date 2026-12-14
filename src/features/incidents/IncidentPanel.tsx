@@ -110,7 +110,7 @@ export function IncidentPanel({config,incidents,active,draft,onStart,onDraftChan
         <button className="danger-text" disabled={!writable} onClick={()=>{
           const location=active.address||coordinateLabel(active.location)
           if(!window.confirm('Incident '+active.number+' verwijderen?\n'+typeName(active.type)+' · '+location+
-            '\n\nDit verwijdert het lokale dossier met het logboek, acties, monsters, foto’s en momentopnamen. Deze handeling kan niet ongedaan worden gemaakt.'))return
+            '\n\nDit verwijdert het lokale dossier met het logboek, acties, monsters, bijlagen en momentopnamen. Deze handeling kan niet ongedaan worden gemaakt.'))return
           setQuery('');setArchive(Boolean(active.archivedAt));onRemove(active.id)
         }}><Trash2 size={16}/> Incident verwijderen</button>
       </ActionRow>

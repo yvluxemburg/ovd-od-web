@@ -11,7 +11,7 @@ export function BackupPanel({data,restore}:{data:LocalData;restore:(backup:Local
   const [busy,setBusy]=useState(false)
   return <section className="card form-stack">
     <h3>Lokale back-up</h3>
-    <p className="help">Een back-up bevat instellingen, testregistraties en opgeslagen testfoto’s als leesbaar JSON. Gebruik uitsluitend toegestane gegevens. Een import voegt nieuwe registraties toe en stopt bij conflicten.</p>
+    <p className="help">Een back-up bevat instellingen, testregistraties, testfoto’s en testdocumenten als leesbaar JSON. Gebruik uitsluitend toegestane gegevens. Een import voegt nieuwe registraties toe en stopt bij conflicten.</p>
     <button disabled={busy} onClick={()=>{
       const backup=makeBackup(data)
       if(new Blob([JSON.stringify(backup,null,2)]).size>maximumBackupBytes){setNotice('Back-up groter dan 12 MB. Exporteer incidenten afzonderlijk via Rapportage.');return}

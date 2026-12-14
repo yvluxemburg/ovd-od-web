@@ -1,6 +1,6 @@
 export const storageSchema=1
 // Raise when a release writes data older readers cannot safely preserve.
-export const rollbackCompatibility=12
+export const rollbackCompatibility=13
 const stableVersion=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 const developmentVersion=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-(dev|alpha|beta|rc)\.(0|[1-9]\d*)$/
 export const buildTargets={

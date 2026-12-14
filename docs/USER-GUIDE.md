@@ -30,6 +30,8 @@ Onder **Werkruimte → Foto’s** voeg je maximaal vier JPEG- of PNG-testbeelden
 
 Download een JPEG vanuit de fotolijst. Onder **Rapportage** kun je kiezen voor een afdrukrapport met testfoto’s of een afzonderlijke, importeerbare incidentback-up met foto’s. Gewone incidentrapporten bevatten alleen fotometadata. De volledige lokale back-up bevat ook de foto’s.
 
+Onder **Werkruimte → Documenten** bewaar je maximaal vier PDF-, TXT-, CSV- of JSON-testbestanden van elk maximaal 500 kB. Gebruik **Download document** om het oorspronkelijke bestand terug te krijgen. Het document blijft beschikbaar na offline herladen. Rapporten vermelden de bestanden. Voor overdracht naar een andere browser gebruik je **Incidentback-up met bijlagen** of de volledige lokale back-up.
+
 Open een incident en kies **Werkruimte**. Leg onder **Acties** een actie vast met een verantwoordelijke organisatie of functie, prioriteit en eventueel een deadline. Aanmaken, wijzigen, afronden en heropenen worden gekoppeld aan het bestaande logboek. Het actie-CSV bevat ook afgeronde acties.
 
 Onder **BOB** leg je feiten, aannames, onzekerheden, oordeel en advies apart vast. Waarnemingen en besluiten komen uit dezelfde gegevens als het bestaande incidentformulier. Onder **SITRAP** maak je daarvan een aanpasbaar concept met de openstaande acties en beschikbare, bijpassende weer- en analysecontext. De tekst wordt lokaal bewaard. Controleer en bewerk hem voor overdracht. Een volgende opbouw vraagt bevestiging en vervangt het bestaande concept. Deel uitsluitend toegestane gegevens via TXT of browserafdruk.

@@ -9,6 +9,7 @@ import {archiveTimestamp} from '../incidents/incidentArchive'
 import {mapObjectLimit,validIncidentMapObject} from '../incidents/incidentMapObjects'
 import {populationLimit,validPopulationSnapshot} from '../population/report'
 import {photoLimit,validIncidentPhoto} from '../incidents/incidentPhotos'
+import {documentLimit,readIncidentDocument} from '../incidents/incidentDocuments'
 
 export const maximumBackupBytes=12_000_000
 export function makeBackup(data:LocalData){
@@ -56,6 +57,7 @@ function validIncidentWork(item:Record<string,unknown>){
   if(item.mapObjects!==undefined&&!items(item.mapObjects,validIncidentMapObject,mapObjectLimit))return false
   if(item.population!==undefined&&!items(item.population,row=>validPopulationSnapshot(row,item.id),populationLimit))return false
   if(item.photos!==undefined&&!items(item.photos,validIncidentPhoto,photoLimit))return false
+  if(item.documents!==undefined&&!items(item.documents,row=>!!readIncidentDocument(row),documentLimit))return false
   const numbers=new Set<string>()
   if(item.samples!==undefined&&!items(item.samples,sample=>{
     if(!validSample(sample))return false

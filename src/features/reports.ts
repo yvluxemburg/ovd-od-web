@@ -139,6 +139,7 @@ export function reportRows(config:Config,incident:Incident,weather:Weather|null,
     ...(incident.snapshots?.length?[[],['Historische bronmomentopnamen'],...snapshotRows(incident,time=>time)]:[]),
     ...(incident.samples?.length?[[],['Monsterneming',sampleNotice],...sampleRows(incident.samples)]:[]),
     ...(incident.photos?.length?[[],['Testfoto’s'],...photoRows(incident)]:[]),
+    ...(incident.documents?.length?[[],['Testdocumenten'],...documentRows(incident)]:[]),
     ...(incident.mapObjects?.length?[[],['Vastgelegde kaartobjecten'],...mapObjectRows(incident,time=>time)]:[]),
     ...(incident.population??[]).flatMap(snapshot=>[[],['Bevolkingsanalyse',snapshot.savedAt],['Notitie',snapshot.notes],...populationRows(snapshot.result)]),
     ...(incident.handover?.text.trim()?[[],['Overdrachtsconcept',incident.handover.updatedAt],['Concepttekst',incident.handover.text]]:[]),
@@ -191,6 +192,8 @@ export function printTextReport(title:string,text:string,options?:{tab:Window;im
 }
 const photoRows=(incident:Incident)=>[['Titel','Vastgelegd (UTC)','Breedte (px)','Hoogte (px)'],
   ...(incident.photos??[]).map(photo=>[photo.title,photo.at,photo.width,photo.height])]
+const documentRows=(incident:Incident)=>[['Bestandsnaam','Formaat','Grootte (bytes)','Vastgelegd (UTC)'],
+  ...(incident.documents??[]).map(document=>[document.name,document.format.toUpperCase(),document.size,document.at])]
 export function printReport(tab:Window,config:Config,incident:Incident,image:string|undefined,weather:Weather|null,analysis:Analysis|null,includePhotos=false){
   const doc=tab.document
   doc.title=config.reportTitle+' · '+incident.number
@@ -241,6 +244,7 @@ export function printReport(tab:Window,config:Config,incident:Incident,image:str
       const picture=doc.createElement('img');picture.alt=photo.title;picture.src=photoUrl(photo);doc.body.append(picture)
     }
   }
+  if(incident.documents?.length){put('h2','Testdocumenten');table(documentRows(incident))}
   const bob=bobRows(incident)
   if(bob.length){put('h2','Beeld-, oordeel- en besluitvorming');table(bob)}
   if(incident.sitrep?.text.trim()){put('h2','SITRAP-concept');put('p',incident.sitrep.text)}
