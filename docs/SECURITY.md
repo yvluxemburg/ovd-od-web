@@ -4,4 +4,6 @@
 
 Back-ups bevatten leesbare lokale data. Gebruik een door de organisatie toegestane opslaglocatie. Import vraagt keuze en bevestiging en valideert bestandsgrootte, gegevensstructuur, bronlinks en verwijzingen. De app verstuurt het back-upbestand nergens heen.
 
+Lokale testfoto’s worden op bestandsinhoud, dimensies en grootte gecontroleerd. De browser tekent het geopende beeld opnieuw, verkleint het en slaat alleen een JPEG-kopie zonder oorspronkelijke metadata op. Een beeld kan zelf herkenbare of vertrouwelijke informatie bevatten. Gebruik alleen synthetische testbeelden. Standaardrapporten bevatten alleen fotometadata. Expliciete foto-export en lokale back-ups kunnen de foto’s bevatten en blijven leesbaar buiten de app.
+
 De releaseketen gebruikt per job minimale ingebouwde GitHub-rechten, attestatie, een controle vóór uitrol en eigenaarreview. Er is geen permanent uitrolgeheim tussen repositories. Zie [Releaseproces](RELEASE-PROCESS.md).

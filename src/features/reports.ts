@@ -9,6 +9,7 @@ import {snapshotAnalysisSummary,snapshotGeo,snapshotRange,snapshotWind} from './
 import {populationLine,populationMetric,type EnvironmentPopulation} from './environmentPopulation'
 import {sampleFeatures,sampleNotice,sampleRD,sampleRows} from './incidents/incidentSamples'
 import {incidentMapFeatures} from './incidents/incidentMapObjects'
+import {photoUrl} from './incidents/incidentPhotos'
 import {populationFeatures,populationRows} from './population/report'
 import {classificationCounts,summarizeEnvironment} from './summarizeEnvironment'
 import {p2000ContextLabel,p2000LinkedAlerts,p2000Notice,p2000Services,p2000Title,type P2000Attachment} from '../services/p2000'
@@ -137,6 +138,7 @@ export function reportRows(config:Config,incident:Incident,weather:Weather|null,
     ...(incident.sitrep?.text.trim()?[[],['SITRAP-concept',incident.sitrep.updatedAt],['Concepttekst',incident.sitrep.text]]:[]),
     ...(incident.snapshots?.length?[[],['Historische bronmomentopnamen'],...snapshotRows(incident,time=>time)]:[]),
     ...(incident.samples?.length?[[],['Monsterneming',sampleNotice],...sampleRows(incident.samples)]:[]),
+    ...(incident.photos?.length?[[],['Testfoto’s'],...photoRows(incident)]:[]),
     ...(incident.mapObjects?.length?[[],['Vastgelegde kaartobjecten'],...mapObjectRows(incident,time=>time)]:[]),
     ...(incident.population??[]).flatMap(snapshot=>[[],['Bevolkingsanalyse',snapshot.savedAt],['Notitie',snapshot.notes],...populationRows(snapshot.result)]),
     ...(incident.handover?.text.trim()?[[],['Overdrachtsconcept',incident.handover.updatedAt],['Concepttekst',incident.handover.text]]:[]),
@@ -187,7 +189,9 @@ export function printTextReport(title:string,text:string,options?:{tab:Window;im
   }
   tab.focus()
 }
-export function printReport(tab:Window,config:Config,incident:Incident,image:string|undefined,weather:Weather|null,analysis:Analysis|null){
+const photoRows=(incident:Incident)=>[['Titel','Vastgelegd (UTC)','Breedte (px)','Hoogte (px)'],
+  ...(incident.photos??[]).map(photo=>[photo.title,photo.at,photo.width,photo.height])]
+export function printReport(tab:Window,config:Config,incident:Incident,image:string|undefined,weather:Weather|null,analysis:Analysis|null,includePhotos=false){
   const doc=tab.document
   doc.title=config.reportTitle+' · '+incident.number
   doc.documentElement.lang='nl'
@@ -229,6 +233,14 @@ export function printReport(tab:Window,config:Config,incident:Incident,image:str
     ...[...incident.log].sort((a,b)=>a.at.localeCompare(b.at)).map(e=>[dateTime(e.at),e.category,e.text,e.id,e.correctionOf??'',e.actionItemId??'',e.snapshotId??'',
       ...(incident.samples?.length?[e.sampleId??'']:[]),...(incident.mapObjects?.length?[e.mapObjectId??'']:[])])])
   if(incident.actionItems?.length){put('h2','Actielijst');table(actionRows(incident))}
+  if(incident.photos?.length){
+    put('h2','Testfoto’s')
+    table(photoRows(incident))
+    if(includePhotos)for(const photo of incident.photos){
+      put('h3',photo.title)
+      const picture=doc.createElement('img');picture.alt=photo.title;picture.src=photoUrl(photo);doc.body.append(picture)
+    }
+  }
   const bob=bobRows(incident)
   if(bob.length){put('h2','Beeld-, oordeel- en besluitvorming');table(bob)}
   if(incident.sitrep?.text.trim()){put('h2','SITRAP-concept');put('p',incident.sitrep.text)}

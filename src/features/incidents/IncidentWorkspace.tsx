@@ -11,11 +11,12 @@ import {ActionPanel} from './ActionPanel'
 import {SnapshotPanel} from './SnapshotPanel'
 import {SamplePanel} from './SamplePanel'
 import {HandoverPanel} from './HandoverPanel'
+import {IncidentPhotoPanel} from './IncidentPhotoPanel'
 import type {IncidentSample} from './incidentSamples'
 import {snapshotAnalysisSummary,snapshotRange,snapshotWind,type MapSnapshotView} from './incidentSnapshots'
 import {bobFields,sitrepLimit,sitrepText,type IncidentChange} from './incidentWork'
 
-const tabs=['Acties','BOB','SITRAP','Momentopnamen','Kaartobjecten','Monsters','Overdracht'] as const
+const tabs=['Acties','BOB','SITRAP','Momentopnamen','Kaartobjecten','Monsters','Foto’s','Overdracht'] as const
 export default function IncidentWorkspace({incident,change,config,view,weather,snapshotWeather,analysis,writable,selected,showSample}:{
   incident:Incident;change:(update:IncidentChange)=>void;config:Config;view:()=>MapSnapshotView|undefined;
   weather:Weather|null;snapshotWeather:Weather|null;analysis:Analysis|null;writable:boolean;
@@ -42,6 +43,7 @@ export default function IncidentWorkspace({incident,change,config,view,weather,s
       </details>)}
     </section>}
     {tab==='Monsters'&&<SamplePanel incident={incident} change={change} selected={selected} showSample={showSample} writable={writable}/>}
+    {tab==='Foto’s'&&<IncidentPhotoPanel incident={incident} change={change} writable={writable}/>}
     {tab==='Overdracht'&&<HandoverPanel incident={incident} config={config} change={change} writable={writable}/>}
   </div>
 }
