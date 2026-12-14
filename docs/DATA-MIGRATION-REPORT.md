@@ -14,6 +14,8 @@ DEV.4 voegt optionele monsters, een koppeling tussen monster en logboek, en een 
 
 DEV.34 voegt optionele testfoto’s toe. Oude dossiers blijven zonder wijziging leesbaar. De back-upimport controleert unieke foto-ID’s, datum, dimensies, JPEG-structuur en afbeeldingslimieten. De databaseversie blijft 1. Rollback-compatibiliteit 12 voorkomt terugrol naar builds die testfoto’s niet via de beheerinterface kunnen terughalen.
 
+DEV.35 voegt optionele testdocumenten toe. Het databaseschema blijft 1. De back-upimport valideert document-ID, naam, tijdstempel, extensie, lengte en inhoud van de opgeslagen bytes. Rollback-compatibiliteit 13 bewaakt de overgang.
+
 DEV.5 gebruikt een optionele ISO-tijdstempel om een dossier in het archief te plaatsen. Bestaande dossiers komen zonder omzetting in de werkvoorraad. Een back-up controleert de archiefdatum en houdt een gearchiveerd dossier uit de actieve kaartcontext. De databaseversie blijft 1 en de rollbackindicator gaat naar 5.
 
 DEV.6 gebruikt het bestaande incidentformaat en typeprofielregister. Het registratieconcept blijft lokaal in de appsessie. Het nieuwe dossier krijgt eigen identificatie, locatie, status en lege registraties. De databaseversie blijft 1 en de rollbackindicator blijft 5.

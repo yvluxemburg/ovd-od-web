@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.35
+
+- Voeg maximaal vier lokale PDF-, TXT-, CSV- of JSON-testdocumenten toe aan een incident. Download het oorspronkelijke bestand of neem het mee in een expliciete incidentback-up.
+- Standaardrapporten vermelden alleen de bestandsgegevens. Toevoegen en verwijderen krijgen een logregel.
+
 ## 3.0.0-dev.34
 
 - Voeg maximaal vier lokale testfoto’s toe aan een incident. De app normaliseert JPEG en PNG, verwijdert oorspronkelijke metadata en legt toevoegen en verwijderen vast in het logboek.

@@ -1,6 +1,6 @@
 # Productiechecklist
 
-De [technische 3.0.0-proef op DEV.33](https://github.com/yvluxemburg/ovd-od-web/actions/runs/49175161591) toetste succesvol het kandidaatartifact, browseropslag, offlinegebruik, omgevingsscheiding en PWA-herstel. Het bewijs geldt voor die broncommit. Draai de proef opnieuw voor het artifact dat daadwerkelijk voor vrijgave wordt voorgesteld.
+De [technische 3.0.0-proef op DEV.34](https://github.com/yvluxemburg/ovd-od-web/actions/runs/49227440747) toetste succesvol het kandidaatartifact, browseropslag, offlinegebruik, omgevingsscheiding en PWA-herstel. Het bewijs geldt voor die broncommit. Draai de proef opnieuw voor het artifact dat daadwerkelijk voor vrijgave wordt voorgesteld.
 
 - [ ] Functionele acceptatie en gedocumenteerde beperkingen goedgekeurd.
 - [ ] Browser-, migratie-, offline-, isolatie- en beveiligingscontroles geslaagd.

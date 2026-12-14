@@ -36,6 +36,7 @@ import {SettingsPanel} from './features/settings/SettingsPanel'
 import {BackupPanel} from './features/settings/BackupPanel'
 import {combineBackup,makeBackup,maximumBackupBytes} from './features/settings/backup'
 import {photoMetadata} from './features/incidents/incidentPhotos'
+import {documentMetadata} from './features/incidents/incidentDocuments'
 import {WeatherPanel,WindScale,windSpeed} from './features/weather/WeatherPanel'
 import {SourceStatusPanel} from './features/SourceStatusPanel'
 import {fetchWindGrid,type WindGrid} from './features/weather/windField'
@@ -837,19 +838,21 @@ export default function App(){
                 'Archiefrapport met de opgeslagen incidentgegevens, tijdlijn en beschikbare bronmomentopnamen.'
                 :'Rapport met incidentgegevens en tijdlijn. Bijpassende actuele weergegevens en een uitgevoerde analyse worden toegevoegd wanneer beschikbaar.'}</p>
               <button className="primary" onClick={()=>void pdf()}>Afdrukrapport / PDF</button>
-              {!!active.photos?.length&&<>
-                <p className="help">Rapporten vermelden de fototitels. Met de onderstaande opties voeg je ook de afbeeldingen toe. Deel alleen toegestane testgegevens.</p>
+              {!!(active.photos?.length||active.documents?.length)&&<>
+                <p className="help">Standaardrapporten vermelden bijlagen zonder bestandsinhoud. De incidentback-up bevat alle opgeslagen testbestanden.</p>
                 <ActionRow>
-                  <button onClick={()=>void pdf(true)}>Afdrukrapport met testfoto’s / PDF</button>
+                  {!!active.photos?.length&&<button onClick={()=>void pdf(true)}>Afdrukrapport met testfoto’s / PDF</button>}
                   <button onClick={()=>{
                     const backup=makeBackup({config:cfg,incidents:[active],complaints:[]})
                     if(new Blob([JSON.stringify(backup,null,2)]).size>maximumBackupBytes){setStatus('De incidentback-up is groter dan 12 MB.');return}
                     asJson(active.number+'-back-up.json',backup)
-                  }}>Incidentback-up met testfoto’s</button>
+                  }}>{active.documents?.length?'Incidentback-up met bijlagen':'Incidentback-up met testfoto’s'}</button>
                 </ActionRow>
               </>}
               <ActionRow><button onClick={()=>asCsv(active.number+'.csv',reportRows(cfg,active,reportWeather,reportAnalysis))}>CSV</button>
-                <button onClick={()=>asJson(active.number+'.json',{organization:cfg.organization,generatedAt:new Date().toISOString(),incident:{...active,photos:photoMetadata(active.photos)},weather:reportWeather,analysis:reportAnalysis,
+                <button onClick={()=>asJson(active.number+'.json',{organization:cfg.organization,generatedAt:new Date().toISOString(),incident:{
+                  ...active,photos:photoMetadata(active.photos),documents:documentMetadata(active.documents),
+                },weather:reportWeather,analysis:reportAnalysis,
                   ...(active.p2000?.length?{p2000Context:p2000Notice}:{})})}>JSON</button>
                 <button onClick={()=>asJson(active.number+'.geojson',reportGeo(active,reportAnalysis))}>GeoJSON</button></ActionRow>
             </section>}
