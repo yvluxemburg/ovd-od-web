@@ -2023,6 +2023,86 @@ test('GPS probeert opnieuw als de eerste locatiebepaling geen positie geeft',asy
   await expect(page.getByText('GPS ±24 m')).toBeVisible()
   await expect(page.locator('.map-breadcrumb')).toContainText('52.10000, 5.12500')
 })
+test('testfoto blijft lokaal en offline beschikbaar, met expliciete foto-export',async({page,context},testInfo)=>{
+  test.setTimeout(75_000)
+  await page.getByLabel('Zoek adres, postcode of coördinaten').fill('52.09, 5.12')
+  await page.getByRole('button',{name:'Zoeken',exact:true}).click()
+  await pinSelection(page)
+  const incidents=page.getByRole('button',{name:'Incidenten',exact:true})
+  const photos=page.getByRole('button',{name:'Foto’s',exact:true})
+  const workspace=page.getByRole('button',{name:'Werkruimte',exact:true})
+  await incidents.click()
+  await page.getByRole('button',{name:'Nieuw incident'}).click()
+  await page.getByRole('button',{name:'Incident registreren'}).click()
+  await workspace.click()
+  await photos.click()
+  const input=page.getByLabel('Kies testfoto (JPEG of PNG)',{exact:true})
+  const useJpeg=!!testInfo.project.use.hasTouch
+  const selectFile=(accepted:boolean)=>input.evaluate(async (element,{ok,jpeg})=>{
+    const canvas=document.createElement('canvas')
+    canvas.width=8;canvas.height=6
+    const ctx=canvas.getContext('2d')!
+    ctx.fillStyle='#ff7000'
+    ctx.fillRect(0,0,8,6)
+    const type=jpeg?'image/jpeg':'image/png'
+    let image:Blob|string=ok?await new Promise<Blob>(resolve=>canvas.toBlob(blob=>resolve(blob!),type)):'<svg />'
+    if(jpeg&&image instanceof Blob){
+      const marker=new TextEncoder().encode('Exif\0\0SYNTHETISCHE_LOCATIEMETADATA')
+      image=new Blob([image.slice(0,2),Uint8Array.of(255,225,0,marker.length+2),marker,image.slice(2)],{type})
+    }
+    const files=new DataTransfer()
+    files.items.add(new File([image],jpeg?'test.jpg':'test.png',{type}))
+    const field=element as HTMLInputElement
+    field.files=files.files
+    field.dispatchEvent(new Event('change',{bubbles:true}))
+  },{ok:accepted,jpeg:useJpeg})
+  await selectFile(false)
+  await page.getByLabel('Titel testfoto',{exact:true}).fill('Synthetisch oefenbeeld')
+  await page.getByRole('button',{name:'Testfoto bewaren',exact:true}).click()
+  await expect(page.getByRole('alert')).toContainText('geldig JPEG- of PNG-bestand')
+  await selectFile(true)
+  await page.getByRole('button',{name:'Testfoto bewaren',exact:true}).click()
+  await expect.poll(async()=> (await localData(page))?.incidents[0]?.photos?.[0]?.width).toBe(8)
+  await page.getByText('Synthetisch oefenbeeld',{exact:true}).click()
+  await expect.poll(()=>page.getByRole('img',{name:'Synthetisch oefenbeeld'}).evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(8)
+
+  await page.getByRole('complementary',{name:'Incidenten',exact:true}).getByRole('button',{name:'Rapportage',exact:true}).click()
+  const exported=page.waitForEvent('download')
+  await page.getByRole('button',{name:'JSON',exact:true}).click()
+  expect(JSON.parse(await downloadedText(await exported)).incident.photos[0]).not.toHaveProperty('jpeg')
+  const backupExport=page.waitForEvent('download')
+  await page.getByRole('button',{name:'Incidentback-up met testfoto’s',exact:true}).click()
+  const backup=JSON.parse(await downloadedText(await backupExport))
+  expect(backup.data.incidents[0].photos[0].jpeg).toMatch(/^\/9j/)
+  expect(atob(backup.data.incidents[0].photos[0].jpeg)).not.toContain('SYNTHETISCHE_LOCATIEMETADATA')
+  const plainPdf=page.waitForEvent('popup')
+  await page.getByRole('button',{name:'Afdrukrapport / PDF',exact:true}).click()
+  const plainReport=await plainPdf
+  await expect(plainReport.getByRole('heading',{name:'Testfoto’s'})).toBeVisible()
+  await expect(plainReport.getByRole('img',{name:'Synthetisch oefenbeeld'})).toHaveCount(0)
+  await plainReport.close()
+  const pdf=page.waitForEvent('popup')
+  await page.getByRole('button',{name:'Afdrukrapport met testfoto’s / PDF',exact:true}).click()
+  const report=await pdf
+  await expect(report.getByRole('img',{name:'Synthetisch oefenbeeld'})).toBeVisible()
+  await report.close()
+  await restoreLocalData(page,backup.data)
+
+  await expect.poll(()=>page.evaluate(()=>Boolean(navigator.serviceWorker.controller)),{timeout:20_000}).toBe(true)
+  await context.setOffline(true)
+  await page.reload()
+  await incidents.click()
+  if(!(await workspace.isVisible()))await page.getByRole('button',{name:/OVD-/}).first().click()
+  await workspace.click()
+  await photos.click()
+  await page.getByText('Synthetisch oefenbeeld',{exact:true}).click()
+  await expect.poll(()=>page.getByRole('img',{name:'Synthetisch oefenbeeld'}).evaluate(image=>(image as HTMLImageElement).naturalWidth)).toBe(8)
+  await page.getByRole('button',{name:'Testfoto verwijderen',exact:true}).click()
+  await expect(page.getByRole('img',{name:'Synthetisch oefenbeeld'})).toBeVisible()
+  await page.getByRole('button',{name:'Bevestig verwijderen testfoto',exact:true}).click()
+  await expect.poll(async()=> (await localData(page))?.incidents[0]?.photos?.length).toBe(0)
+  expect((await localData(page))?.incidents[0]?.log.map(entry=>entry.text)).toContain('Testfoto verwijderd · Synthetisch oefenbeeld')
+})
 test('historisch modelweer scheidt ontbrekende en toekomstige uren en exporteert alleen historie',async({page})=>{
   await page.clock.setFixedTime(new Date('2026-01-08T16:30:00Z'))
   await page.route(/api\.open-meteo\.com\/v1\/forecast\?/,route=>{

@@ -1,5 +1,10 @@
 # Changelog
 
+## 3.0.0-dev.34
+
+- Voeg maximaal vier lokale testfoto’s toe aan een incident. De app normaliseert JPEG en PNG, verwijdert oorspronkelijke metadata en legt toevoegen en verwijderen vast in het logboek.
+- Download een afzonderlijke JPEG of maak bewust een PDF of importeerbare incidentback-up met foto’s.
+
 ## 3.0.0-dev.33
 
 - Bekijk en exporteer de laatste zeven dagen aan historische modeluren op een gekozen locatie. Open officiële waarschuwingen en de neerslagradar rechtstreeks vanuit Weer.

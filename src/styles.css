@@ -249,6 +249,7 @@ button.plain{border-color:transparent;background:transparent}.plain:hover{backgr
 .back{align-self:flex-start;padding-left:0}
 .log-row{border-left:3px solid var(--accent);padding:8px 11px;background:var(--surface);border-radius:5px;overflow-wrap:anywhere}
 .log-row small{display:block;margin:4px 0}.log-row p,.preserve{white-space:pre-wrap;overflow-wrap:anywhere}
+.incident-photo{display:block;max-width:100%;max-height:300px;object-fit:contain;border-radius:6px;margin-block:7px}
 .location-mini{display:flex;align-items:center;gap:7px;font-size:12px}
 .coordinate-list{display:grid;gap:4px;font-size:12px;font-variant-numeric:tabular-nums}
 .coordinate-list div{display:grid;grid-template-columns:52px 1fr auto;align-items:center}
