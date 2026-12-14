@@ -7,7 +7,8 @@ import {defaults,updateCatalog,validateConfig,type Config,type Coordinate,type P
 import {Field,Empty,Notice,ActionRow} from './components/common'
 import {MapPanel,type Area,type MapApi,type Tool} from './features/map/MapPanel'
 import {initialDrawingControls} from './features/map/drawings'
-import {activateMapProfile,finishMapProfile,readMapProfileRestore} from './features/map/mapProfiles'
+import {activateMapProfile,finishMapProfile,informationLayerLimit,readMapProfileRestore} from './features/map/mapProfiles'
+import {isTerrainLayer} from './services/terrainManagement'
 import {LocalMapFilesPanel} from './features/map/LocalMapFilesPanel'
 import {AerialComparisonPanel} from './features/map/AerialComparisonPanel'
 import {ElevationProfilePanel,useElevationProfile} from './features/map/ElevationProfilePanel'
@@ -657,7 +658,19 @@ export default function App(){
           onHealth={(id,value)=>setHealth(prev=>prev[id]===value?prev:{...prev,[id]:value})} panelOpen={open}
           onPanel={()=>{setOpen(true);setPlacingIncident(false)}} reload={retry}
           onView={setCenter}/>}
-        <SearchBox onPlace={p=>go(p.coordinate,p.label)} offline={offline} onLocate={()=>{
+        <SearchBox onPlace={p=>{
+          go(p.coordinate,p.label)
+          if(!p.terrainManager||!p.bounds)return
+          mapApi?.fitLocalFile(p.bounds)
+          const terrain=cfg.layers.find(isTerrainLayer)
+          if(!terrain){setStatus('Voeg de kaartlaag Terreinbeheerders toe om de beheergebieden te zien.');return}
+          if(!terrain.active&&cfg.layers.filter(layer=>!layer.base&&layer.active).length>=informationLayerLimit){
+            setStatus('Schakel een informatielaag uit om Terreinbeheerders te activeren.');return
+          }
+          const name=p.terrainManager
+          update({...cfg,layers:cfg.layers.map(layer=>layer===terrain?{...layer,active:true,
+            terrainFilters:{managers:[name],activeOnly:layer.terrainFilters?.activeOnly??false}}:layer)})
+        }} offline={offline} onLocate={()=>{
           if(!mapApi){setStatus('De kaart wordt nog geladen. Probeer het zo opnieuw.');return}
           mapApi.gps(()=>{if(matchMedia('(max-width: 929px)').matches)setOpen(false)})
         }}/>

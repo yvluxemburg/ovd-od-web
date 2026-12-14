@@ -3,7 +3,7 @@ import type {Incident} from '../storage'
 import type {Weather} from '../services/sources'
 import type {Analysis} from './environment'
 import {coordinateLabel} from './geometry'
-import {describeAnalysisArea,boundaryGeometry,boundarySize} from './researchArea'
+import {analysisBoundary,describeAnalysisArea,boundaryGeometry,boundarySize} from './researchArea'
 import {actionRows,bobFields} from './incidents/incidentWork'
 import {snapshotAnalysisSummary,snapshotGeo,snapshotRange,snapshotWind} from './incidents/incidentSnapshots'
 import {populationLine,populationMetric,type EnvironmentPopulation} from './environmentPopulation'
@@ -12,6 +12,8 @@ import {incidentMapFeatures} from './incidents/incidentMapObjects'
 import {photoUrl} from './incidents/incidentPhotos'
 import {populationFeatures,populationRows} from './population/report'
 import {classificationCounts,summarizeEnvironment} from './summarizeEnvironment'
+import {terrainSummaryLines} from './terrainAnalysis'
+import {terrainNote} from '../services/terrainManagement'
 import {p2000ContextLabel,p2000LinkedAlerts,p2000Notice,p2000Services,p2000Title,type P2000Attachment} from '../services/p2000'
 export function download(name:string,data:BlobPart,type:string){
   const href=URL.createObjectURL(new Blob([data],{type}))
@@ -50,7 +52,7 @@ function snapshotRows(incident:Incident,formatTime:(time:string)=>string){
     ...(incident.snapshots??[]).map(({id,at,label,address,location,weather,analysis,layers})=>[
       label||id.slice(0,8),formatTime(at),address||coordinateLabel(location),
       weather?[weather.source,formatTime(weather.current.at),snapshotWind(weather),weather.staleAtCapture&&'al verouderd bij vastleggen'].filter(Boolean).join(' · '):'Geen modelweer vastgelegd',
-      analysis?[formatTime(analysis.at),snapshotRange(analysis),snapshotAnalysisSummary(analysis),
+      analysis?[formatTime(analysis.at),snapshotRange(analysis),snapshotAnalysisSummary(analysis),...(analysis.terrain?terrainSummaryLines(analysis.terrain):[]),
         ...analysis.coverage.map(source=>source.source+' · '+source.status)].join('\n'):'Geen omgevingsanalyse vastgelegd',
       layers.map(layer=>[layer.name,Math.round(layer.opacity*100)+'%',layer.source,layer.license].filter(Boolean).join(' · ')).join('\n'),
     ]),
@@ -70,6 +72,10 @@ export const resultRows=(analysis:Analysis)=>[
     ['Afstandsreferentie WGS84',coordinateLabel(analysis.center)],['Grens WGS84 (GeoJSON)',JSON.stringify(boundaryGeometry(analysis.polygon))],[]]:[]),
   ...(analysis.sector?[['Indicatieve sector',analysis.sector.mode==='upwind'?'Herkomst':'Verspreiding'],['Richting naar (°)',analysis.sector.direction],['Openingshoek (°)',analysis.sector.angle],['Open-Meteo modeltijd',analysis.sector.weatherAt],['Doel','Eerste beeldvorming'],[]]:[]),
   ...environmentPopulationRows(analysis.population),
+  ...(analysis.terrain?[[...terrainSummaryLines(analysis.terrain).slice(0,2)],
+    ['Terreinbeheerder','Polygonen','Oppervlakte binnen zoekgebied (m²)','Percentage','Natuurbeheertypen','Status','Op incidentlocatie'],
+    ...analysis.terrain.rows.map(row=>[row.name,row.polygons,Math.round(row.m2),row.percent.toFixed(2),row.types.join(' · '),row.statuses.join(' · '),row.atIncident?'Ja':'Nee']),
+    ['Overlap verschillende beheerders (m²)',Math.round(analysis.terrain.overlapM2)],['SNL-dekking',terrainNote],[]]:[]),
   ['Type','Naam','Afstand (m)','Lengtegraad','Breedtegraad','Bron','Actualiteit','Bron-ID','Classificaties'],
   ...analysis.results.map(r=>[r.type,r.name,r.meters,...r.position,r.source,r.updated,r.reference,r.classifications?.join(' · ')]),
   [],['Dekking','Bron','Status'],...analysis.coverage.map(c=>['Bronstatus',c.source,c.status])]
@@ -105,6 +111,7 @@ export function environmentPrintText(analysis:Analysis,units:Config['units'],inc
     'Bevindingen',
     ...(counts.length?counts:['Geen treffers in de ontvangen bronselectie. Raadpleeg de brondekking.']),
     'De Utrechtse ODU-inventarisatie toont verdenkingen. Het aantal bevestigde asbestdaken is onbekend.',
+    ...(analysis.terrain?['',...terrainSummaryLines(analysis.terrain)]:[]),
     '',
     'Brondekking en beperkingen',
     ...analysis.coverage.map(source=>source.source+' · '+source.status),
@@ -147,9 +154,9 @@ export function reportRows(config:Config,incident:Incident,weather:Weather|null,
 }
 export function analysisFeatures(analysis:Analysis){
   const features=analysis.results.map(({geometry,...properties})=>({type:'Feature',geometry,properties}))
-  if(!analysis.polygon)return features
-  return [{type:'Feature',geometry:boundaryGeometry(analysis.polygon),
-    properties:{kind:'Onderzoeksgebied',distanceFrom:analysis.center,coverage:analysis.coverage}},...features]
+  if(!analysis.polygon&&!analysis.terrain)return features
+  return [{type:'Feature',geometry:analysisBoundary(analysis.center,analysis.radius,analysis.sector,analysis.polygon),
+    properties:{kind:'Onderzoeksgebied',distanceFrom:analysis.center,coverage:analysis.coverage,terrain:analysis.terrain}},...features]
 }
 export function reportGeo(incident:Incident,analysis:Analysis|null){
   const alerts=(incident.p2000??[]).flatMap(attachment=>p2000LinkedAlerts(attachment).map(({position,...fields})=>({
@@ -158,7 +165,7 @@ export function reportGeo(incident:Incident,analysis:Analysis|null){
       attachmentId:attachment.alert.id,obtainedAt:attachment.at,contextStatus:attachment.contextStatus,
       clusterUrl:attachment.cluster?.url,linkedUnits:attachment.units},
   })))
-  return {type:'FeatureCollection',...(analysis?{analysisCoverage:analysis.coverage}:{}),features:[{type:'Feature',geometry:{type:'Point',coordinates:incident.location},
+  return {type:'FeatureCollection',...(analysis?{analysisCoverage:analysis.coverage,terrain:analysis.terrain}:{}),features:[{type:'Feature',geometry:{type:'Point',coordinates:incident.location},
     properties:{number:incident.number,type:incident.type,address:incident.address,...(incident.archivedAt?{archivedAt:incident.archivedAt}:{})}},...(analysis?analysisFeatures(analysis):[]),...alerts,
     ...(incident.snapshots??[]).flatMap(snapshot=>snapshotGeo(snapshot).features),...sampleFeatures(incident.samples??[]),
     ...incidentMapFeatures(incident.mapObjects??[]),...(incident.population??[]).flatMap(snapshot=>populationFeatures(snapshot.result))]}

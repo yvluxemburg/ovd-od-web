@@ -5,6 +5,7 @@ import type {Weather} from '../../services/sources'
 import type {Incident} from '../../storage'
 import type {Analysis} from '../environment'
 import {EnvironmentPopulationOverview} from '../EnvironmentOverview'
+import {TerrainAnalysisPanel} from '../TerrainAnalysisPanel'
 import {coordinateLabel,displayDistance} from '../geometry'
 import {asJson,dateTime} from '../reports'
 import type {IncidentChange} from './incidentWork'
@@ -71,6 +72,7 @@ function SnapshotDetails({snapshot,units}:{snapshot:IncidentSnapshot;units:Confi
       <strong>Omgevingsanalyse · {snapshotRange(analysis)}</strong>
       <small>Uitgevoerd {dateTime(analysis.at)} · {snapshotAnalysisSummary(analysis)}</small>
       {analysis.population&&<EnvironmentPopulationOverview population={analysis.population}/>}
+      {analysis.terrain&&<TerrainAnalysisPanel result={analysis.terrain}/>}
       {analysis.sector&&<small>Modeltijd zoeksector {dateTime(analysis.sector.weatherAt)} · eerste beeldvorming</small>}
       <details>
         <summary>Brondekking bij vastleggen</summary>

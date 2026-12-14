@@ -7,6 +7,8 @@ import {ActionRow,Empty,Field,Notice} from '../../components/common'
 import {informationLayerLimit,type MapProfileRestore} from './mapProfiles'
 import {hasTransitLayers,TransitLayers,type useTransit} from '../transit'
 import {populationLegend} from '../population/catalog'
+import {isTerrainLayer} from '../../services/terrainManagement'
+import {TerrainLayerControls} from './TerrainLayerControls'
 type Props={config:Config;update:(config:Config)=>void;health:Record<string,string>;offline:boolean;transit:ReturnType<typeof useTransit>;
   profileRestore?:MapProfileRestore;activate:(profile:Profile)=>void;finish:(restore:boolean)=>void}
 export function LayerPanel({config,update,health,offline,transit,profileRestore,activate,finish}:Props){
@@ -79,7 +81,8 @@ export function LayerPanel({config,update,health,offline,transit,profileRestore,
           </ActionRow>
           {l.id===asbestosLayerId&&l.url===asbestosService
             ? <ul className="roof-legend" aria-label="Legenda dakcategorieën">{roofCategories.map(category=><li key={category.label}><span aria-hidden="true" style={{backgroundColor:category.color}}/>{category.label}</li>)}</ul>
-            : l.protocol!=='WMS'&&<p className="help">Legenda via de bron indien beschikbaar.</p>}
+            : isTerrainLayer(l)?<TerrainLayerControls value={l.terrainFilters} change={terrainFilters=>alter(l.id,{terrainFilters})} offline={offline}/>
+              : l.protocol!=='WMS'&&<p className="help">Legenda via de bron indien beschikbaar.</p>}
         </div>}
       </div>)}
     </section>)}

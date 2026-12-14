@@ -4,6 +4,8 @@ import {parseCoordinate} from '../geometry'
 import {lookupPlace,searchPlaces,suggestPlaces,type Place,type Suggestion} from '../../services/sources'
 import {message} from '../../services/network'
 import {recordSource} from '../../services/sourceStatus'
+import {searchTerrain} from '../../services/terrainManagement'
+const terrainTerm=(text:string)=>/^beheerder\s*:\s*(.*)$/i.exec(text)?.[1]
 export function SearchBox({onPlace,offline,onLocate}:{onPlace:(p:Place)=>void;offline:boolean;onLocate:()=>void}){
   const [term,setTerm]=useState('')
   const [items,setItems]=useState<(Place|Suggestion)[]>([])
@@ -17,16 +19,16 @@ export function SearchBox({onPlace,offline,onLocate}:{onPlace:(p:Place)=>void;of
   useEffect(()=>()=>{clearTimeout(debounce.current);controller.current?.abort()},[])
   const clear=()=>{stop();setItems([]);setActive(-1);setError('');setBusy(false)}
   const choose=(p:Place)=>{clear();setTerm(p.label);onPlace(p)}
-  async function load<T>(get:(signal:AbortSignal)=>Promise<T>, done:(data:T)=>void){
+  async function load<T>(get:(signal:AbortSignal)=>Promise<T>, done:(data:T)=>void,provider='PDOK'){
     const request=new AbortController()
     const startedAt=Date.now()
     controller.current=request
     setBusy(true)
     try{
       const result=await get(request.signal)
-      if(!request.signal.aborted){recordSource('address','success',{startedAt});done(result)}
+      if(!request.signal.aborted){if(provider==='PDOK')recordSource('address','success',{startedAt});done(result)}
     }catch(error){
-      if(!request.signal.aborted){recordSource('address','failure',{startedAt});setError('PDOK: '+message(error))}
+      if(!request.signal.aborted){if(provider==='PDOK')recordSource('address','failure',{startedAt});setError(provider+' · '+message(error))}
     }
     finally{if(!request.signal.aborted)setBusy(false)}
   }
@@ -39,6 +41,11 @@ export function SearchBox({onPlace,offline,onLocate}:{onPlace:(p:Place)=>void;of
   function change(value:string){
     clear();setTerm(value)
     const text=value.trim()
+    const manager=terrainTerm(text)
+    if(manager!==undefined){
+      if(!offline&&manager.length>=3)debounce.current=setTimeout(()=>void load(signal=>searchTerrain(manager,signal),setItems,'Provincie Utrecht – SNL'),350)
+      return
+    }
     if(offline||text.length<3||!/\p{L}/u.test(text)&&!/\d{4}/.test(text))return
     try{if(parseCoordinate(text)||/^(rd|wgs84|gps)\b/i.test(text))return}catch{return}
     debounce.current=setTimeout(()=>void load(signal=>suggestPlaces(text,signal),setItems),300)
@@ -51,6 +58,15 @@ export function SearchBox({onPlace,offline,onLocate}:{onPlace:(p:Place)=>void;of
       try{
         const text=term.trim()
         if(!text)return
+        const manager=terrainTerm(text)
+        if(manager!==undefined){
+          if(offline){setError('Terreinbeheerders zoeken vereist verbinding.');return}
+          if(manager.length<3){setError('Vul na beheerder: minstens drie tekens in.');return}
+          await load(signal=>searchTerrain(manager,signal),matches=>{
+            setItems(matches);setError(matches.length?'':'Geen terreinbeheerder gevonden in de SNL-bron.')
+          },'Provincie Utrecht – SNL')
+          return
+        }
         const point=parseCoordinate(text)
         if(point){choose({label:text,coordinate:point});return}
         if(offline){setError('Adreszoeken vereist verbinding. Coördinaten invoeren kan offline.');return}

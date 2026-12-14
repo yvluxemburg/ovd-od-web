@@ -20,6 +20,8 @@ export function MapObjectCard({groups,busy,position,observedAt,target,close}:{
     {groups.filter(group=>group.state!=='empty').map((group,index)=><section className="map-object-group" key={group.source.id+'-'+index}>
       <h3>{group.source.name}</h3>
       {group.source.credit&&<small>Bron · {group.source.credit}</small>}
+      {group.source.sourcePage&&<p><a href={group.source.sourcePage} rel="noreferrer" target="_blank">Bekijk bronregistratie</a></p>}
+      {group.message&&<p className="help">{group.message}</p>}
       {group.state==='failure'&&<p>Objectinformatie van deze laag is niet beschikbaar.</p>}
       {group.state==='partial'&&<p className="help">Een deel van de objecten wordt getoond. Zoom in voor een gerichtere selectie.</p>}
       {group.objects.map((object,objectIndex)=>{

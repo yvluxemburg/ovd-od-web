@@ -4,7 +4,7 @@ import {fromRD} from '../geometry'
 import type {AreaGeometry} from '../researchArea'
 import type {Projected} from './calculate'
 
-function areaOf(polygons:MultiPolygon){
+export function areaOf(polygons:MultiPolygon){
   return polygons.reduce((sum,polygon)=>sum+polygon.reduce((part,ring,index)=>{
     const [x0,y0]=ring[0]
     return part+(index===0?1:-1)*Math.abs(ring.slice(1).reduce((area,[x,y],i)=>{

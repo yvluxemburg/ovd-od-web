@@ -1,6 +1,6 @@
 import type {Coordinate} from '../config'
 import {json,query} from './network'
-export type Place={label:string; coordinate:Coordinate}
+export type Place={label:string; coordinate:Coordinate;bounds?:number[];terrainManager?:string}
 export type Suggestion={id:string;label:string}
 const locationApi='https://api.pdok.nl/bzk/locatieserver/search/v3_1'
 export const searchEndpoint=locationApi+'/free'

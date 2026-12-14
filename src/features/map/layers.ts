@@ -20,6 +20,7 @@ import type {Layer} from '../../config'
 import {fetchBounded,query} from '../../services/network'
 import {recordSource,type SourceOutcome} from '../../services/sourceStatus'
 import {asbestosLayerId,asbestosService,roofCategories,roofCategory} from '../../services/asbestos'
+import {fetchTerrain,includeTerrain,isTerrainLayer,loadTerrainLegend,terrainColor} from '../../services/terrainManagement'
 export const geojson=new GeoJSON()
 const roofStyles=new Map(roofCategories.map(category=>[category,new Style({
   fill:new Fill({color:category.color}),stroke:new Stroke({color:'#39434a',width:1.2}),
@@ -33,7 +34,7 @@ export function vectorRequest(spec:Layer,bounds:Extent,limit=400){
       srsName:crs,bbox:bbox.join(',')+','+crs,count:limit,outputFormat:'application/json'})
   }
   if(spec.protocol==='OGC API Features') return query(spec.url,{bbox:bounds.join(','),limit,f:'json'})
-  if(spec.protocol==='ArcGIS FeatureServer')return query(spec.url.replace(/\/$/,'')+'/query',{
+  if(spec.protocol==='ArcGIS FeatureServer'||spec.protocol==='ArcGIS MapServer')return query(spec.url.replace(/\/$/,'')+'/query',{
     f:'geojson',where:'1=1',geometry:bounds.join(','),geometryType:'esriGeometryEnvelope',inSR:4326,outSR:4326,
     spatialRel:'esriSpatialRelIntersects',outFields:spec.url===asbestosService?'objectid,cat_dak':'*',
     resultRecordCount:limit,returnGeometry:'true',
@@ -44,10 +45,10 @@ export function htmlFreeAttribution(spec:Layer){
   return [spec.credit,spec.license].filter(Boolean).join(' · ').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char] ?? char))
 }
 export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:string)=>void):Promise<BaseLayer>{
-  const report=(text:string,outcome:SourceOutcome,startedAt?:number)=>{
+  const report=(text:string,outcome:SourceOutcome,startedAt?:number,checkedAt?:number)=>{
     if(signal.aborted)return
     health(text)
-    recordSource('map:'+spec.id,outcome,{startedAt})
+    recordSource('map:'+spec.id,outcome,{startedAt,checkedAt})
   }
   const osm=spec.url==='https://tile.openstreetmap.org/{z}/{x}/{y}.png'
   const attributions=osm?'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap-bijdragers</a>':htmlFreeAttribution(spec)
@@ -80,8 +81,9 @@ export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:str
     return new VectorTileLayer({source,cacheSize:128})
   }
   const isAsbestos=spec.id===asbestosLayerId&&spec.url===asbestosService&&spec.protocol==='ArcGIS FeatureServer'
-  const bounded=spec.protocol==='WFS'||spec.protocol==='OGC API Features'||spec.protocol==='ArcGIS FeatureServer'
-  const maxResolution=isAsbestos?9.6:55
+  const terrain=isTerrainLayer(spec)
+  const bounded=spec.protocol==='WFS'||spec.protocol==='OGC API Features'||spec.protocol==='ArcGIS FeatureServer'||spec.protocol==='ArcGIS MapServer'
+  const maxResolution=isAsbestos?9.6:terrain?(spec.terrainFilters?.managers.length===1?150:30):55
   const format=spec.protocol==='KML'?new KML({extractStyles:false,showPointNames:false}):geojson
   const source=new VectorSource({format,attributions:options.attributions,strategy:bounded?bboxStrategy:undefined})
   let request:AbortController|undefined
@@ -104,10 +106,16 @@ export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:str
     const combined=AbortSignal.any([signal,own.signal])
     health('Laden…')
     const startedAt=Date.now()
-    void fetchBounded(vectorRequest(spec,transformExtent(extent,projection,'EPSG:4326')),combined)
+    const bounds=transformExtent(extent,projection,'EPSG:4326')
+    const load=terrain?fetchTerrain(bounds,combined,undefined,spec.terrainFilters?.managers).then(batch=>({
+      type:'FeatureCollection',features:batch.polygons.filter(item=>includeTerrain(item.record,spec.terrainFilters)).map(item=>({
+        type:'Feature',id:item.id,geometry:item.geometry,properties:{manager:item.record.manager},
+      })),terrainBatch:batch,
+    })):fetchBounded(vectorRequest(spec,bounds),combined).then(data=>bounded?JSON.parse(data):data)
+    void load
       .then(data=>{
         combined.throwIfAborted()
-        const content=bounded?JSON.parse(data):data
+        const content=data
         if(bounded&&(content?.type!=='FeatureCollection'||!Array.isArray(content.features)))throw Error('Kaartgegevens niet beschikbaar bij de bron.')
         const features=format.readFeatures(content,{featureProjection:projection})
         if(features.length>2000) throw Error('Te veel objecten.')
@@ -116,8 +124,12 @@ export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:str
         source.addFeatures(features)
         last=extent
         success?.(features)
-        const partial=bounded&&(features.length>=400||Number(content.numberMatched??content.totalFeatures)>features.length)
-        report(partial?'Resultaten begrensd. Zoom verder in.':isAsbestos&&!features.length?'Geen dakcontouren in dit kaartbeeld.':'Beschikbaar',partial?'partial':'success',startedAt)
+        const partial=terrain?content.terrainBatch.partial:bounded&&(features.length>=400||Number(content.numberMatched??content.totalFeatures)>features.length)
+        const status=partial?'Resultaten begrensd. Zoom verder in.':isAsbestos&&!features.length?'Geen dakcontouren in dit kaartbeeld.':
+          terrain&&!features.length?'Geen beheerregistraties in dit kaartbeeld met deze filters.':'Beschikbaar'
+        const cacheInfo=terrain&&content.terrainBatch.cached?' · Opgehaald '+new Date(content.terrainBatch.at).toLocaleString('nl-NL'):''
+        const fromCache=terrain&&content.terrainBatch.cached
+        report(status+cacheInfo,partial?'partial':'success',fromCache?undefined:startedAt,fromCache?Date.parse(content.terrainBatch.at):undefined)
       }).catch(e=>{
         if(combined.aborted)source.removeLoadedExtent(extent)
         else{
@@ -129,5 +141,24 @@ export async function createLayer(spec:Layer,signal:AbortSignal,health:(text:str
       })
   })
   if(isAsbestos)return new VectorLayer({source,className:'ol-layer asbestos-roofs-layer',style:feature=>roofStyles.get(roofCategory(feature.get('cat_dak')))})
+  if(terrain){
+    const styles=new Map<string,Style>()
+    const colors=new Map<string,string>()
+    const layer=new VectorLayer({source,className:'ol-layer terrain-managers-layer',style:feature=>{
+      const name=String(feature.get('manager'))
+      if(!styles.has(name)){
+        const color=colors.get(name)??terrainColor(name)
+        styles.set(name,new Style({stroke:new Stroke({color,width:2}),fill:new Fill({color:color.replace(/^(hsl|rgb)\((.+)\)$/,(_,kind,value)=>kind==='rgb'?'rgba('+value+',.24)':'hsl('+value+' / .24)')})}))
+      }
+      return styles.get(name)
+    }})
+    void loadTerrainLegend(signal).then(entries=>{
+      if(signal.aborted)return
+      entries.forEach(entry=>{if(entry.color)colors.set(entry.name,entry.color)})
+      styles.clear()
+      layer.changed()
+    }).catch(()=>{/* Stable fallback colors remain available. */})
+    return layer
+  }
   return new VectorLayer({source})
 }

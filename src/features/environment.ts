@@ -9,11 +9,13 @@ import {facilityGroups,publicFacilitiesSource,queryPublicFacilities} from './pub
 import {asbestosLayerId,asbestosService,roofCategory} from '../services/asbestos'
 import {bagEndpoint,revCategory} from './population/sources'
 import type {EnvironmentPopulation} from './environmentPopulation'
+import {isTerrainLayer,terrainCredit,terrainId} from '../services/terrainManagement'
+import {analyzeTerrain,terrainStateText,type TerrainAnalysis} from './terrainAnalysis'
 export type WindSector={mode:'upwind'|'downwind'; direction:number; angle:number; weatherAt:string}
 export type Result={layerId:string;type:string;name:string;position:Coordinate;meters:number;source:string;updated:string;geometry:unknown;
   reference?:string;classifications?:string[];details?:{label:string;value:string}[]}
 export type Coverage={layerId:string;source:string;status:string;coverage:'returned'|'partial'|'unavailable'|'skipped'|'map-only';updated?:string}
-export type Analysis={center:Coordinate;radius:number;at:string;results:Result[];coverage:Coverage[];population?:EnvironmentPopulation;sector?:WindSector;polygon?:SearchBoundary}
+export type Analysis={center:Coordinate;radius:number;at:string;results:Result[];coverage:Coverage[];population?:EnvironmentPopulation;sector?:WindSector;polygon?:SearchBoundary;terrain?:TerrainAnalysis}
 export type AnalysisSourceSelection={layerIds:string[];facilities:boolean}
 export const analysisLayerLimit=100
 
@@ -34,7 +36,7 @@ export function analysisLayers(layers:Layer[]){
     const adapter=adapters[layer.id]
     if(adapter&&layer.protocol==='WMS'&&layer.url===adapter.url.replace('/wfs','/wms'))return [{...layer,...adapter,...(layer.id==='parcel'?{wfsAxis:'latlon' as const}:{})}]
     if(layer.id===asbestosLayerId&&layer.url===asbestosService&&layer.protocol==='ArcGIS FeatureServer')return [{...layer,analysisType:'Dakcontour'}]
-    return layer.analysisType&&['OGC API Features','WFS','GeoJSON','ArcGIS FeatureServer'].includes(layer.protocol)?[layer]:[]
+    return layer.analysisType&&!isTerrainLayer(layer)&&['OGC API Features','WFS','GeoJSON','ArcGIS FeatureServer','ArcGIS MapServer'].includes(layer.protocol)?[layer]:[]
   })
   return [bagSource,...candidates.filter(layer=>layer.id!==bagLocations)]
 }
@@ -133,12 +135,15 @@ export async function analyze(center:Coordinate,radius:number,layers:Layer[],sig
     activeSelection?candidates.filter(layer=>activeSelection.layerIds.includes(layer.id)):candidates
   const useFacilities=!upwind&&(activeSelection?.facilities??true)
   const results:Result[]=[],coverage:Coverage[]=[]
-  const [base,facilities]=await Promise.all([
+  const [base,facilities,terrain]=await Promise.all([
     queryConfiguredLayers(center,range,signal,sector,researchArea,bounds,sources,custom?.outline),
     useFacilities?queryPublicFacilities(center,range,researchArea,bounds,signal,!!custom):undefined,
+    layers.some(isTerrainLayer)?analyzeTerrain(researchArea,center,bounds,signal):undefined,
   ])
   results.push(...base.results,...(facilities?.results??[]))
   coverage.push(...base.coverage,...(facilities?.coverage??[]))
+  if(terrain)coverage.push({layerId:terrainId,source:terrainCredit,status:terrainStateText(terrain),updated:terrain.at,
+    coverage:terrain.state==='unavailable'?'unavailable':terrain.state==='partial'?'partial':'returned'})
   if(activeSelection){
     for(const layer of candidates)if(!activeSelection.layerIds.includes(layer.id))coverage.push(skipped(layer.id,layer.name+' · '+layer.credit))
     if(!useFacilities)for(const [layerId,label] of Object.entries(facilityGroups))coverage.push(skipped(layerId,label+' · '+publicFacilitiesSource))
@@ -146,12 +151,12 @@ export async function analyze(center:Coordinate,radius:number,layers:Layer[],sig
   if(!upwind){
     const candidateIds=new Set(candidates.map(layer=>layer.id))
     for(const layer of layers){
-      if(!layer.base&&!candidateIds.has(layer.id)&&!layer.id.startsWith('population-')){
+      if(!layer.base&&!isTerrainLayer(layer)&&!candidateIds.has(layer.id)&&!layer.id.startsWith('population-')){
         coverage.push({layerId:layer.id,source:layer.name+' · '+layer.credit,coverage:'map-only',status:'Kaartweergave beschikbaar · geen geschikte gebiedsbevraging aangesloten.'})
       }
     }
   }
-  return {center,radius:range,at:new Date().toISOString(),results:results.sort((a,b)=>a.meters-b.meters),coverage,sector,
+  return {center,radius:range,at:new Date().toISOString(),results:results.sort((a,b)=>a.meters-b.meters),coverage,sector,...(terrain?{terrain}:{}),
     ...(custom?{polygon:custom.outline}:{})}
 }
 

@@ -38,6 +38,8 @@ import {environmentGroups,type EnvironmentMarker} from '../summarizeEnvironment'
 import {P2000AlertCard} from '../P2000Panel'
 import {p2000Services,p2000Source,type P2000Alert,type P2000Service} from '../../services/p2000'
 import {asbestosLayerId,asbestosService} from '../../services/asbestos'
+import {isTerrainLayer} from '../../services/terrainManagement'
+import {inspectTerrain} from './terrainObjects'
 import {AsbestosRoofCard,type RoofSelection} from './AsbestosRoofCard'
 import type {IncidentSample} from '../incidents/incidentSamples'
 import {SampleMapCard} from './SampleMapCard'
@@ -153,7 +155,7 @@ function exportImage(map:Map, credits:string,aerial:AerialComparison|null){
         const ctx=output.getContext('2d')!
         ctx.fillStyle='#e7eee9';ctx.fillRect(0,0,...size as [number,number])
         for(const canvas of map.getViewport()?.querySelectorAll<HTMLCanvasElement>('.ol-layer canvas')??[]){
-          if(!canvas.width||canvas.closest('.p2000-layer,.asbestos-roofs-layer')) continue
+          if(!canvas.width||canvas.closest('.p2000-layer,.asbestos-roofs-layer,.terrain-managers-layer')) continue
           ctx.save()
           const value=canvas.style.transform
           if(value){const t=new DOMMatrix(value);ctx.setTransform(t.a,t.b,t.c,t.d,t.e,t.f)}
@@ -250,7 +252,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         groups.set(layer,waterGroup)
         return
       }
-      if(!source||groups.size>=9&&!groups.has(layer))return
+      if(!source||isTerrainLayer(source)||groups.size>=9&&!groups.has(layer))return
       const group:ObjectGroup=groups.get(layer)??{source,objects:[],state:'success'}
       if(group.objects.length>=wmsFeatureCount){group.state='partial';return}
       const object=describeMapObject(source,feature.getProperties())
@@ -266,9 +268,12 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       const spec=values.current.config.layers.find(layer=>layer.id===id&&layer.active&&!layer.base)
       const layer=entry.layer
       const source=layer instanceof TileLayer?layer.getSource():null
-      if(!spec||!(source instanceof TileWMS)||!(layer instanceof TileLayer)||!layer.isVisible(view)||layer.getOpacity()===0)return []
+      if(!spec||!(layer instanceof TileLayer||layer instanceof VectorLayer)||!layer.isVisible(view)||layer.getOpacity()===0)return []
+      const signal=AbortSignal.any([control.signal,entry.control.signal])
+      if(isTerrainLayer(spec))return [()=>inspectTerrain(spec,toLonLat(coordinate) as Coordinate,signal)]
+      if(!(source instanceof TileWMS)||!(layer instanceof TileLayer))return []
       const url=source.getFeatureInfoUrl(coordinate,resolution,view.getProjection(),{INFO_FORMAT:'application/json',FEATURE_COUNT:wmsFeatureCount})
-      return url?[{spec,url,signal:AbortSignal.any([control.signal,entry.control.signal])}]:[]
+      return url?[()=>inspectWms(spec,url,signal)]:[]
     }).reverse()
   }
   const showClickedObjects=(map:Map,pixel:number[],coordinate:number[])=>{
@@ -288,11 +293,11 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     const groups:(ObjectGroup|null)[]=requests.map(()=>null)
     let remaining=requests.length
     let revealed=vectorGroups.length>0
-    requests.forEach(({spec,url,signal},index)=>void inspectWms(spec,url,signal).then(group=>{
+    requests.forEach((request,index)=>void request().then(group=>{
       if(control.signal.aborted)return
       groups[index]=group
       remaining--
-      if(!revealed&&group?.objects.length){
+      if(!revealed&&group&&(group.objects.length||group.message)){
         revealed=true
         values.current.onEnvironmentPopup()
       }
@@ -463,7 +468,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       if(areaVertices(area).length>2000)throw Error('Gebruik voor objectselectie een vlak met maximaal 2.000 coördinaten.')
       const extent=projectResearchGeometry(area).getExtent()
       const view=map.getView()
-      const remote=values.current.config.layers.filter(spec=>spec.active&&!spec.base)
+      const remote=values.current.config.layers.filter(spec=>spec.active&&!spec.base&&!isTerrainLayer(spec))
         .map(spec=>({spec,layer:layers.current.get(spec.id)?.layer}))
       const local=values.current.localFiles.filter(file=>file.visible)
         .map(file=>({spec:{id:file.id,name:file.name,credit:'Lokaal kaartbestand'},layer:localLayers.current.get(file.id)}))
@@ -488,7 +493,8 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       if(displayed.some(l=>l.url.startsWith('https://service.pdok.nl/hwh/waterschappen-hydrografie/'))) {
         return Promise.reject(Error('Zet de twee hydrografielagen uit voor kaartbeeldexport. De bron stelt beperkingen aan hergebruik.'))
       }
-      const credits=displayed.filter(l=>l.id!==asbestosLayerId||l.url!==asbestosService).map(l=>[l.credit,l.license].filter(Boolean).join(' · '))
+      const credits=displayed.filter(l=>!isTerrainLayer(l)&&(l.id!==asbestosLayerId||l.url!==asbestosService)).map(l=>[l.credit,l.license].filter(Boolean).join(' · '))
+      if(displayed.some(isTerrainLayer))credits.unshift('SNL-beheerpolygonen weggelaten uit het kaartbeeld · hergebruiklicentie niet vermeld')
       const {aerial}=values.current
       if(values.current.populationOutline||values.current.populationMode!=='off'){
         const mode=values.current.populationMode
@@ -525,7 +531,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         if(vehicle&&results.length<12)results.push(vehicle.label+' · '+(vehicle.mode==='bus'?vehicle.positionSource??'OVapi':'NDOV / NS')+' · '+new Date(vehicle.at).toLocaleTimeString('nl-NL'))
       },{hitTolerance:5})
       const local=hitObjects(map,pixel)
-      const replies=await Promise.all(queryObjects(map,fromLonLat(point),control).map(({spec,url,signal})=>inspectWms(spec,url,signal)))
+      const replies=await Promise.all(queryObjects(map,fromLonLat(point),control).map(request=>request()))
       if(control.signal.aborted)return []
       return [...results,...local.concat(replies.filter((group):group is ObjectGroup=>!!group))
         .map(group=>group.source.name+': '+objectGroupText(group))]
@@ -669,7 +675,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     const map=mapRef.current
     if(!map)return
     const chosen=specs.filter(l=>l.base?l.id===baseline:l.active).slice(0,9)
-    const signatures=new globalThis.Map(chosen.map(l=>[l.id,JSON.stringify([l.url,l.protocol,l.layer,l.credit,l.license,l.dark,l.maxZoom,l.minZoom,l.wmsStyle,l.wfsAxis,props.reload])]))
+    const signatures=new globalThis.Map(chosen.map(l=>[l.id,JSON.stringify([l.url,l.protocol,l.layer,l.credit,l.license,l.dark,l.maxZoom,l.minZoom,l.wmsStyle,l.wfsAxis,l.terrainFilters,props.reload])]))
     for(const [id,entry] of layers.current){
       if(offline||signatures.get(id)!==entry.signature){
         if(id===asbestosLayerId)setPickedRoof(undefined)

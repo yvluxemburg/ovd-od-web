@@ -8,6 +8,7 @@ import {analysisLayerLimit,analysisLayers,type Analysis,type AnalysisSourceSelec
 import {describeAnalysisArea,type ResearchArea,type SearchBoundary} from './researchArea'
 import {coordinateLabel,displayDistance,downwind,toRD} from './geometry'
 import {analysisFeatures,asCsv,asJson,clickDownload,dateTime,environmentPrintText,printTextReport,resultRows} from './reports'
+import {TerrainAnalysisPanel} from './TerrainAnalysisPanel'
 import {isStale,type Weather} from '../services/sources'
 import {LocationContext} from './LocationContext'
 import {EnvironmentOverview} from './EnvironmentOverview'
@@ -140,7 +141,8 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
       </section>}
       <EnvironmentOverview key={analysis.at} analysis={analysis} units={config.units} focus={focus} showArea={showArea}
         expandedMapGroups={expandedMapGroups} toggleMapGroup={toggleMapGroup}/>
-      <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage,sector:analysis.sector,population:analysis.population})}>GeoJSON</button>
+      {analysis.terrain&&<TerrainAnalysisPanel result={analysis.terrain}/>}
+      <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage,sector:analysis.sector,population:analysis.population,terrain:analysis.terrain})}>GeoJSON</button>
         <button onClick={()=>{
           try{printTextReport('Omgevingsanalyse',environmentPrintText(analysis,config.units,incidentSnapshot?.number));setPrintError('')}
           catch(error){setPrintError(error instanceof Error?error.message:'Het afdrukvenster is niet beschikbaar.')}

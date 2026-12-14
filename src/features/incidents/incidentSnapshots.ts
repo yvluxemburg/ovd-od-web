@@ -7,6 +7,8 @@ import {analysisBoundary,describeAnalysisArea,readSearchBoundary,type SearchBoun
 import {classificationCounts,environmentGroups,environmentObjectType,summarizeEnvironment} from '../summarizeEnvironment'
 import {populationLine,type EnvironmentPopulation} from '../environmentPopulation'
 import {fieldKeys} from '../population/catalog'
+import {terrainIncidentSummary,terrainSummaryLines,type TerrainAnalysis} from '../terrainAnalysis'
+import {terrainStatuses} from '../../services/terrainManagement'
 
 export const snapshotLimit=20
 const pointsPerCategory=12
@@ -16,7 +18,7 @@ export type MapSnapshotView={position:Coordinate;zoom:number;rotation:number}
 type SnapshotLayer={id:string;name:string;source:string;opacity:number;base:boolean;license?:string}
 type SnapshotPoint={position:Coordinate;meters:number;type:string;name:string;source:string;updated:string;reference?:string}
 type SnapshotCategory={id:string;label:string;total:number;points:SnapshotPoint[];breakdown?:{label:string;count:number}[]}
-export type SnapshotAnalysis={at:string;radius:number;total:number;coverage:Coverage[];categories:SnapshotCategory[];sector?:WindSector;polygon?:SearchBoundary;population?:EnvironmentPopulation}
+export type SnapshotAnalysis={at:string;radius:number;total:number;coverage:Coverage[];categories:SnapshotCategory[];sector?:WindSector;polygon?:SearchBoundary;population?:EnvironmentPopulation;terrain?:TerrainAnalysis}
 export type SnapshotWeather={source:'Open-Meteo';received:string;position:Coordinate;current:Weather['current'];staleAtCapture:boolean}
 export type IncidentSnapshot={
   id:string;at:string;label:string;location:Coordinate;address:string;layers:SnapshotLayer[];
@@ -46,6 +48,7 @@ export function createSnapshot(incident:Incident,context:{
       at:analysis.at,radius:analysis.radius,total:analysis.results.length,
       coverage:analysis.coverage.map(source=>({...source,source:limitText(source.source),status:limitText(source.status)})),
       ...(analysis.population?{population:structuredClone(analysis.population)}:{}),
+      ...(analysis.terrain?{terrain:structuredClone(analysis.terrain)}:{}),
       ...(analysis.sector?{sector:{...analysis.sector}}:{}),
       ...(analysis.polygon?{polygon:structuredClone(analysis.polygon)}:{}),
       categories:[...attention,...groups].filter(group=>group.objects.length).map(group=>({
@@ -66,7 +69,7 @@ export function recordSnapshot(incident:Incident,snapshot:IncidentSnapshot,logId
   if(saved.length>=snapshotLimit||saved.some(item=>item.id===snapshot.id)||!samePosition(incident.location,snapshot.location))return incident
   const label=snapshot.label?'Bronmomentopname vastgelegd · '+snapshot.label:'Bronmomentopname vastgelegd'
   return {...incident,snapshots:[...saved,snapshot],log:[...incident.log,{
-    id:logId,at:snapshot.at,category:'Waarneming',text:includeAnalysisInLog&&snapshot.analysis?.population?[label,snapshotRange(snapshot.analysis),
+    id:logId,at:snapshot.at,category:'Waarneming',text:includeAnalysisInLog&&snapshot.analysis&&(snapshot.analysis.population||snapshot.analysis.terrain)?[label,snapshotRange(snapshot.analysis),
       ...environmentLogLines(snapshot.analysis)].join('\n').slice(0,40_000):label,snapshotId:snapshot.id,
   }]}
 }
@@ -75,7 +78,7 @@ function environmentLogLines(analysis:SnapshotAnalysis){
   const categories=analysis.categories.map(group=>group.label+' · '+group.total+(group.breakdown?.length?
     ' ('+group.breakdown.map(row=>row.label+' '+row.count).join(', ')+')':''))
   const sources=analysis.coverage.filter(source=>source.coverage!=='map-only'&&source.coverage!=='skipped').map(source=>source.source+' · '+source.status)
-  return [populationLine(analysis.population),...categories,...sources].filter(Boolean)
+  return [populationLine(analysis.population),...(analysis.terrain?terrainSummaryLines(analysis.terrain):[]),...categories,...sources].filter(Boolean)
 }
 
 export function snapshotWind(weather:SnapshotWeather){
@@ -93,7 +96,7 @@ export function snapshotAnalysisSummary(analysis:SnapshotAnalysis){
   const result=analysis.total?`${analysis.total} ${analysis.total===1?'resultaat':'resultaten'} in de bronselectie · ${count} ${count===1?'kaartpunt':'kaartpunten'} bewaard`
     :'Geen resultaten ontvangen uit de bevraagde bronnen'
   const limited=analysis.coverage.some(source=>source.coverage==='partial'||source.coverage==='unavailable')?' · beperkte brondekking':''
-  return result+limited+skipped+(population?' · '+population:'')
+  return result+limited+skipped+(population?' · '+population:'')+(analysis.terrain?' · '+terrainIncidentSummary(analysis.terrain):'')
 }
 
 export function snapshotGeo(snapshot:IncidentSnapshot){
@@ -105,7 +108,7 @@ export function snapshotGeo(snapshot:IncidentSnapshot){
   if(analysis){
     features.push({type:'Feature',geometry:analysisBoundary(snapshot.location,analysis.radius,analysis.sector,analysis.polygon),
       properties:{...metadata,kind:'Onderzoeksgebied',analysisAt:analysis.at,radius:analysis.radius,sector:analysis.sector,coverage:analysis.coverage,
-        population:analysis.population,categories:analysis.categories.map(({id,label,total,breakdown})=>({id,label,total,breakdown})),
+        population:analysis.population,terrain:analysis.terrain,categories:analysis.categories.map(({id,label,total,breakdown})=>({id,label,total,breakdown})),
         totalResults:analysis.total,storedPoints:savedPointCount(analysis)}})
     for(const category of analysis.categories)for(const {position,...properties} of category.points){
       features.push({type:'Feature',geometry:{type:'Point',coordinates:position},properties:{...metadata,...properties,category:category.label,kind:'Vastgelegd kaartpunt'}})
@@ -147,6 +150,12 @@ export function validSnapshot(value:unknown):value is IncidentSnapshot{
   if(analysis===undefined)return true
   if(!object(analysis)||!timestamp(analysis.at)||!number(analysis.radius,10,20_000)||!number(analysis.total,0,resultLimit)||!Number.isInteger(analysis.total)||
     analysis.population!==undefined&&!validEnvironmentPopulation(analysis.population))return false
+  const {terrain}=analysis
+  if(terrain!==undefined&&(!object(terrain)||!['success','partial','empty','outside','unavailable'].some(state=>state===terrain.state)||
+    !number(terrain.overlapM2,0,2e9)||terrain.at!==undefined&&!timestamp(terrain.at)||terrain.cached!==undefined&&typeof terrain.cached!=='boolean'||
+    !rows(terrain.rows,1440,row=>text(row.name)&&number(row.polygons,1,1440)&&Number.isInteger(row.polygons)&&number(row.m2,0,2e9)&&
+      number(row.percent,0,100)&&typeof row.atIncident==='boolean'&&Array.isArray(row.types)&&row.types.length<=250&&row.types.every(type=>text(type,401))&&
+      Array.isArray(row.statuses)&&row.statuses.length<=terrainStatuses.length&&row.statuses.every(status=>terrainStatuses.some(value=>value===status)))))return false
   if(analysis.polygon!==undefined){
     if(analysis.sector!==undefined)return false
     try{if(readSearchBoundary(analysis.polygon,value.location).radius!==analysis.radius)return false}catch{return false}

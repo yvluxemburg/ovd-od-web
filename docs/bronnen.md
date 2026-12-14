@@ -40,6 +40,8 @@ De categorie **Provincie Utrecht** bevat onderstaande WMS-lagen. Voor alle vier 
 
 Onder **Kaartlagen → Asbest** staat **Asbestverdachte daken · Utrecht (ODU)**. De openbare ArcGIS FeatureServer geeft bij inzoomen de dakcontouren en broncategorieën. Een tik vraagt voor dat dak de velden op die ODU in de eigen kaart toont. GeoJSON, objectquery en CORS voor GitHub Pages zijn bevestigd. De bronmetadata vermeldt geen hergebruiklicentie. De contouren blijven buiten offline opslag en kaartbeeldexport. [ODU-kaart](https://geo.odu.nl/portal/apps/experiencebuilder/experience/?id=804f3afcc85c4f138b2a59b7c945230f) · [ArcGIS-laag](https://geo.odu.nl/arcgis/rest/services/Hosted/Asbest/FeatureServer/0)
 
+Onder **Kaartlagen → Natuur en landschap** toont **Terreinbeheerders** de publiek bevraagbare SNL-beheerregistraties van Provincie Utrecht. Beheerpolygonen, puntbevraging, looptijden en ArcGIS-paginering zijn rechtstreeks getest. [Bron en gebruiksgrenzen](TERRAIN-MANAGEMENT.md).
+
 Onder **Informatiebronnen** staan de officiële ODU-viewers voor bodemlocaties en dossiers, geluid, luchtkwaliteit en omgevingsveiligheid. [ODU-kaartenoverzicht](https://www.odu.nl/informatie-over/milieu-en-bedrijven/kaarten-over-milieu-en-leefomgeving/)
 
 ### Landelijke dekking

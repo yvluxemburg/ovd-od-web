@@ -4,6 +4,8 @@
 
 Nieuw bronwerk begint met controle van daadwerkelijke URL, laagnaam of collectie, CORS, gebruiksrechten, actualiteit en responstype. Alleen beschikbare bronantwoorden tellen mee. [Achtergrond per operationeel thema](operationele-uitbreiding.md).
 
+**Terreinbeheerders in Utrecht** gebruikt de [provinciale SNL-kaartservice, laag 1](https://gis.provincie-utrecht.nl/server/rest/services/Natuur/n01_2_2_natuur_beheer/MapServer/1) en de [PDOK-provinciegrens](https://www.pdok.nl/ogc-apis/-/article/bestuurlijke-gebieden). Zie [broncontrole, velden en dekking](TERRAIN-MANAGEMENT.md).
+
 De juridische kennisbank gebruikt uitsluitend [Wetten.overheid.nl](https://wetten.overheid.nl/), het [Informatiepunt Leefomgeving](https://iplo.nl/), het [Omgevingsloket](https://omgevingswet.overheid.nl/regels-op-de-kaart/) en de [Rijksoverheid](https://www.rijksoverheid.nl/). Het zijn verwijzingen voor de gebruiker. De app voert geen juridische API-opvraag uit. Zie [onderhoud en broncontrole](LEGAL-KNOWLEDGE.md).
 
 ## P2000 per provincie

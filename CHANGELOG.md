@@ -1,5 +1,10 @@
 # Changelog
 
+## In ontwikkeling
+
+- Voeg Utrechtse SNL-terreinbeheerders toe met kaartvlakken, bronlegenda, interactieve beheerinformatie, zoeken en looptijdfilters.
+- Bereken beheeroppervlakten en overlap in de omgevingsanalyse en neem de uitkomsten op in incidentmomentopnamen en rapporten.
+
 ## 3.0.0-dev.35
 
 - Voeg maximaal vier lokale PDF-, TXT-, CSV- of JSON-testdocumenten toe aan een incident. Download het oorspronkelijke bestand of neem het mee in een expliciete incidentback-up.

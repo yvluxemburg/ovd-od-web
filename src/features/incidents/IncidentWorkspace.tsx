@@ -15,6 +15,7 @@ import {IncidentPhotoPanel} from './IncidentPhotoPanel'
 import {IncidentDocumentsPanel} from './IncidentDocumentsPanel'
 import type {IncidentSample} from './incidentSamples'
 import {snapshotAnalysisSummary,snapshotRange,snapshotWind,type MapSnapshotView} from './incidentSnapshots'
+import {terrainIncidentSummary} from '../terrainAnalysis'
 import {bobFields,sitrepLimit,sitrepText,type IncidentChange} from './incidentWork'
 
 const tabs=['Acties','BOB','SITRAP','Momentopnamen','Kaartobjecten','Monsters','Foto’s','Documenten','Overdracht'] as const
@@ -92,6 +93,7 @@ function SitrepPanel({incident,change,weather,analysis,writable}:{
       ...(analysis.sector?['Indicatieve zoeksector '+compass(analysis.sector.direction)+' · '+analysis.sector.angle+'°']:[]),
       ...(analysis.coverage.some(source=>source.coverage==='partial'||source.coverage==='unavailable')?['Bronnen deels beschikbaar of onbereikbaar.']:[]),
       ...(analysis.coverage.some(source=>source.coverage==='skipped')?['Een deel van de bronnen is bewust overgeslagen.']:[]),
+      ...(analysis.terrain?[terrainIncidentSummary(analysis.terrain)]:[]),
       'Zie de volledige analyse voor bronstatus, resultaten en beperkingen.',
     ].join(' · '):''
     const historicalWeather=snapshot?.weather

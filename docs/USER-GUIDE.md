@@ -20,6 +20,8 @@ Kies **Omgevingsanalyse afdrukken / PDF** voor een zelfstandig tekstoverzicht me
 
 Bij een lopend incident gebruikt **Analyseer en log bij incident** het ingestelde zoekgebied en bewaart de uitkomst direct lokaal. Een al uitgevoerde analyse kun je bewaren met **Analyse bewaren bij incident**. De logregel bevat de bevindingen. Onder **Werkruimte → Momentopnamen** staan de bevolkingscijfers, uitsplitsingen, brondekking en maximaal twaalf kaartpunten per categorie. Voor alle ontvangen objecten gebruik je de analyse-export.
 
+Open **Kaartlagen → Natuur en landschap → Terreinbeheerders** voor Utrechtse SNL-beheergebieden. Tik op een vlak voor de beheerder, het natuurbeheertype en de looptijd. Zoek met `beheerder: naam` in de bestaande zoekbalk. De omgevingsanalyse toont het oppervlak per beheerder binnen het zoekgebied en vermeldt meerdere registraties op de incidentlocatie. [Handleiding en beperkingen](TERRAIN-MANAGEMENT.md).
+
 ## Weer
 
 Open onder **Weer** de officiële waarschuwingen of radar bij het KNMI. Onder **Historisch modelweer** kies je na het ophalen een voltooid uur van de afgelopen zeven dagen voor de geselecteerde locatie. De app geeft aan hoeveel bruikbare modeluren ontvangen zijn. Je kunt de reeks lokaal exporteren als CSV.

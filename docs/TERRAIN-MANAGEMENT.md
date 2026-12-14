@@ -1,0 +1,30 @@
+# Terreinbeheerders
+
+Open **Kaartlagen → Natuur en landschap → Terreinbeheerders**. Zoom in voor de beheerpolygonen en tik op een locatie voor de geregistreerde beheerders en overeenkomsten. Bij meerdere registraties toont de app ieder ontvangen record. Open de laagdetails voor dekking, legenda en filters. Kies **Alleen aantoonbaar actief** om registraties met ontbrekende looptijd, toekomstige overeenkomsten en verlopen registraties uit de kaart en kaartklik te filteren.
+
+Gebruik `beheerder: deel van de naam` in de bestaande zoekbalk. Een resultaat zoomt naar de gezamenlijke bronbegrenzing en selecteert die beheerder. Zoeken op een landgoed werkt als de dienst dat landgoed in de beheerdersnaam vermeldt. Een aparte landgoednaam is in de onderzochte service niet gepubliceerd. De omgevingsanalyse bekijkt alle beschikbare overeenkomsten onafhankelijk van kaartfilters.
+
+## Bronnen en velden
+
+- [Provincie Utrecht – SNL-beheerovereenkomsten, laag 1](https://gis.provincie-utrecht.nl/server/rest/services/Natuur/n01_2_2_natuur_beheer/MapServer/1). Directe publieke ArcGIS-query. GeoJSON, punt- en BBOX-intersectie, sortering, paginering, zoeken en resultaatbegrenzing zijn gecontroleerd. De bron reageerde met CORS voor de GitHub Pages-origin. De naam komt uit `naam_beheerder`. `beheertype` en `beheertype_omschrijving` leveren soort en code. `regeling` geeft de gepubliceerde regeling. De opvraag sluit contract- en relatienummers en vrije mutatieopmerkingen uit. Een overeenkomsttekst of afzonderlijke openbare overeenkomstlink was niet beschikbaar.
+- `begindatum` en `einddatum` worden als kalenderdagen gebruikt, met een inclusieve einddatum en een vergelijking op Nederlandse datum. Een bevestigde einddatum in het verleden geeft **Verlopen**. Een begindatum in de toekomst geeft **Toekomstig**. Alleen registraties met twee bruikbare datums en een geldige periode geven **Actief**. `mutatiedatum` wordt getoond als de bron die levert. Een algemene peildatum of verversingsfrequentie stond niet in de metadata.
+- [Provincie Utrecht – Beheertype beschikt, laag 0](https://gis.provincie-utrecht.nl/server/rest/services/Natuur/n01_2_2_natuur_beheer/MapServer/0). De kaartservice heeft dezelfde velden en geeft hetzelfde aantal records als laag 1, met een andere legenda. De geteste puntopvraag bevestigde dat laag 1 zelf code en omschrijving bevat. Laag 0 wordt daarom niet afzonderlijk opgevraagd of meegeteld. De openbare Identify-opvraag werkte ook. Directe query levert minder attributen op en ondersteunt paginering.
+- [Kadaster · PDOK, bestuurlijke gebieden](https://www.pdok.nl/ogc-apis/-/article/bestuurlijke-gebieden). De provinciale grens maakt bij een lege selectie onderscheid tussen een locatie zonder SNL-registratie en een locatie buiten Utrecht. Als ook de provinciegrens niet beschikbaar is, meldt de app dat de dekking niet is bevestigd.
+
+De provinciale ArcGIS-metadata noemt voor deze specifieke laag geen hergebruiklicentie. Het [provinciale overzicht kaarten en open data](https://www.provincie-utrecht.nl/loket/kaarten) verwijst naar de algemene publicatievoorwaarden. De app raadpleegt de openbare service rechtstreeks en distribueert geen bronkopie. Ruwe beheerpolygonen blijven buiten GeoJSON-objectselecties, kaartbeeldexport en permanente offlineopslag. Afgeleide oppervlakten en bronstatussen gaan mee in analyses, lokale incidentmomentopnamen en rapporten.
+
+Deze kaartlaag is gebaseerd op beschikbare SNL-beheerregistraties. Niet alle natuurterreinen en particuliere landgoederen zijn hierin opgenomen. De geregistreerde beheerder is niet noodzakelijk de juridische grondeigenaar of de feitelijke uitvoerder van het terreinbeheer.
+
+## Analyse en techniek
+
+De bestaande onderzoeksvorm bepaalt het zoekgebied, inclusief cirkels, buffers, windsectoren en getekende of geïmporteerde vlakken met gaten. GeoJSON-bronpolygonen worden naar RD New geprojecteerd en op het zoekgebied afgeknipt. Doorsneden van dezelfde beheerder worden verenigd vóór berekening. Overlap van verschillende beheerders wordt apart als unieke oppervlakte berekend. Percentage = verenigde doorsnede gedeeld door de totale oppervlakte van het zoekgebied. De indicator voor de incidentlocatie gebruikt de oorspronkelijke polygonen. Bronuitval en begrenzing blijven zichtbaar in de analyse en rapportage.
+
+OpenLayers laadt alleen bij een ingeschakelde laag en een voldoende ingezoomd kaartbeeld. De zoekopdracht en kaartklik halen gegevens afzonderlijk op. Kleuren volgen de unieke waardenrenderer. Een nieuwe beheerder krijgt al een vaste, naamgebonden kleur zodra die in de gegevens verschijnt. De adapter beperkt responsgrootte en paginering, gebruikt annuleerbare opvragen en bewaart maximaal acht volledige antwoorden vijf minuten in de sessiecache. Bij cachegebruik wordt de ophaaltijd getoond. Opvragen zijn zichtbaar in **Bronnen**. Bronbeelden vereisen internet. Eerder vastgelegde analyses blijven lokaal raadpleegbaar.
+
+De genormaliseerde beheerregistratie en RD-berekening zijn onafhankelijk van de ArcGIS-veldnamen. Volgende provincies kunnen een adapter leveren die dezelfde typen teruggeeft. Controleer per bron identiteit, dekking, overlappende registraties en hergebruik voordat die aan dezelfde laag wordt toegevoegd. Alleen de Utrechtse adapter is gekoppeld.
+
+## Verificatie
+
+- Publieke zoek- en puntopvragen bevestigden Staatsbosbeheer, Natuurmonumenten, Stichting Het Utrechts Landschap en Landgoed Maarsbergen. Alle vier gaven polygonen, beheerdersnamen en CORS terug. De service gaf 8.731 records bij de controle. Zij leverde geen verlopen record op bij de controledatum; verlopen overeenkomsten zijn met synthetische testrecords geverifieerd.
+- Eenheidstests controleren het verenigen van dubbele terreindekking, unieke overlap tussen drie beheerders, begin- en einddatums en catalogusmigratie.
+- De browsertest met synthetische records slaagde op desktop, mobiel en tablet voor zoeken, legenda, kaartfilter, overlappende kaartresultaten, incidentanalyse en GeoJSON. Een afzonderlijke Chrome-proef gebruikte de echte provinciale API voor alle vier kaartklikken en voor gedeeltelijk zoeken op Natuurmonumenten.

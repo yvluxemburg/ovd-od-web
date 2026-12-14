@@ -5,10 +5,10 @@ import {waterFreshness} from '../../services/water'
 import type {WaterOverlay} from '../../services/waterIncident'
 import {fieldKeys,gridKey,populationFields,populationLayerSize,readPublished,reportYear,valueLabel} from '../population/catalog'
 
-export type ObjectSource=Pick<Layer,'id'|'name'|'credit'|'sourceNote'>&Partial<Pick<Layer,'url'|'layer'|'protocol'>>
+export type ObjectSource=Pick<Layer,'id'|'name'|'credit'|'sourceNote'>&Partial<Pick<Layer,'url'|'layer'|'protocol'|'sourcePage'>>
 export type ObjectField={label:string;value:string}
 export type ObjectDetails={title:string;fields:ObjectField[]}
-export type ObjectGroup={source:ObjectSource;objects:ObjectDetails[];state:'success'|'empty'|'partial'|'failure'}
+export type ObjectGroup={source:ObjectSource;objects:ObjectDetails[];state:'success'|'empty'|'partial'|'failure';message?:string}
 type WaterGroup=WaterOverlay['result']['groups'][number]
 export type WaterMapObject={group:Pick<WaterGroup,'label'|'source'>;item:WaterGroup['objects'][number]}
 type FieldRule=[string,string,('m²'|'m NAP'|'date')?]

@@ -1,19 +1,20 @@
 import {asbestosCredit,asbestosLayerId,asbestosMetadata,asbestosNote,asbestosService} from './services/asbestos'
 import {populationCategory,populationLayers} from './features/population/catalog'
+import {isTerrainLayer,terrainCredit,terrainId,terrainNote,terrainService,type TerrainFilters} from './services/terrainManagement'
 
 export type Coordinate = [number, number]
-export const protocols = ['WMS','WMTS','WFS','GeoJSON','KML','XYZ','OGC API Features','ArcGIS FeatureServer','Vector tiles'] as const
+export const protocols = ['WMS','WMTS','WFS','GeoJSON','KML','XYZ','OGC API Features','ArcGIS FeatureServer','ArcGIS MapServer','Vector tiles'] as const
 export type Layer = {
   id:string; name:string; category:string; protocol:typeof protocols[number]; url:string;
   layer:string; credit:string; license?:string; base?:boolean; dark?:boolean;
   active:boolean; opacity:number; favorite:boolean; analysisType?:string; maxZoom?:number; wfsAxis?:'latlon';
-  sourcePage?:string; sourceNote?:string; wmsStyle?:string; minZoom?:number
+  sourcePage?:string; sourceNote?:string; wmsStyle?:string; minZoom?:number; terrainFilters?:TerrainFilters
 }
 export const profileAnalysisModes=['circle','upwind','downwind'] as const
 export type ProfileAnalysis={radius:number;mode:typeof profileAnalysisModes[number];angle:number}
 export type Profile = {id:string; name:string; steps:string[]; layers:string[];analysis?:ProfileAnalysis}
 export type Config = {
-  version:1; catalogRevision?:1|2|3|4; name:string; organization:string; logo:string; primary:string; secondary:string;
+  version:1; catalogRevision?:1|2|3|4|5; name:string; organization:string; logo:string; primary:string; secondary:string;
   mapProfiles?:Profile[];
   center:Coordinate; zoom:number; baseline:string; theme:'light'|'dark'|'system'; units:'metric'|'imperial';
   distances:number[]; layers:Layer[]; incidentTypes:Profile[]; complaintTypes:Profile[]; reportTitle:string; reportMap:boolean; weather:boolean;
@@ -69,8 +70,11 @@ export const operationalProfiles:Profile[]=[
 const asbestosRoofs=layer(asbestosLayerId,'Asbestverdachte daken · Utrecht (ODU)','Asbest','ArcGIS FeatureServer',asbestosService,'',asbestosCredit,{
   opacity:.8,sourcePage:asbestosMetadata,sourceNote:asbestosNote+' Zoom in op gebouwen en tik op een dakcontour voor de gegevens.',
 })
+const terrainLayer=layer(terrainId,'Terreinbeheerders','Natuur en landschap','ArcGIS MapServer',terrainService,'1',terrainCredit,{
+  opacity:.75,sourcePage:terrainService,sourceNote:terrainNote,license:'Publieke leesdienst · hergebruiklicentie niet vermeld',
+})
 export const defaults:Config = {
-  version:1,catalogRevision:4,name:'OvD-OD',organization:'Omgevingsdienst',logo:'',primary:'#087f70',secondary:'#12283a',
+  version:1,catalogRevision:5,name:'OvD-OD',organization:'Omgevingsdienst',logo:'',primary:'#087f70',secondary:'#12283a',
   center:[5.20,52.09],zoom:10,baseline:'brt',theme:'system',units:'metric',distances:[100,250,500,1000,2000,5000,10000],
   weather:true,reportTitle:'Incidentrapport',reportMap:true,
   layers:[
@@ -101,6 +105,7 @@ export const defaults:Config = {
     ...operationalLayers,
     asbestosRoofs,
     ...populationLayers,
+    terrainLayer,
   ],
   incidentTypes:['Bedrijfsbrand','Natuurbrand','Bodemverontreiniging','Oppervlaktewaterverontreiniging','Drugsdumping','Asbestincident','Ongeval met gevaarlijke stoffen','Lekkage','Emissie naar de lucht','Geurincident','Illegale afvaldumping','Milieucriminaliteit','Overige incidenten'].map((name,i)=>({
     id:'incident-'+i,name,steps:['Bevestig locatie en aanvangstijd','Leg zichtbare waarnemingen vast','Noteer afspraken en vervolgacties'],
@@ -116,14 +121,14 @@ export const defaults:Config = {
   ].map(([name,step,id],i)=>({id:'complaint-'+i,name,steps:['Leg de klachtlocatie vast',step],layers:[id]})),
 }
 export function updateCatalog(config:Config):Config{
-  if(config.catalogRevision===4)return config
+  if(config.catalogRevision===5)return config
   const additions=[...(config.catalogRevision===undefined?provincialLayers:[]),
     ...(config.catalogRevision===undefined||config.catalogRevision===1?operationalLayers:[]),
-    ...(config.catalogRevision===3?[]:[asbestosRoofs]),...populationLayers]
+    ...(config.catalogRevision!==4?[...(config.catalogRevision===3?[]:[asbestosRoofs]),...populationLayers]:[]),terrainLayer]
   const extras=additions.filter(layer=>!config.layers.some(existing=>existing.id===layer.id))
   const layers=config.layers.map(layer=>layer.id==='vulnerable'&&layer.category==='Externe veiligheid'&&layer.url==='https://rev-portaal.nl/geoserver/wfs'
     ?{...layer,category:populationCategory}:layer)
-  return {...config,catalogRevision:4,layers:[...layers,...extras.slice(0,100-layers.length)]}
+  return {...config,catalogRevision:5,layers:[...layers,...extras.slice(0,100-layers.length)]}
 }
 const obj = (x:unknown): x is Record<string,unknown> => !!x && typeof x==='object' && !Array.isArray(x)
 const str = (x:unknown,max=200):x is string => typeof x==='string' && x.length<=max
@@ -135,7 +140,7 @@ export function safeUrl(s:unknown) {
   try { const u=new URL(s); return u.protocol==='https:' && !u.username && !u.password && !u.hash } catch { return false }
 }
 export function validateConfig(x:unknown):Config {
-  if(!obj(x) || x.version!==1 || (x.catalogRevision!==undefined&&x.catalogRevision!==1&&x.catalogRevision!==2&&x.catalogRevision!==3&&x.catalogRevision!==4) || !str(x.name) || !x.name.trim() || !str(x.organization) || !str(x.reportTitle)
+  if(!obj(x) || x.version!==1 || (x.catalogRevision!==undefined&&![1,2,3,4,5].some(revision=>revision===x.catalogRevision)) || !str(x.name) || !x.name.trim() || !str(x.organization) || !str(x.reportTitle)
     || !str(x.logo,1_400_000) || (x.logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x.logo))
     || ![x.primary,x.secondary].every(v=>str(v,7) && /^#[\da-f]{6}$/i.test(v))
     || !Array.isArray(x.center) || x.center.length!==2 || !num(x.center[0],-180,180) || !num(x.center[1],-85,85)
@@ -153,6 +158,9 @@ export function validateConfig(x:unknown):Config {
       || (l.sourcePage!==undefined&&!safeUrl(l.sourcePage)) || (l.sourceNote!==undefined&&!str(l.sourceNote,500))
       || (l.wfsAxis!==undefined && (l.protocol!=='WFS'||l.wfsAxis!=='latlon'))) throw Error('Ongeldige of dubbele kaartlaag.')
     ids.add(l.id)
+    if(l.terrainFilters!==undefined&&(!isTerrainLayer(l as Layer)||!obj(l.terrainFilters)||!flag(l.terrainFilters.activeOnly)||
+      !Array.isArray(l.terrainFilters.managers)||l.terrainFilters.managers.length>200||
+      !l.terrainFilters.managers.every(name=>str(name,200)&&name.trim())))throw Error('Ongeldig terreinbeheerdersfilter.')
   }
   if (!x.layers.some(l=>l.id===x.baseline && l.base)) throw Error('Kies een bestaande standaardachtergrond.')
   for(const profiles of [x.incidentTypes,x.complaintTypes,x.mapProfiles??[]]){

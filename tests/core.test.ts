@@ -6,7 +6,7 @@ import Polygon from 'ol/geom/Polygon'
 import {get as getProjection} from 'ol/proj'
 import {defaults,updateCatalog,validateConfig,safeUrl} from '../src/config'
 import {combineBackup,makeBackup,parseBackup} from '../src/features/settings/backup'
-import {csv,reportGeo,reportRows} from '../src/features/reports'
+import {csv,environmentPrintText,reportGeo,reportRows} from '../src/features/reports'
 import {createSnapshot,recordSnapshot,savedPointCount,snapshotAnalysisSummary,snapshotGeo,validSnapshot} from '../src/features/incidents/incidentSnapshots'
 import {prepareIncidentDocument,readIncidentDocument} from '../src/features/incidents/incidentDocuments'
 import {openActions,recordAction,sitrepText,type ActionInput} from '../src/features/incidents/incidentWork'
@@ -36,6 +36,83 @@ import {parseLocalMapFile} from '../src/features/map/localFiles'
 import {fileSearchAreas} from '../src/features/map/fileSearchAreas'
 import {selectSpatialObjects,spatialSelectionGeo} from '../src/features/map/spatialSelection'
 import {activateMapProfile,finishMapProfile,informationLayerLimit,readMapProfileRestore} from '../src/features/map/mapProfiles'
+import {analyzeTerrain,calculateTerrain} from '../src/features/terrainAnalysis'
+import {fetchTerrain,terrainCredit,terrainId,terrainService,terrainStatus,type TerrainPolygon} from '../src/services/terrainManagement'
+
+describe('SNL-terreinbeheer',()=>{
+  const rectangle=(left:number,right:number):AreaGeometry=>({type:'Polygon',coordinates:[[
+    [left,450000],[right,450000],[right,450100],[left,450100],[left,450000],
+  ].map(point=>fromRD(point as Coordinate))]})
+  const record=(id:number,manager:string,left:number,right:number):TerrainPolygon=>({
+    id,geometry:rectangle(left,right),record:{manager,province:'Utrecht',source:terrainCredit,sourceUrl:terrainService,
+      type:'Oefenbeheertype',scheme:'SNL',start:'2025-01-01',end:'2028-12-31',updated:'',status:'Actief'},
+  })
+  it('knipt in RD, verenigt per beheerder en telt overlap tussen beheerders één keer',()=>{
+    const result=calculateTerrain(rectangle(140000,140100),fromRD([140075,450050]),[
+      record(1,'A',139980,140060),record(2,'A',140040,140080),record(3,'B',140070,140120),record(4,'C',140070,140085),
+    ])
+    expect(result.partial).toBe(false)
+    expect(result.rows.map(row=>[row.name,row.polygons,row.atIncident])).toEqual([['A',2,true],['B',1,true],['C',1,true]])
+    expect(result.rows[0].m2).toBeCloseTo(8000,1)
+    expect(result.rows[0].percent).toBeCloseTo(80,2)
+    expect(result.overlapM2).toBeCloseTo(1500,1)
+  })
+  it('laat aflopende overeenkomsten op de einddatum actief en behandelt ontbrekende grenzen conservatief',()=>{
+    expect(terrainStatus('2020-01-01','2026-12-14','2026-12-14')).toBe('Actief')
+    expect(terrainStatus('2020-01-01','2026-12-14','2026-12-15')).toBe('Verlopen')
+    expect(terrainStatus('2027-01-01','','2026-12-14')).toBe('Toekomstig')
+    expect(terrainStatus('2020-01-01','','2026-12-14')).toBe('Onbekend')
+  })
+  it('voegt de kaartlaag toe aan een bestaand catalogusprofiel zonder activering',()=>{
+    const previous={...defaults,catalogRevision:4 as const,layers:defaults.layers.filter(layer=>layer.id!==terrainId)}
+    const updated=updateCatalog(previous)
+    expect(updated.layers.slice(0,-1)).toEqual(previous.layers)
+    expect(updated.layers.at(-1)).toMatchObject({id:terrainId,active:false})
+    expect(validateConfig(updated)).toEqual(updated)
+  })
+  it('pagineert een begrensde bronquery en verwijdert dubbele object-ID’s',async()=>{
+    const fetch=vi.fn(async (url:string)=>{
+      const offset=Number(new URL(url).searchParams.get('resultOffset'))
+      const feature=(objectid:number)=>({type:'Feature',geometry:rectangle(140000,140100),properties:{objectid,naam_beheerder:'Oefenbeheer'}})
+      return Response.json({type:'FeatureCollection',exceededTransferLimit:!offset,features:offset?[feature(1),feature(2)]:[feature(1)]})
+    })
+    vi.stubGlobal('fetch',fetch)
+    try{
+      const batch=await fetchTerrain([5.27,52.07,5.28,52.08],new AbortController().signal)
+      expect(fetch).toHaveBeenCalledTimes(2)
+      expect(batch.polygons.map(item=>item.id)).toEqual([1,2])
+      expect(batch.partial).toBe(false)
+    }finally{vi.unstubAllGlobals()}
+  })
+  it('onderscheidt een lege selectie, buiten Utrecht en een onbeschikbare bron',async()=>{
+    const province=rectangle(139900,140200)
+    let fail=false
+    vi.stubGlobal('fetch',vi.fn(async (url:string)=>url.startsWith(terrainService)?
+      fail?new Response(null,{status:503}):Response.json({type:'FeatureCollection',features:[]}):
+      Response.json({features:[{geometry:province,properties:{naam:'Utrecht'}}]})))
+    const signal=new AbortController().signal
+    try{
+      expect((await analyzeTerrain(rectangle(140000,140100),fromRD([140000,450050]),[5.1,52,5.2,52.01],signal)).state).toBe('empty')
+      expect((await analyzeTerrain(rectangle(141000,141100),fromRD([141000,450050]),[5.2,52,5.3,52.01],signal)).state).toBe('outside')
+      fail=true
+      expect((await analyzeTerrain(rectangle(140000,140100),fromRD([140000,450050]),[5.3,52,5.4,52.01],signal)).state).toBe('unavailable')
+    }finally{vi.unstubAllGlobals()}
+  })
+  it('bewaart de beheeranalyse bij een incident en neemt die op in de bestaande rapporten',()=>{
+    const center=fromRD([140075,450050])
+    const at='2026-12-14T10:00:00Z'
+    const incident=createIncidentRecord({...newIncidentDraft(defaults.incidentTypes,new Date(at)),location:center},defaults.incidentTypes,'oefen-incident')!
+    const calculations=calculateTerrain(rectangle(140000,140100),center,[record(1,'Oefenbeheer',140000,140100)])
+    const analysis={center,at,radius:100,results:[],coverage:[],terrain:{...calculations,state:'success' as const,at}}
+    const snapshot=createSnapshot(incident,{id:'oefen-opname',at,label:'Terreinbeheer',config:defaults,analysis,weather:null})
+    const saved=recordSnapshot(incident,snapshot,'oefen-log',true)
+    expect(validSnapshot(snapshot)).toBe(true)
+    expect(saved.log.at(-1)?.text).toContain('Oefenbeheer')
+    expect(JSON.stringify(reportRows(defaults,saved,null,null))).toContain('Oefenbeheer')
+    expect(environmentPrintText(analysis,'metric')).toContain('Oefenbeheer')
+    expect(JSON.stringify(reportGeo(saved,null))).toContain('Oefenbeheer')
+  })
+})
 import {isStale} from '../src/services/sources'
 import {airFreshness,latestAirMeasurement} from '../src/services/air'
 import {normalizeWaterReading,waterFreshness} from '../src/services/water'
@@ -811,7 +888,7 @@ describe('configuratie en uitwisseling',()=>{
     expect(updateCatalog(edited)).toBe(edited)
   })
   it('voegt de ODU-dakenlaag toe aan een catalogus van vóór deze kaartlaag',()=>{
-    const previous={...defaults,catalogRevision:2 as const,layers:defaults.layers.filter(layer=>layer.id!=='odu-asbestos-roofs'&&!layer.id.startsWith('population-'))}
+    const previous={...defaults,catalogRevision:2 as const,layers:defaults.layers.filter(layer=>layer.id!=='odu-asbestos-roofs'&&layer.id!==terrainId&&!layer.id.startsWith('population-'))}
     expect(updateCatalog(previous).layers).toEqual(defaults.layers)
   })
   it('accepteert de meegeleverde configuratie',()=>expect(validateConfig(structuredClone(defaults))).toEqual(defaults))
