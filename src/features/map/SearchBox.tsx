@@ -28,7 +28,10 @@ export function SearchBox({onPlace,offline,onLocate}:{onPlace:(p:Place)=>void;of
       const result=await get(request.signal)
       if(!request.signal.aborted){if(provider==='PDOK')recordSource('address','success',{startedAt});done(result)}
     }catch(error){
-      if(!request.signal.aborted){if(provider==='PDOK')recordSource('address','failure',{startedAt});setError(provider+' · '+message(error))}
+      if(!request.signal.aborted){
+        if(provider==='PDOK')recordSource('address','failure',{startedAt})
+        setError(provider+(provider==='PDOK'?': ':' · ')+message(error))
+      }
     }
     finally{if(!request.signal.aborted)setBusy(false)}
   }
