@@ -26,6 +26,12 @@ describe('openbare planologische registratie',()=>{
     const rows=parsePlanningResponse(html,['bouwvlak'])
     expect(rows[0].properties.naam).toBe('Publiek & groen')
   })
+  it('koppelt een DSO-bronvariant aan de opgevraagde gebiedsaanwijzingen',()=>{
+    const body="GetFeatureInfo results:\nLayer 'LU.ZoningElement.local'\n  Feature 7:\n    description = 'Oefenaanwijzing'\n"
+    const rows=parsePlanningResponse(body,['LU.SpatialPlan','LU.ZoningElement'])
+    expect(rows[0].layer).toBe('LU.ZoningElement')
+    expect(normalizePlanning(rows[0],'dso').name).toBe('Oefenaanwijzing')
+  })
 })
 import VectorLayer from 'ol/layer/Vector'
 import Feature from 'ol/Feature'

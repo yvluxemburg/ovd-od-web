@@ -18,7 +18,7 @@ const value=(x:unknown):string=>Array.isArray(x)?x.map(value).filter(Boolean).jo
   typeof x==='number'&&Number.isFinite(x)?String(x):typeof x==='string'&&!/^(null|nil)$/i.test(x.trim())?x.trim().slice(0,350):''
 const entriesFor=(source:PlanningSource)=>planningCatalog.filter(entry=>entry.source===source)
 function sourceLayer(name:string,names:string[]){
-  return names.find(key=>name===key)??names.find(key=>name.startsWith(key+'_'))??({
+  return names.find(key=>name===key)??names.find(key=>name.startsWith(key+'_')||name.startsWith(key+'.'))??({
     spatialplan:'LU.SpatialPlan',zoning_element:'LU.ZoningElement',zoningelements:'LU.ZoningElement',
     supplementaryregulation:'LU.SupplementaryRegulation',supplementary_regulation:'LU.SupplementaryRegulation',
   } as Record<string,string>)[name]
