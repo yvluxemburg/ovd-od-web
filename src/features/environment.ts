@@ -142,7 +142,7 @@ export async function analyze(center:Coordinate,radius:number,layers:Layer[],sig
     queryConfiguredLayers(center,range,signal,sector,researchArea,bounds,sources,custom?.outline),
     useFacilities?queryPublicFacilities(center,range,researchArea,bounds,signal,!!custom):undefined,
     layers.some(isTerrainLayer)?analyzeTerrain(researchArea,center,bounds,signal):undefined,
-    planLayers.length?inspectPlanning(center,planLayers,signal):undefined,
+    planLayers.length?inspectPlanning(center,planLayers,signal,3500):undefined,
   ])
   results.push(...base.results,...(facilities?.results??[]))
   coverage.push(...base.coverage,...(facilities?.coverage??[]))

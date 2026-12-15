@@ -176,7 +176,7 @@ async function queryPlanningBatch(items:NonNullable<ReturnType<typeof planningEn
     return {id:layer.id,state,objects} satisfies PlanningGroup
   })
 }
-export async function inspectPlanning(position:Coordinate,layers:Layer[],signal:AbortSignal):Promise<PlanningReading>{
+export async function inspectPlanning(position:Coordinate,layers:Layer[],signal:AbortSignal,budgetMs?:number):Promise<PlanningReading>{
   signal.throwIfAborted()
   const included=new Set(layers.flatMap(layer=>planningEntry(layer)?[layer.id]:[]))
   const selected=planningCatalog.filter(item=>included.has(item.layer.id))
@@ -188,10 +188,24 @@ export async function inspectPlanning(position:Coordinate,layers:Layer[],signal:
     return Array.from({length:Math.ceil(items.length/12)},(_,index)=>items.slice(index*12,index*12+12))
   })
   const groups:PlanningGroup[]=[]
-  for(let offset=0;offset<batches.length;offset+=3)groups.push(...(await Promise.all(batches.slice(offset,offset+3).map(batch=>queryPlanningBatch(batch,position,signal)))).flat())
+  const budget=budgetMs===undefined?undefined:AbortSignal.timeout(budgetMs)
+  const request=budget?AbortSignal.any([signal,budget]):signal
+  for(let offset=0;offset<batches.length&&!request.aborted;offset+=3){
+    await Promise.all(batches.slice(offset,offset+3).map(async batch=>{
+      try{groups.push(...await queryPlanningBatch(batch,position,request))}
+      catch(error){if(signal.aborted||!budget?.aborted)throw error}
+    }))
+  }
   signal.throwIfAborted()
-  const result={at:new Date().toISOString(),position,groups}
-  if(groups.every(group=>group.state==='success'||group.state==='empty')){
+  const received=new Map(groups.map(group=>[group.id,group]))
+  const ordered=selected.map(({layer})=>{
+    const group=received.get(layer.id)
+    if(group)return group
+    recordSource('inspect:'+layer.id,'failure')
+    return {id:layer.id,state:'unavailable',objects:[],message:'Tijdslimiet van de automatische puntbevraging bereikt.'} satisfies PlanningGroup
+  })
+  const result={at:new Date().toISOString(),position,groups:ordered}
+  if(ordered.every(group=>group.state==='success'||group.state==='empty')){
     if(cache.size>=8)cache.delete(cache.keys().next().value!)
     cache.set(key,result)
   }

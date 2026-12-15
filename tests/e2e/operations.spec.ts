@@ -4,6 +4,7 @@ import type {Incident,LocalData} from '../../src/storage'
 test.beforeEach(async({page})=>{
   // Deterministic browser checks. The public services are verified separately.
   await page.context().route('https://**',route=>route.abort())
+  await page.route(/service\.pdok\.nl\/kadaster\/(ruimtelijke-plannen(?:-gepland-landgebruik)?|omgevingswet-planned-land-use)\/wms\/v1_0\?/,route=>route.abort())
   await page.goto('./')
   await expect(page.getByLabel('Interactieve kaart')).toBeVisible()
 })
