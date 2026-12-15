@@ -40,6 +40,8 @@ import {p2000Services,p2000Source,type P2000Alert,type P2000Service} from '../..
 import {asbestosLayerId,asbestosService} from '../../services/asbestos'
 import {isTerrainLayer} from '../../services/terrainManagement'
 import {inspectTerrain} from './terrainObjects'
+import {planningEntry} from '../planning/catalog'
+import {inspectPlanning,type PlanningReading} from '../planning/location'
 import {AsbestosRoofCard,type RoofSelection} from './AsbestosRoofCard'
 import type {IncidentSample} from '../incidents/incidentSamples'
 import {SampleMapCard} from './SampleMapCard'
@@ -65,7 +67,7 @@ export type MapApi={go:(position:Coordinate,zoom?:number)=>void; center:()=>{pos
   clear:()=>void; resetDrawings:()=>void; removeDrawing:()=>void; undoDrawing:()=>void; redoDrawing:()=>void;
   fitLocalFile:(extent:Extent)=>void;
   selectObjects:(area:AreaGeometry)=>SpatialSelection; highlightObjects:(objects:SpatialObject[])=>void;
-  exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>}
+  exportFeatures:(areasOnly?:boolean)=>unknown; screenshot:()=>Promise<string>; inspect:()=>Promise<string[]>; showPlanning:(position:Coordinate)=>void}
 type Props={config:Config; selected:Coordinate|null; onSelect:(p:Coordinate)=>void; tool:Tool; onDraw:(value:string)=>void;
   onDrawingControls:(value:DrawingControls)=>void;
   elevationLine:Coordinate[]|null;onElevationLine:(line:Coordinate[])=>void;
@@ -227,6 +229,20 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const [pickedRoof,setPickedRoof]=useState<RoofSelection>()
   const [pickedSample,setPickedSample]=useState<{id:string;nearby:string[]}>()
   const [pickedObjects,setPickedObjects]=useState<{groups:ObjectGroup[];busy:boolean;position:Coordinate;observedAt:string}>()
+  const [pickedPlanning,setPickedPlanning]=useState<{position:Coordinate;reading?:PlanningReading}>()
+  const planningJob=useRef<AbortController|null>(null)
+  const clearPlanning=()=>{planningJob.current?.abort();setPickedPlanning(undefined)}
+  const showPlanning=(position:Coordinate,specs:Layer[])=>{
+    clearPlanning()
+    if(!navigator.onLine||!specs.length)return
+    const request=new AbortController()
+    planningJob.current=request
+    setPickedPlanning({position})
+    values.current.onEnvironmentPopup()
+    void inspectPlanning(position,specs,request.signal).then(reading=>{
+      if(!request.signal.aborted)setPickedPlanning({position,reading})
+    }).catch(()=>{if(!request.signal.aborted)setPickedPlanning(undefined)})
+  }
   const vehicle=pickedVehicle?props.vehicles.find(item=>vehicleKey(item)===pickedVehicle):undefined
   const p2000Alert=pickedP2000?props.p2000Alerts.find(item=>item.id===pickedP2000.id):undefined
   const sample=props.samples?.find(item=>item.id===pickedSample?.id)
@@ -234,6 +250,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const clearPickedObjects=()=>{
     tapInspector.current?.abort()
     setPickedObjects(undefined)
+    clearPlanning()
   }
   const hitObjects=(map:Map,pixel:number[])=>{
     const groups=new globalThis.Map<BaseLayer,ObjectGroup>()
@@ -268,7 +285,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       const spec=values.current.config.layers.find(layer=>layer.id===id&&layer.active&&!layer.base)
       const layer=entry.layer
       const source=layer instanceof TileLayer?layer.getSource():null
-      if(!spec||!(layer instanceof TileLayer||layer instanceof VectorLayer)||!layer.isVisible(view)||layer.getOpacity()===0)return []
+      if(!spec||planningEntry(spec)||!(layer instanceof TileLayer||layer instanceof VectorLayer)||!layer.isVisible(view)||layer.getOpacity()===0)return []
       const signal=AbortSignal.any([control.signal,entry.control.signal])
       if(isTerrainLayer(spec))return [()=>inspectTerrain(spec,toLonLat(coordinate) as Coordinate,signal)]
       if(!(source instanceof TileWMS)||!(layer instanceof TileLayer))return []
@@ -283,8 +300,11 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
     const requests=queryObjects(map,coordinate,control)
     const waterSelected=vectorGroups.some(group=>group.source.id==='water-results')
     if(!waterSelected)values.current.onSelect(toLonLat(coordinate) as Coordinate)
+    const point=toLonLat(coordinate).map(value=>Number(value.toFixed(7))) as Coordinate
+    const planLayers=values.current.config.layers.filter(layer=>layer.active&&layer.opacity>0&&planningEntry(layer))
+    if(planLayers.length)showPlanning(point,planLayers)
     if(!vectorGroups.length&&!requests.length)return
-    const position=toLonLat(coordinate).map(value=>Number(value.toFixed(7))) as Coordinate
+    const position=point
     const observedAt=new Date().toISOString()
     setPickedObjects({groups:vectorGroups,busy:requests.length>0,position,observedAt})
     if(vectorGroups.length)values.current.onEnvironmentPopup()
@@ -308,6 +328,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
   const watch=useRef<number|undefined>(undefined)
   const gpsRequest=useRef(0)
   const go=(p:Coordinate,z?:number)=>{
+    clearPlanning()
     const view=mapRef.current?.getView()
     if(!view)return
     view.cancelAnimations();view.setCenter(fromLonLat(p))
@@ -366,7 +387,10 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       const feature=finishableDraw.current?.finishDrawing()
       if(!feature)values.current.status('Tik eerst op de kaart om de vorm te tekenen.')
     },
-    go,center:()=>{
+    go,showPlanning:position=>{
+      clearPickedObjects()
+      showPlanning(position,values.current.config.layers.filter(planningEntry))
+    },center:()=>{
       const view=mapRef.current?.getView()
       return {position:toLonLat(view?.getCenter()??fromLonLat(props.config.center)) as Coordinate,
         zoom:view?.getZoom()??props.config.zoom,rotation:(view?.getRotation()??0)%(2*Math.PI)}
@@ -627,6 +651,7 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
       if(watch.current!==undefined)navigator.geolocation?.clearWatch(watch.current)
       inspector.current?.abort()
       tapInspector.current?.abort()
+      planningJob.current?.abort()
       for(const entry of layers.current.values())entry.control.abort()
       for(const layer of localLayers.current.values())layer.dispose()
       localLayers.current.clear()
@@ -953,7 +978,9 @@ export const MapPanel=forwardRef<MapApi,Props>(function MapPanel(props,ref){
         {aerialStatus&&<small role="status">{aerialStatus}</small>}
       </section>
     </>}
-    {pickedObjects&&!props.tool&&!props.onPlaceIncident&&<MapObjectCard {...pickedObjects} target={props.objectTarget} close={clearPickedObjects}/>}
+    {(pickedObjects||pickedPlanning)&&!props.tool&&!props.onPlaceIncident&&<MapObjectCard
+      {...(pickedObjects??{groups:[],busy:false,position:pickedPlanning!.position,observedAt:pickedPlanning?.reading?.at??''})}
+      planning={pickedPlanning?.reading} planningBusy={!!pickedPlanning&&!pickedPlanning.reading} target={props.objectTarget} close={clearPickedObjects}/>}
     {environmentObject&&<EnvironmentObjectCard item={environmentObject.item} nearby={environmentObject.nearby} units={props.config.units}
       select={item=>setPickedEnvironment({...environmentObject,item})} close={()=>setPickedEnvironment(undefined)}/>}
     {pickedRoof&&!offline&&specs.some(layer=>layer.id===asbestosLayerId&&layer.url===asbestosService&&layer.active)&&

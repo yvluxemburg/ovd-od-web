@@ -2,14 +2,18 @@ import {X} from 'lucide-react'
 import {defaults,type Coordinate} from '../../config'
 import {sameMapObject,type IncidentMapObject,type MapObjectSelection} from '../incidents/incidentMapObjects'
 import type {ObjectGroup,ObjectSource} from './objectInfo'
+import {PlanningPanel} from '../planning/PlanningPanel'
+import type {PlanningReading} from '../planning/location'
 
-export type MapObjectTarget={number:string;objects:IncidentMapObject[];full:boolean;save:(object:MapObjectSelection)=>void}
+export type MapObjectTarget={number:string;objects:IncidentMapObject[];full:boolean;save:(object:MapObjectSelection)=>void;
+  savePlanning?:(reading:PlanningReading,snapshotId?:string)=>void;planningFull?:boolean;snapshots?:{id:string;label:string}[]}
 function canKeep(source:ObjectSource){
   return defaults.layers.some(layer=>layer.id===source.id&&layer.url===source.url&&layer.layer===source.layer&&layer.protocol===source.protocol)
 }
 
-export function MapObjectCard({groups,busy,position,observedAt,target,close}:{
+export function MapObjectCard({groups,busy,position,observedAt,target,close,planning,planningBusy}:{
   groups:ObjectGroup[];busy:boolean;position:Coordinate;observedAt:string;target?:MapObjectTarget;close:()=>void;
+  planning?:PlanningReading;planningBusy?:boolean;
 }){
   return <section className="vehicle-card map-object-card" aria-label="Kaartobjecten">
     <header>
@@ -17,6 +21,8 @@ export function MapObjectCard({groups,busy,position,observedAt,target,close}:{
       <button className="plain" aria-label="Kaartobjecten sluiten" onClick={close}><X size={17}/></button>
     </header>
     {busy&&<p role="status">Kaartbronnen bevragen…</p>}
+    {(planning||planningBusy)&&<PlanningPanel reading={planning} position={position} busy={planningBusy}
+      save={target?.savePlanning} full={target?.planningFull} attach={target?.snapshots}/>}
     {groups.filter(group=>group.state!=='empty').map((group,index)=><section className="map-object-group" key={group.source.id+'-'+index}>
       <h3>{group.source.name}</h3>
       {group.source.credit&&<small>Bron · {group.source.credit}</small>}

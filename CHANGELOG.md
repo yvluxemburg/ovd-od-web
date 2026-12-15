@@ -2,6 +2,8 @@
 
 ## In ontwikkeling
 
+- Voeg Planologie en omgevingsrecht toe met PDOK-kaartlagen, locatiebevraging, het Omgevingsloket en hergebruik in lokale incidentmomentopnamen en rapportages.
+
 - Voeg Utrechtse SNL-terreinbeheerders toe met kaartvlakken, bronlegenda, interactieve beheerinformatie, zoeken en looptijdfilters.
 - Bereken beheeroppervlakten en overlap in de omgevingsanalyse en neem de uitkomsten op in incidentmomentopnamen en rapporten.
 

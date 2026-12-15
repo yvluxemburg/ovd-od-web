@@ -9,6 +9,7 @@ import {hasTransitLayers,TransitLayers,type useTransit} from '../transit'
 import {populationLegend} from '../population/catalog'
 import {isTerrainLayer} from '../../services/terrainManagement'
 import {TerrainLayerControls} from './TerrainLayerControls'
+import {planningEntry,planningLegend,planningSources,planningWarning} from '../planning/catalog'
 type Props={config:Config;update:(config:Config)=>void;health:Record<string,string>;offline:boolean;transit:ReturnType<typeof useTransit>;
   profileRestore?:MapProfileRestore;activate:(profile:Profile)=>void;finish:(restore:boolean)=>void}
 export function LayerPanel({config,update,health,offline,transit,profileRestore,activate,finish}:Props){
@@ -35,13 +36,43 @@ export function LayerPanel({config,update,health,offline,transit,profileRestore,
   }
   const search=filter.trim().toLowerCase()
   const showTransit=!favorites&&hasTransitLayers(search)
-  const visible=layers.filter(l=>!l.base&&(!favorites||l.favorite)&&[l.name,l.category,l.credit].join(' ').toLowerCase().includes(search))
+  const visible=layers.filter(l=>{
+    const planning=planningEntry(l)
+    return !l.base&&(!favorites||l.favorite)&&[l.name,l.category,l.credit,planning?planningSources[planning.source].name:''].join(' ').toLowerCase().includes(search)
+  })
   const categories=new Set(visible.map(l=>l.category))
   if(showTransit)categories.add('Mobiliteit')
   const active=layers.filter(l=>!l.base&&l.active).length
   const base=layers.find(l=>l.id===config.baseline)
   const saved=config.mapProfiles??[]
   const profile=[...operationalProfiles,...saved].find(item=>item.id===profileId)
+  const layerRow=(l:Layer)=><div key={l.id} className={'layer-row'+(l.active?' enabled':'')}>
+        <div className="layer-line">
+          <button role="switch" aria-checked={l.active} aria-label={l.name} className="switch" disabled={!l.active&&active>=informationLayerLimit} onClick={()=>alter(l.id,{active:!l.active})}><i/></button>
+          <button className="plain grow" aria-expanded={selected===l.id} onClick={()=>setSelected(selected===l.id?'':l.id)}>{l.name}{l.active&&<small>{offline?'Offline':health[l.id]??'Laden…'}</small>}</button>
+          <button className="plain icon-btn" aria-label={l.favorite?'Favoriet verwijderen':'Favoriet maken'} aria-pressed={l.favorite} onClick={()=>alter(l.id,{favorite:!l.favorite})}><Star size={16} fill={l.favorite?'currentColor':'none'}/></button>
+        </div>
+        {selected===l.id&&<div className="layer-details">
+          <p className="help">{l.protocol} · {l.credit||'Onbekende bron'} · {l.license||(planningEntry(l)?'Zie bronmetadata':'Licentie onbekend')}</p>
+          <p className="help">{planningEntry(l)?'Tik op de kaart voor planologische informatie.':l.protocol==='WMTS'||l.protocol==='XYZ'?'Kaartbeeld zonder objectkenmerken.':
+            l.protocol==='WMS'?'Tik op de kaart voor objectinformatie als de dienst deze in JSON aanbiedt.':
+              'Tik op een geladen object om de beschikbare bronkenmerken te bekijken.'}</p>
+          {l.sourceNote&&<p className="help">{l.sourceNote}</p>}
+          {l.sourcePage&&<a href={l.sourcePage} rel="noreferrer" target="_blank">Bronmetadata bekijken</a>}
+          <Field label={'Dekking '+Math.round(l.opacity*100)+'%'}><input type="range" min="0" max="1" step=".05" value={l.opacity} onChange={e=>alter(l.id,{opacity:Number(e.target.value)})}/></Field>
+          <Field label="Categorie"><input value={l.category} maxLength={150} onChange={e=>alter(l.id,{category:e.target.value})}/></Field>
+          <ActionRow>
+            <button aria-label="Laag omlaag" onClick={()=>move(l.id,-1)}><ArrowDown size={16}/></button>
+            <button aria-label="Laag omhoog" onClick={()=>move(l.id,1)}><ArrowUp size={16}/></button>
+            {l.protocol==='WMS'&&l.layer.split(',').map((name,index,items)=><a key={name} className="button" rel="noreferrer" target="_blank" href={planningLegend(l)??populationLegend(l)??query(l.url,{SERVICE:'WMS',REQUEST:'GetLegendGraphic',VERSION:'1.3.0',FORMAT:'image/png',LAYER:name,...(l.wmsStyle?{STYLE:l.wmsStyle}:{})})}>Legenda{items.length>1?' '+(index+1):''}</a>)}
+            <button aria-label="Kaartlaag verwijderen" className="danger-text" onClick={()=>remove(l.id)}><Trash2 size={16}/></button>
+          </ActionRow>
+          {l.id===asbestosLayerId&&l.url===asbestosService
+            ? <ul className="roof-legend" aria-label="Legenda dakcategorieën">{roofCategories.map(category=><li key={category.label}><span aria-hidden="true" style={{backgroundColor:category.color}}/>{category.label}</li>)}</ul>
+            : isTerrainLayer(l)?<TerrainLayerControls value={l.terrainFilters} change={terrainFilters=>alter(l.id,{terrainFilters})} offline={offline}/>
+              : l.protocol!=='WMS'&&<p className="help">Legenda via de bron indien beschikbaar.</p>}
+        </div>}
+      </div>
   return <>
     <section className="card"><div className="card-heading"><Layers3 size={17}/><h3>Achtergrondkaart</h3></div>
       <select aria-label="Achtergrondkaart" value={config.baseline} onChange={e=>update({...config,baseline:e.target.value})}>
@@ -58,33 +89,18 @@ export function LayerPanel({config,update,health,offline,transit,profileRestore,
     {Array.from(categories).map(category=><section className="layer-group" key={category}>
       <h4>{category||'Algemeen'}</h4>
       {category==='Mobiliteit'&&showTransit&&<TransitLayers transit={transit} offline={offline} filter={search}/>}
-      {visible.filter(l=>l.category===category).map(l=><div key={l.id} className={'layer-row'+(l.active?' enabled':'')}>
-        <div className="layer-line">
-          <button role="switch" aria-checked={l.active} aria-label={l.name} className="switch" disabled={!l.active&&active>=informationLayerLimit} onClick={()=>alter(l.id,{active:!l.active})}><i/></button>
-          <button className="plain grow" aria-expanded={selected===l.id} onClick={()=>setSelected(selected===l.id?'':l.id)}>{l.name}{l.active&&<small>{offline?'Offline':health[l.id]??'Laden…'}</small>}</button>
-          <button className="plain icon-btn" aria-label={l.favorite?'Favoriet verwijderen':'Favoriet maken'} aria-pressed={l.favorite} onClick={()=>alter(l.id,{favorite:!l.favorite})}><Star size={16} fill={l.favorite?'currentColor':'none'}/></button>
-        </div>
-        {selected===l.id&&<div className="layer-details">
-          <p className="help">{l.protocol} · {l.credit||'Onbekende bron'} · {l.license||'Licentie onbekend'}</p>
-          <p className="help">{l.protocol==='WMTS'||l.protocol==='XYZ'?'Kaartbeeld zonder objectkenmerken.':
-            l.protocol==='WMS'?'Tik op de kaart voor objectinformatie als de dienst deze in JSON aanbiedt.':
-              'Tik op een geladen object om de beschikbare bronkenmerken te bekijken.'}</p>
-          {l.sourceNote&&<p className="help">{l.sourceNote}</p>}
-          {l.sourcePage&&<a href={l.sourcePage} rel="noreferrer" target="_blank">Bronmetadata bekijken</a>}
-          <Field label={'Dekking '+Math.round(l.opacity*100)+'%'}><input type="range" min="0" max="1" step=".05" value={l.opacity} onChange={e=>alter(l.id,{opacity:Number(e.target.value)})}/></Field>
-          <Field label="Categorie"><input value={l.category} maxLength={150} onChange={e=>alter(l.id,{category:e.target.value})}/></Field>
-          <ActionRow>
-            <button aria-label="Laag omlaag" onClick={()=>move(l.id,-1)}><ArrowDown size={16}/></button>
-            <button aria-label="Laag omhoog" onClick={()=>move(l.id,1)}><ArrowUp size={16}/></button>
-            {l.protocol==='WMS'&&l.layer.split(',').map((name,index,items)=><a key={name} className="button" rel="noreferrer" target="_blank" href={populationLegend(l)??query(l.url,{SERVICE:'WMS',REQUEST:'GetLegendGraphic',VERSION:'1.3.0',FORMAT:'image/png',LAYER:name,...(l.wmsStyle?{STYLE:l.wmsStyle}:{})})}>Legenda{items.length>1?' '+(index+1):''}</a>)}
-            <button aria-label="Kaartlaag verwijderen" className="danger-text" onClick={()=>remove(l.id)}><Trash2 size={16}/></button>
-          </ActionRow>
-          {l.id===asbestosLayerId&&l.url===asbestosService
-            ? <ul className="roof-legend" aria-label="Legenda dakcategorieën">{roofCategories.map(category=><li key={category.label}><span aria-hidden="true" style={{backgroundColor:category.color}}/>{category.label}</li>)}</ul>
-            : isTerrainLayer(l)?<TerrainLayerControls value={l.terrainFilters} change={terrainFilters=>alter(l.id,{terrainFilters})} offline={offline}/>
-              : l.protocol!=='WMS'&&<p className="help">Legenda via de bron indien beschikbaar.</p>}
-        </div>}
-      </div>)}
+      {visible.filter(l=>l.category===category&&!planningEntry(l)).map(layerRow)}
+      {Object.entries(planningSources).map(([source,metadata])=>{
+        const planRows=visible.filter(l=>l.category===category&&planningEntry(l)?.source===source)
+        if(!planRows.length)return null
+        const groups=[...new Set(planRows.map(l=>planningEntry(l)!.group))]
+        return <details key={source} open={search||favorites?true:undefined}>
+          <summary>{metadata.name}</summary>
+          <p className="help">{metadata.note} {planningWarning}</p>
+          {groups.map(group=><div key={group}>{group&&<h5>{group}</h5>}
+            {planRows.filter(l=>planningEntry(l)!.group===group).map(layerRow)}</div>)}
+        </details>
+      })}
     </section>)}
     {active>=informationLayerLimit&&<Notice>Maximaal acht informatielagen tegelijk.</Notice>}
     <button className="outline-wide" onClick={()=>setAdd(!add)}>{add?'Formulier sluiten':'Eigen kaartlaag toevoegen'}</button>

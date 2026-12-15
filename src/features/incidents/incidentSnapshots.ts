@@ -9,6 +9,8 @@ import {populationLine,type EnvironmentPopulation} from '../environmentPopulatio
 import {fieldKeys} from '../population/catalog'
 import {terrainIncidentSummary,terrainSummaryLines,type TerrainAnalysis} from '../terrainAnalysis'
 import {terrainStatuses} from '../../services/terrainManagement'
+import {planningBrief,validPlanningReading,type PlanningReading} from '../planning/location'
+import {planningWarning} from '../planning/catalog'
 
 export const snapshotLimit=20
 const pointsPerCategory=12
@@ -22,7 +24,7 @@ export type SnapshotAnalysis={at:string;radius:number;total:number;coverage:Cove
 export type SnapshotWeather={source:'Open-Meteo';received:string;position:Coordinate;current:Weather['current'];staleAtCapture:boolean}
 export type IncidentSnapshot={
   id:string;at:string;label:string;location:Coordinate;address:string;layers:SnapshotLayer[];
-  view?:MapSnapshotView;weather?:SnapshotWeather;analysis?:SnapshotAnalysis;
+  view?:MapSnapshotView;weather?:SnapshotWeather;analysis?:SnapshotAnalysis;planning?:PlanningReading[];
 }
 
 const samePosition=(a:Coordinate,b:Coordinate)=>a[0]===b[0]&&a[1]===b[1]
@@ -43,6 +45,7 @@ export function createSnapshot(incident:Incident,context:{
     snapshot.weather={source:'Open-Meteo',received:weather.received,position:[...weather.position],current:{...weather.current},staleAtCapture:isStale(weather.current,Date.parse(at))}
   }
   if(analysis&&samePosition(analysis.center,incident.location)){
+    if(analysis.planning)snapshot.planning=[structuredClone(analysis.planning)]
     const {attention,context:groups}=summarizeEnvironment(analysis)
     snapshot.analysis={
       at:analysis.at,radius:analysis.radius,total:analysis.results.length,
@@ -69,9 +72,19 @@ export function recordSnapshot(incident:Incident,snapshot:IncidentSnapshot,logId
   if(saved.length>=snapshotLimit||saved.some(item=>item.id===snapshot.id)||!samePosition(incident.location,snapshot.location))return incident
   const label=snapshot.label?'Bronmomentopname vastgelegd · '+snapshot.label:'Bronmomentopname vastgelegd'
   return {...incident,snapshots:[...saved,snapshot],log:[...incident.log,{
-    id:logId,at:snapshot.at,category:'Waarneming',text:includeAnalysisInLog&&snapshot.analysis&&(snapshot.analysis.population||snapshot.analysis.terrain)?[label,snapshotRange(snapshot.analysis),
-      ...environmentLogLines(snapshot.analysis)].join('\n').slice(0,40_000):label,snapshotId:snapshot.id,
+    id:logId,at:snapshot.at,category:'Waarneming',text:includeAnalysisInLog&&snapshot.analysis&&(snapshot.analysis.population||snapshot.analysis.terrain||snapshot.planning)?[label,snapshotRange(snapshot.analysis),
+      ...(snapshot.planning??[]).map(planningBrief),...environmentLogLines(snapshot.analysis)].join('\n').slice(0,40_000):label,snapshotId:snapshot.id,
   }]}
+}
+export function recordPlanningReading(incident:Incident,snapshot:IncidentSnapshot,reading:PlanningReading,logId:string,existingId?:string):Incident{
+  const saved=incident.snapshots??[]
+  const existing=existingId?saved.find(item=>item.id===existingId):undefined
+  if(incident.status==='Afgesloten'||!samePosition(incident.location,snapshot.location)||
+    (existingId?!existing||(existing.planning?.length??0)>=4:saved.length>=snapshotLimit))return incident
+  if(existing?.planning?.some(item=>item.at===reading.at&&samePosition(item.position,reading.position)))return incident
+  const next={...(existing??snapshot),planning:[...(existing?.planning??[]),structuredClone(reading)]}
+  return {...incident,snapshots:existing?saved.map(item=>item.id===existing.id?next:item):[...saved,next],
+    log:[...incident.log,{id:logId,at:snapshot.at,category:'Waarneming',text:'Planologische informatie vastgelegd · '+planningBrief(reading),snapshotId:next.id}]}
 }
 
 function environmentLogLines(analysis:SnapshotAnalysis){
@@ -104,6 +117,8 @@ export function snapshotGeo(snapshot:IncidentSnapshot){
   const features:Record<string,unknown>[]=[{
     type:'Feature',geometry:{type:'Point',coordinates:snapshot.location},properties:{...metadata,kind:'Incidentlocatie bij vastleggen',address:snapshot.address},
   }]
+  for(const planning of snapshot.planning??[])features.push({type:'Feature',geometry:{type:'Point',coordinates:planning.position},
+    properties:{...metadata,kind:'Planologische puntbevraging',planning,planningWarning}})
   const analysis=snapshot.analysis
   if(analysis){
     features.push({type:'Feature',geometry:analysisBoundary(snapshot.location,analysis.radius,analysis.sector,analysis.polygon),
@@ -143,6 +158,7 @@ export function validSnapshot(value:unknown):value is IncidentSnapshot{
   if(!object(value)||!id(value.id)||!timestamp(value.at)||!text(value.label,120)||!point(value.location)||!text(value.address,300)||
     !rows(value.layers,9,layer=>id(layer.id)&&text(layer.name)&&text(layer.source)&&typeof layer.base==='boolean'&&number(layer.opacity,0,1)&&optionalText(layer.license)))return false
   const {view,weather,analysis}=value
+  if(value.planning!==undefined&&(!Array.isArray(value.planning)||value.planning.length>4||!value.planning.every(validPlanningReading)))return false
   if(view!==undefined&&(!object(view)||!point(view.position)||!number(view.zoom,0,30)||!number(view.rotation,-Math.PI*2,Math.PI*2)))return false
   if(weather!==undefined&&(!object(weather)||weather.source!=='Open-Meteo'||!timestamp(weather.received)||!point(weather.position)||
     !samePosition(weather.position,value.location)||typeof weather.staleAtCapture!=='boolean'||!object(weather.current)||!timestamp(weather.current.at)||

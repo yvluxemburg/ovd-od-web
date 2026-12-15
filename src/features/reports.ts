@@ -14,6 +14,8 @@ import {populationFeatures,populationRows} from './population/report'
 import {classificationCounts,summarizeEnvironment} from './summarizeEnvironment'
 import {terrainSummaryLines} from './terrainAnalysis'
 import {terrainNote} from '../services/terrainManagement'
+import {planningReport} from './planning/location'
+import {planningWarning} from './planning/catalog'
 import {p2000ContextLabel,p2000LinkedAlerts,p2000Notice,p2000Services,p2000Title,type P2000Attachment} from '../services/p2000'
 export function download(name:string,data:BlobPart,type:string){
   const href=URL.createObjectURL(new Blob([data],{type}))
@@ -49,11 +51,12 @@ const mapObjectRows=(incident:Incident,formatTime:(time:string)=>string)=>[
 function snapshotRows(incident:Incident,formatTime:(time:string)=>string){
   return [
     ['Momentopname','Vastgelegd','Incidentlocatie bij vastleggen','Modelweer bij vastleggen','Omgevingsanalyse bij vastleggen','Kaartlagen'],
-    ...(incident.snapshots??[]).map(({id,at,label,address,location,weather,analysis,layers})=>[
+    ...(incident.snapshots??[]).map(({id,at,label,address,location,weather,analysis,layers,planning})=>[
       label||id.slice(0,8),formatTime(at),address||coordinateLabel(location),
       weather?[weather.source,formatTime(weather.current.at),snapshotWind(weather),weather.staleAtCapture&&'al verouderd bij vastleggen'].filter(Boolean).join(' · '):'Geen modelweer vastgelegd',
-      analysis?[formatTime(analysis.at),snapshotRange(analysis),snapshotAnalysisSummary(analysis),...(analysis.terrain?terrainSummaryLines(analysis.terrain):[]),
+      [analysis?[formatTime(analysis.at),snapshotRange(analysis),snapshotAnalysisSummary(analysis),...(analysis.terrain?terrainSummaryLines(analysis.terrain):[]),
         ...analysis.coverage.map(source=>source.source+' · '+source.status)].join('\n'):'Geen omgevingsanalyse vastgelegd',
+      ...(planning??[]).flatMap(planningReport)].join('\n'),
       layers.map(layer=>[layer.name,Math.round(layer.opacity*100)+'%',layer.source,layer.license].filter(Boolean).join(' · ')).join('\n'),
     ]),
   ]
@@ -72,6 +75,7 @@ export const resultRows=(analysis:Analysis)=>[
     ['Afstandsreferentie WGS84',coordinateLabel(analysis.center)],['Grens WGS84 (GeoJSON)',JSON.stringify(boundaryGeometry(analysis.polygon))],[]]:[]),
   ...(analysis.sector?[['Indicatieve sector',analysis.sector.mode==='upwind'?'Herkomst':'Verspreiding'],['Richting naar (°)',analysis.sector.direction],['Openingshoek (°)',analysis.sector.angle],['Open-Meteo modeltijd',analysis.sector.weatherAt],['Doel','Eerste beeldvorming'],[]]:[]),
   ...environmentPopulationRows(analysis.population),
+  ...(analysis.planning?[...planningReport(analysis.planning).map(line=>[line]),[]]:[]),
   ...(analysis.terrain?[[...terrainSummaryLines(analysis.terrain).slice(0,2)],
     ['Terreinbeheerder','Polygonen','Oppervlakte binnen zoekgebied (m²)','Percentage','Natuurbeheertypen','Status','Op incidentlocatie'],
     ...analysis.terrain.rows.map(row=>[row.name,row.polygons,Math.round(row.m2),row.percent.toFixed(2),row.types.join(' · '),row.statuses.join(' · '),row.atIncident?'Ja':'Nee']),
@@ -112,6 +116,7 @@ export function environmentPrintText(analysis:Analysis,units:Config['units'],inc
     ...(counts.length?counts:['Geen treffers in de ontvangen bronselectie. Raadpleeg de brondekking.']),
     'De Utrechtse ODU-inventarisatie toont verdenkingen. Het aantal bevestigde asbestdaken is onbekend.',
     ...(analysis.terrain?['',...terrainSummaryLines(analysis.terrain)]:[]),
+    ...(analysis.planning?['',...planningReport(analysis.planning)]:[]),
     '',
     'Brondekking en beperkingen',
     ...analysis.coverage.map(source=>source.source+' · '+source.status),
@@ -153,7 +158,9 @@ export function reportRows(config:Config,incident:Incident,weather:Weather|null,
   ]
 }
 export function analysisFeatures(analysis:Analysis){
-  const features=analysis.results.map(({geometry,...properties})=>({type:'Feature',geometry,properties}))
+  const features:{type:string;geometry:unknown;properties:Record<string,unknown>}[]=analysis.results.map(({geometry,...properties})=>({type:'Feature',geometry,properties}))
+  if(analysis.planning)features.unshift({type:'Feature',geometry:{type:'Point',coordinates:analysis.planning.position},
+    properties:{kind:'Planologische puntbevraging',planning:analysis.planning,planningWarning}})
   if(!analysis.polygon&&!analysis.terrain)return features
   return [{type:'Feature',geometry:analysisBoundary(analysis.center,analysis.radius,analysis.sector,analysis.polygon),
     properties:{kind:'Onderzoeksgebied',distanceFrom:analysis.center,coverage:analysis.coverage,terrain:analysis.terrain}},...features]

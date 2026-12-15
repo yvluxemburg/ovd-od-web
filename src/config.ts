@@ -1,6 +1,7 @@
 import {asbestosCredit,asbestosLayerId,asbestosMetadata,asbestosNote,asbestosService} from './services/asbestos'
 import {populationCategory,populationLayers} from './features/population/catalog'
 import {isTerrainLayer,terrainCredit,terrainId,terrainNote,terrainService,type TerrainFilters} from './services/terrainManagement'
+import {planningLayers} from './features/planning/catalog'
 
 export type Coordinate = [number, number]
 export const protocols = ['WMS','WMTS','WFS','GeoJSON','KML','XYZ','OGC API Features','ArcGIS FeatureServer','ArcGIS MapServer','Vector tiles'] as const
@@ -14,7 +15,7 @@ export const profileAnalysisModes=['circle','upwind','downwind'] as const
 export type ProfileAnalysis={radius:number;mode:typeof profileAnalysisModes[number];angle:number}
 export type Profile = {id:string; name:string; steps:string[]; layers:string[];analysis?:ProfileAnalysis}
 export type Config = {
-  version:1; catalogRevision?:1|2|3|4|5; name:string; organization:string; logo:string; primary:string; secondary:string;
+  version:1; catalogRevision?:1|2|3|4|5|6; name:string; organization:string; logo:string; primary:string; secondary:string;
   mapProfiles?:Profile[];
   center:Coordinate; zoom:number; baseline:string; theme:'light'|'dark'|'system'; units:'metric'|'imperial';
   distances:number[]; layers:Layer[]; incidentTypes:Profile[]; complaintTypes:Profile[]; reportTitle:string; reportMap:boolean; weather:boolean;
@@ -74,7 +75,7 @@ const terrainLayer=layer(terrainId,'Terreinbeheerders','Natuur en landschap','Ar
   opacity:.75,sourcePage:terrainService,sourceNote:terrainNote,license:'Publieke leesdienst · hergebruiklicentie niet vermeld',
 })
 export const defaults:Config = {
-  version:1,catalogRevision:5,name:'OvD-OD',organization:'Omgevingsdienst',logo:'',primary:'#087f70',secondary:'#12283a',
+  version:1,catalogRevision:6,name:'OvD-OD',organization:'Omgevingsdienst',logo:'',primary:'#087f70',secondary:'#12283a',
   center:[5.20,52.09],zoom:10,baseline:'brt',theme:'system',units:'metric',distances:[100,250,500,1000,2000,5000,10000],
   weather:true,reportTitle:'Incidentrapport',reportMap:true,
   layers:[
@@ -106,6 +107,7 @@ export const defaults:Config = {
     asbestosRoofs,
     ...populationLayers,
     terrainLayer,
+    ...planningLayers,
   ],
   incidentTypes:['Bedrijfsbrand','Natuurbrand','Bodemverontreiniging','Oppervlaktewaterverontreiniging','Drugsdumping','Asbestincident','Ongeval met gevaarlijke stoffen','Lekkage','Emissie naar de lucht','Geurincident','Illegale afvaldumping','Milieucriminaliteit','Overige incidenten'].map((name,i)=>({
     id:'incident-'+i,name,steps:['Bevestig locatie en aanvangstijd','Leg zichtbare waarnemingen vast','Noteer afspraken en vervolgacties'],
@@ -121,14 +123,15 @@ export const defaults:Config = {
   ].map(([name,step,id],i)=>({id:'complaint-'+i,name,steps:['Leg de klachtlocatie vast',step],layers:[id]})),
 }
 export function updateCatalog(config:Config):Config{
-  if(config.catalogRevision===5)return config
+  if(config.catalogRevision===6)return config
   const additions=[...(config.catalogRevision===undefined?provincialLayers:[]),
     ...(config.catalogRevision===undefined||config.catalogRevision===1?operationalLayers:[]),
-    ...(config.catalogRevision!==4?[...(config.catalogRevision===3?[]:[asbestosRoofs]),...populationLayers]:[]),terrainLayer]
+    ...(![4,5].includes(config.catalogRevision??0)?[...(config.catalogRevision===3?[]:[asbestosRoofs]),...populationLayers]:[]),
+    ...(config.catalogRevision===5?[]:[terrainLayer]),...planningLayers]
   const extras=additions.filter(layer=>!config.layers.some(existing=>existing.id===layer.id))
   const layers=config.layers.map(layer=>layer.id==='vulnerable'&&layer.category==='Externe veiligheid'&&layer.url==='https://rev-portaal.nl/geoserver/wfs'
     ?{...layer,category:populationCategory}:layer)
-  return {...config,catalogRevision:5,layers:[...layers,...extras.slice(0,100-layers.length)]}
+  return {...config,catalogRevision:6,layers:[...layers,...extras.slice(0,100-layers.length)]}
 }
 const obj = (x:unknown): x is Record<string,unknown> => !!x && typeof x==='object' && !Array.isArray(x)
 const str = (x:unknown,max=200):x is string => typeof x==='string' && x.length<=max
@@ -140,7 +143,7 @@ export function safeUrl(s:unknown) {
   try { const u=new URL(s); return u.protocol==='https:' && !u.username && !u.password && !u.hash } catch { return false }
 }
 export function validateConfig(x:unknown):Config {
-  if(!obj(x) || x.version!==1 || (x.catalogRevision!==undefined&&![1,2,3,4,5].some(revision=>revision===x.catalogRevision)) || !str(x.name) || !x.name.trim() || !str(x.organization) || !str(x.reportTitle)
+  if(!obj(x) || x.version!==1 || (x.catalogRevision!==undefined&&![1,2,3,4,5,6].some(revision=>revision===x.catalogRevision)) || !str(x.name) || !x.name.trim() || !str(x.organization) || !str(x.reportTitle)
     || !str(x.logo,1_400_000) || (x.logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(x.logo))
     || ![x.primary,x.secondary].every(v=>str(v,7) && /^#[\da-f]{6}$/i.test(v))
     || !Array.isArray(x.center) || x.center.length!==2 || !num(x.center[0],-180,180) || !num(x.center[1],-85,85)

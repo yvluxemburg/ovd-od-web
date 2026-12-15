@@ -6,6 +6,7 @@ import type {Incident} from '../../storage'
 import type {Analysis} from '../environment'
 import {EnvironmentPopulationOverview} from '../EnvironmentOverview'
 import {TerrainAnalysisPanel} from '../TerrainAnalysisPanel'
+import {PlanningPanel} from '../planning/PlanningPanel'
 import {coordinateLabel,displayDistance} from '../geometry'
 import {asJson,dateTime} from '../reports'
 import type {IncidentChange} from './incidentWork'
@@ -68,6 +69,7 @@ function SnapshotDetails({snapshot,units}:{snapshot:IncidentSnapshot;units:Confi
       {snapshot.view&&<small>Kaartmiddelpunt {coordinateLabel(snapshot.view.position)} · zoom {snapshot.view.zoom.toFixed(1)} · rotatie {Math.round(snapshot.view.rotation*180/Math.PI)}°</small>}
       <ul>{snapshot.layers.map(layer=><li key={layer.id}>{layer.name} · {Math.round(layer.opacity*100)}% · {layer.source||'bronhouder onbekend'}</li>)}</ul>
     </details>
+    {snapshot.planning?.map((reading,index)=><PlanningPanel key={reading.at+'-'+index} reading={reading} position={reading.position}/>)}
     {analysis?<div className="form-stack">
       <strong>Omgevingsanalyse · {snapshotRange(analysis)}</strong>
       <small>Uitgevoerd {dateTime(analysis.at)} · {snapshotAnalysisSummary(analysis)}</small>

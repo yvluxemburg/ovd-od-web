@@ -9,6 +9,8 @@ import {describeAnalysisArea,type ResearchArea,type SearchBoundary} from './rese
 import {coordinateLabel,displayDistance,downwind,toRD} from './geometry'
 import {analysisFeatures,asCsv,asJson,clickDownload,dateTime,environmentPrintText,printTextReport,resultRows} from './reports'
 import {TerrainAnalysisPanel} from './TerrainAnalysisPanel'
+import {PlanningPanel} from './planning/PlanningPanel'
+import {planningWarning} from './planning/catalog'
 import {isStale,type Weather} from '../services/sources'
 import {LocationContext} from './LocationContext'
 import {EnvironmentOverview} from './EnvironmentOverview'
@@ -30,7 +32,8 @@ export function ToolsPanel({location,address,tool,setTool,measurement,drawingCon
       {location?<><p>{address||'Kaartlocatie'}</p><dl className="coordinate-list"><div><dt>WGS84</dt><dd>{coordinates}</dd><button aria-label="WGS84 kopiëren" onClick={()=>copy(coordinates)}>Kopieer</button></div>
         <div><dt>RD</dt><dd>{rdText}</dd><button aria-label="RD kopiëren" onClick={()=>copy(rdText)}>Kopieer</button></div></dl>
         <ActionRow><a className="button" rel="noreferrer" target="_blank" href={'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(coordinates)}>Navigatie <MoveUpRight size={14}/></a>
-          <button disabled={pending} onClick={async()=>{setInfoAt(location);setInfo([]);setPending(true);try{const results=await map?.inspect();setInfo(results?.length?results:['Geen bevraagbare objecten gevonden in de actieve lagen.'])}finally{setPending(false)}}}>{pending?'Bevragen…':'Objectinformatie'}</button></ActionRow>
+          <button disabled={pending} onClick={async()=>{setInfoAt(location);setInfo([]);setPending(true);try{const results=await map?.inspect();setInfo(results?.length?results:['Geen bevraagbare objecten gevonden in de actieve lagen.'])}finally{setPending(false)}}}>{pending?'Bevragen…':'Objectinformatie'}</button>
+          <button onClick={()=>navigator.onLine?map?.showPlanning(location):status('Planologische bronbevraging vereist internet.')}>Planologische informatie</button></ActionRow>
         {infoAt===location&&info.map((r,i)=><p key={i} className="info-response">{r}</p>)}
       </>:<p className="help">Klik op de kaart of zoek een adres, postcode of coördinaat.</p>}
     </section>
@@ -142,7 +145,9 @@ export function AnalysisPanel({location,address,config,analysis,busy,error,run,c
       <EnvironmentOverview key={analysis.at} analysis={analysis} units={config.units} focus={focus} showArea={showArea}
         expandedMapGroups={expandedMapGroups} toggleMapGroup={toggleMapGroup}/>
       {analysis.terrain&&<TerrainAnalysisPanel result={analysis.terrain}/>}
-      <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage,sector:analysis.sector,population:analysis.population,terrain:analysis.terrain})}>GeoJSON</button>
+      {analysis.planning&&<PlanningPanel reading={analysis.planning} position={analysis.planning.position}/>}
+      <ActionRow><button onClick={()=>asCsv('ovd-od-omgeving.csv',resultRows(analysis))}>CSV</button><button onClick={()=>asJson('ovd-od-omgeving.geojson',{type:'FeatureCollection',features:analysisFeatures(analysis),coverage:analysis.coverage,sector:analysis.sector,population:analysis.population,terrain:analysis.terrain,
+        ...(analysis.planning?{planning:analysis.planning,planningWarning}:{})})}>GeoJSON</button>
         <button onClick={()=>{
           try{printTextReport('Omgevingsanalyse',environmentPrintText(analysis,config.units,incidentSnapshot?.number));setPrintError('')}
           catch(error){setPrintError(error instanceof Error?error.message:'Het afdrukvenster is niet beschikbaar.')}

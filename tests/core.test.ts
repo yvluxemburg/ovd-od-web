@@ -1,4 +1,32 @@
 import {describe,expect,it,vi} from 'vitest'
+import {planningCatalog,planningLayers} from '../src/features/planning/catalog'
+import {normalizePlanning,parsePlanningResponse,planningDocumentUrl} from '../src/features/planning/location'
+
+describe('openbare planologische registratie',()=>{
+  it('migreert versie 5 met 39 uitgeschakelde planlagen',()=>{
+    const previous={...defaults,catalogRevision:5 as const,layers:defaults.layers.filter(layer=>!layer.id.startsWith('plan-'))}
+    expect(updateCatalog(previous).layers).toEqual([...previous.layers,...planningLayers])
+    expect(planningCatalog).toHaveLength(39)
+    expect(planningLayers.every(layer=>!layer.active)).toBe(true)
+  })
+  it('scheidt overlappende planobjecten en weigert onveilige documentlinks',()=>{
+    const raw=parsePlanningResponse("GetFeatureInfo results:\nLayer 'enkelbestemming'\n  Feature 1:\n    naam = 'Wonen'\n    datum = '2024-01-01'\n  Feature 2:\n    naam = 'Gemengd'\n    vaststellingsdatum = '2023-01-01'\n",['enkelbestemming'])
+    const items=raw.map(row=>normalizePlanning(row,'imro'))
+    expect(items.map(item=>item.name)).toEqual(['Wonen','Gemengd'])
+    expect(items[0].dates).toMatchObject({plan:'2024-01-01',adopted:undefined})
+    expect(items[1].dates.adopted).toBe('2023-01-01')
+    expect(planningDocumentUrl('javascript:alert(1)')).toBeUndefined()
+    expect(planningDocumentUrl('https://ruimtelijkeplannen.nl.example.com/doc')).toBeUndefined()
+    expect(planningDocumentUrl('http://ruimtelijkeplannen.nl/documents/x')).toBe('https://ruimtelijkeplannen.nl/documents/x')
+  })
+  it('onderscheidt een leeg planantwoord van een fout en verwerkt HTML als tekst',()=>{
+    expect(parsePlanningResponse('GetFeatureInfo results:\n\n  Search returned no results.',['bouwvlak'])).toEqual([])
+    expect(()=>parsePlanningResponse('<ServiceExceptionReport/>',['bouwvlak'])).toThrow()
+    const html='<html><title>GetFeatureInfo output</title><table><caption>bouwvlak</caption><tr><th>naam</th></tr><tr><td><script>alert(1)</script>Publiek &amp; groen</td></tr></table></html>'
+    const rows=parsePlanningResponse(html,['bouwvlak'])
+    expect(rows[0].properties.naam).toBe('Publiek & groen')
+  })
+})
 import VectorLayer from 'ol/layer/Vector'
 import Feature from 'ol/Feature'
 import Circle from 'ol/geom/Circle'
@@ -888,7 +916,7 @@ describe('configuratie en uitwisseling',()=>{
     expect(updateCatalog(edited)).toBe(edited)
   })
   it('voegt de ODU-dakenlaag toe aan een catalogus van vóór deze kaartlaag',()=>{
-    const previous={...defaults,catalogRevision:2 as const,layers:defaults.layers.filter(layer=>layer.id!=='odu-asbestos-roofs'&&layer.id!==terrainId&&!layer.id.startsWith('population-'))}
+    const previous={...defaults,catalogRevision:2 as const,layers:defaults.layers.filter(layer=>layer.id!=='odu-asbestos-roofs'&&layer.id!==terrainId&&!layer.id.startsWith('population-')&&!layer.id.startsWith('plan-'))}
     expect(updateCatalog(previous).layers).toEqual(defaults.layers)
   })
   it('accepteert de meegeleverde configuratie',()=>expect(validateConfig(structuredClone(defaults))).toEqual(defaults))

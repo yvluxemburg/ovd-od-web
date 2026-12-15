@@ -11,11 +11,13 @@ import {bagEndpoint,revCategory} from './population/sources'
 import type {EnvironmentPopulation} from './environmentPopulation'
 import {isTerrainLayer,terrainCredit,terrainId} from '../services/terrainManagement'
 import {analyzeTerrain,terrainStateText,type TerrainAnalysis} from './terrainAnalysis'
+import {planningEntry} from './planning/catalog'
+import {inspectPlanning,type PlanningReading} from './planning/location'
 export type WindSector={mode:'upwind'|'downwind'; direction:number; angle:number; weatherAt:string}
 export type Result={layerId:string;type:string;name:string;position:Coordinate;meters:number;source:string;updated:string;geometry:unknown;
   reference?:string;classifications?:string[];details?:{label:string;value:string}[]}
 export type Coverage={layerId:string;source:string;status:string;coverage:'returned'|'partial'|'unavailable'|'skipped'|'map-only';updated?:string}
-export type Analysis={center:Coordinate;radius:number;at:string;results:Result[];coverage:Coverage[];population?:EnvironmentPopulation;sector?:WindSector;polygon?:SearchBoundary;terrain?:TerrainAnalysis}
+export type Analysis={center:Coordinate;radius:number;at:string;results:Result[];coverage:Coverage[];population?:EnvironmentPopulation;sector?:WindSector;polygon?:SearchBoundary;terrain?:TerrainAnalysis;planning?:PlanningReading}
 export type AnalysisSourceSelection={layerIds:string[];facilities:boolean}
 export const analysisLayerLimit=100
 
@@ -135,10 +137,12 @@ export async function analyze(center:Coordinate,radius:number,layers:Layer[],sig
     activeSelection?candidates.filter(layer=>activeSelection.layerIds.includes(layer.id)):candidates
   const useFacilities=!upwind&&(activeSelection?.facilities??true)
   const results:Result[]=[],coverage:Coverage[]=[]
-  const [base,facilities,terrain]=await Promise.all([
+  const planLayers=layers.filter(planningEntry)
+  const [base,facilities,terrain,planning]=await Promise.all([
     queryConfiguredLayers(center,range,signal,sector,researchArea,bounds,sources,custom?.outline),
     useFacilities?queryPublicFacilities(center,range,researchArea,bounds,signal,!!custom):undefined,
     layers.some(isTerrainLayer)?analyzeTerrain(researchArea,center,bounds,signal):undefined,
+    planLayers.length?inspectPlanning(center,planLayers,signal):undefined,
   ])
   results.push(...base.results,...(facilities?.results??[]))
   coverage.push(...base.coverage,...(facilities?.coverage??[]))
@@ -151,12 +155,12 @@ export async function analyze(center:Coordinate,radius:number,layers:Layer[],sig
   if(!upwind){
     const candidateIds=new Set(candidates.map(layer=>layer.id))
     for(const layer of layers){
-      if(!layer.base&&!isTerrainLayer(layer)&&!candidateIds.has(layer.id)&&!layer.id.startsWith('population-')){
+      if(!layer.base&&!isTerrainLayer(layer)&&!planningEntry(layer)&&!candidateIds.has(layer.id)&&!layer.id.startsWith('population-')){
         coverage.push({layerId:layer.id,source:layer.name+' · '+layer.credit,coverage:'map-only',status:'Kaartweergave beschikbaar · geen geschikte gebiedsbevraging aangesloten.'})
       }
     }
   }
-  return {center,radius:range,at:new Date().toISOString(),results:results.sort((a,b)=>a.meters-b.meters),coverage,sector,...(terrain?{terrain}:{}),
+  return {center,radius:range,at:new Date().toISOString(),results:results.sort((a,b)=>a.meters-b.meters),coverage,sector,...(terrain?{terrain}:{}),...(planning?{planning}:{}),
     ...(custom?{polygon:custom.outline}:{})}
 }
 

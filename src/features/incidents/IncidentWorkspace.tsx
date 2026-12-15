@@ -16,6 +16,7 @@ import {IncidentDocumentsPanel} from './IncidentDocumentsPanel'
 import type {IncidentSample} from './incidentSamples'
 import {snapshotAnalysisSummary,snapshotRange,snapshotWind,type MapSnapshotView} from './incidentSnapshots'
 import {terrainIncidentSummary} from '../terrainAnalysis'
+import {planningBrief} from '../planning/location'
 import {bobFields,sitrepLimit,sitrepText,type IncidentChange} from './incidentWork'
 
 const tabs=['Acties','BOB','SITRAP','Momentopnamen','Kaartobjecten','Monsters','Foto’s','Documenten','Overdracht'] as const
@@ -94,6 +95,7 @@ function SitrepPanel({incident,change,weather,analysis,writable}:{
       ...(analysis.coverage.some(source=>source.coverage==='partial'||source.coverage==='unavailable')?['Bronnen deels beschikbaar of onbereikbaar.']:[]),
       ...(analysis.coverage.some(source=>source.coverage==='skipped')?['Een deel van de bronnen is bewust overgeslagen.']:[]),
       ...(analysis.terrain?[terrainIncidentSummary(analysis.terrain)]:[]),
+      ...(analysis.planning?[planningBrief(analysis.planning)]:[]),
       'Zie de volledige analyse voor bronstatus, resultaten en beperkingen.',
     ].join(' · '):''
     const historicalWeather=snapshot?.weather
@@ -102,8 +104,11 @@ function SitrepPanel({incident,change,weather,analysis,writable}:{
     change(current=>({...current,sitrep:{
       text:sitrepText(current,{seenAt:dateTime(now),position:coordinateLabel(current.location),source,
         weather:snapshot?(historicalWeather?historicalWeather.source+' · '+dateTime(historicalWeather.current.at)+' · '+snapshotWind(historicalWeather)+(historicalWeather.staleAtCapture?' · al verouderd bij vastleggen':''):'Geen modelweer vastgelegd in de bronmomentopname.'):weatherText,
-        analysis:snapshot?(historicalAnalysis?[snapshotRange(historicalAnalysis),'analyse '+dateTime(historicalAnalysis.at),snapshotAnalysisSummary(historicalAnalysis)].join(' · ')
-          :'Geen omgevingsanalyse vastgelegd in de bronmomentopname.'):analysisText,
+        analysis:snapshot?[
+          historicalAnalysis?[snapshotRange(historicalAnalysis),'analyse '+dateTime(historicalAnalysis.at),snapshotAnalysisSummary(historicalAnalysis)].join(' · '):
+            'Geen omgevingsanalyse vastgelegd in de bronmomentopname.',
+          ...(snapshot.planning??[]).map(planningBrief),
+        ].join('\n'):analysisText,
       }),
       generatedAt:now,updatedAt:now,...(snapshot?{snapshotId:snapshot.id}:{}),
     }}))

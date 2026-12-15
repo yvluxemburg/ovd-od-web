@@ -53,7 +53,7 @@ import {useTransit} from './features/transit'
 import {AnalysisPanel,AreaPanel,ToolsPanel} from './features/Operations'
 import {analyze,type Analysis,type AnalysisSourceSelection,type WindSector} from './features/environment'
 import {analysisBoundary,analysisOutline,areaVertices,boundaryGeometry,polygonGeometry,readSearchBoundary,type AreaGeometry,type ResearchArea,type SearchBoundary} from './features/researchArea'
-import {createSnapshot,recordSnapshot,snapshotLimit} from './features/incidents/incidentSnapshots'
+import {createSnapshot,recordPlanningReading,recordSnapshot,snapshotLimit} from './features/incidents/incidentSnapshots'
 import {mapObjectLimit,recordMapObject} from './features/incidents/incidentMapObjects'
 import {environmentMapCount,summarizeEnvironment,type EnvironmentGroupId,type EnvironmentMarker} from './features/summarizeEnvironment'
 import {coordinateLabel,downwind} from './features/geometry'
@@ -647,6 +647,17 @@ export default function App(){
           objectTarget={analysisIncident&&ready&&!storageReadFailed&&!storageFailed?{
             number:analysisIncident.number,objects:analysisIncident.mapObjects??[],
             full:(analysisIncident.mapObjects?.length??0)>=mapObjectLimit,
+            planningFull:(analysisIncident.snapshots?.length??0)>=snapshotLimit,
+            snapshots:(analysisIncident.snapshots??[]).filter(item=>(item.planning?.length??0)<4)
+              .map(item=>({id:item.id,label:item.label||item.at})),
+            savePlanning:(reading,snapshotId)=>{
+              const {id}=analysisIncident
+              const snapshot=createSnapshot(analysisIncident,{id:crypto.randomUUID(),at:new Date().toISOString(),
+                label:'Planologische informatie',config:cfg,view:mapApi?.center(),weather:null,analysis:null})
+              const logId=crypto.randomUUID()
+              changeIncident(id,incident=>recordPlanningReading(incident,snapshot,reading,logId,snapshotId))
+              setStatus('Planologische bevraging verwerkt in het incidentlogboek en de bronmomentopname.')
+            },
             save:selection=>{
               const {id}=analysisIncident
               const objectId=crypto.randomUUID(),logId=crypto.randomUUID(),savedAt=new Date().toISOString()
