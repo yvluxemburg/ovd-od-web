@@ -1811,6 +1811,16 @@ test('omgevingspunten tonen kleuren, gewone namen en details op de kaart',async(
 })
 test('bovenwindse REV-inschatting volgt het vaste incidentpunt en eigen kaartprofielen werken',async({page})=>{
   const now=new Date().toISOString().slice(0,16)
+  // De REV-proef gebruikt een vaste bronselectie. Houd bevolkings- en terreingegevens
+  // onafhankelijk van de snelheid en actuele inhoud van de publieke diensten.
+  await page.route(/api\.pdok\.nl\/kadaster\/bag\/ogc\/v2\/collections\/verblijfsobject\/items\?/,route=>
+    route.fulfill({json:{type:'FeatureCollection',features:[]}}))
+  await page.route(/vierkantstatistieken(?:100m|500m)\/2024\/wfs\/v1_0\?/,route=>
+    new URL(route.request().url()).searchParams.get('resultType')==='hits'
+      ?route.fulfill({body:'<wfs:FeatureCollection numberMatched="0"/>',contentType:'text/xml'})
+      :route.fulfill({json:{type:'FeatureCollection',features:[]}}))
+  await page.route(/gis\.provincie-utrecht\.nl\/server\/rest\/services\/Natuur\/n01_2_2_natuur_beheer\/MapServer\/1\/query\?/,route=>
+    route.fulfill({status:503}))
   const search=async (coordinates:string)=>{
     await page.getByLabel('Zoek adres, postcode of coördinaten').fill(coordinates)
     await page.getByRole('button',{name:'Zoeken',exact:true}).click()
